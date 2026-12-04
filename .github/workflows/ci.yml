@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # What this change touches, so each job runs only when it can be affected. A push to main
+  # runs everything. If this job itself fails, every job runs (they fail open).
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      ts: ${{ steps.paths.outputs.ts }}
+      rust: ${{ steps.paths.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "ts=true" >> "$GITHUB_OUTPUT"; echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git -c core.quotePath=false diff --name-only --no-renames "$BASE"...HEAD)
+          echo "$files"
+          # TypeScript: packages, plugins, the app's web side, fixtures the tests read, JS tooling, this file.
+          if grep -qE '^(packages/|plugins/|fixtures/|assets/|apps/desktop/src/|\.github/workflows/ci\.yml$)|(^|/)(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|biome\.json|tsconfig(\.base)?\.json)$' <<< "$files"; then
+            echo "ts=true" >> "$GITHUB_OUTPUT"; else echo "ts=false" >> "$GITHUB_OUTPUT"; fi
+          # Rust: the Tauri core, the Cargo workspace, fixtures the adapter tests read, this file.
+          if grep -qE '^(apps/desktop/src-tauri/|fixtures/|\.github/workflows/ci\.yml$)|(^|/)(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$' <<< "$files"; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
+
+  ts:
+    name: TypeScript
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.ts == 'true') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Before Phase 0 there is no lockfile yet: skip the rest, green.
+      - id: has
+        run: |
+          if [ -f pnpm-lock.yaml ]; then echo "lock=true" >> "$GITHUB_OUTPUT"; else echo "No pnpm-lock.yaml yet, skipping."; fi
+      - if: steps.has.outputs.lock == 'true'
+        uses: pnpm/action-setup@v6 # version comes from packageManager in package.json
+      - if: steps.has.outputs.lock == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: steps.has.outputs.lock == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.has.outputs.lock == 'true'
+        run: pnpm lint
+      - if: steps.has.outputs.lock == 'true'
+        run: pnpm typecheck
+      - if: steps.has.outputs.lock == 'true'
+        run: pnpm test
+
+  rust:
+    name: Rust (${{ matrix.os }})
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.rust == 'true') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      # Before Phase 0 there is no Cargo workspace yet: skip the rest, green.
+      - id: has
+        run: |
+          if [ -f Cargo.toml ]; then echo "cargo=true" >> "$GITHUB_OUTPUT"; else echo "No Cargo.toml yet, skipping."; fi
+      - if: steps.has.outputs.cargo == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - if: steps.has.outputs.cargo == 'true'
+        uses: Swatinem/rust-cache@v2
+      # Tauri's build script checks that the frontend dist folder exists.
+      - if: steps.has.outputs.cargo == 'true'
+        run: mkdir -p apps/desktop/dist
+      - if: steps.has.outputs.cargo == 'true'
+        run: cargo fmt --all -- --check
+      - if: steps.has.outputs.cargo == 'true'
+        run: cargo clippy --all-targets -- -D warnings
+      - if: steps.has.outputs.cargo == 'true'
+        run: cargo test

@@ -1,0 +1,308 @@
+# Open Ticker: product spec
+
+The source of truth for what Open Ticker does. If code and this file disagree, this file wins until an ADR changes it (`docs/adr/`). Data sources live in [data-sources.md](data-sources.md), the build order in [build-plan.md](build-plan.md), the look in [design.md](design.md).
+
+## Overview
+
+Open Ticker is an open-source desktop app for Mac and Windows: a window you can resize to any shape that shows a live, LED-style feed of sports scores, betting lines, stocks, headlines, weather and world clocks. Every content type is a plugin, so anyone can add a new source by writing one small file.
+
+**Goals**
+
+- Any shape, any size: a thin strip across the top of the screen, a column down the side, a square on the desk, or the full screen.
+- Looks like a real LED board by default (pixelated dot-matrix glyphs, glow, dim unlit pixels), with a switch to a clean modern look.
+- Three ways to show content: a smooth scroll, a static board, and paged cards with transitions.
+- Everything is chosen in a settings window: which modules are on, which leagues, teams, tickers, feeds and cities.
+- Adding a source takes one TypeScript file and no changes to the core.
+- Runs entirely on free, no-key sources by default; every source can be swapped for another provider in settings.
+
+**Non-goals for v1**
+
+- Placing bets or linking to sportsbooks.
+- Mobile apps, App Store distribution, or a hosted backend.
+- Driving physical LED panels (it could come later, since the renderer is pixel-based).
+
+**Guiding principles**
+
+1. The renderer never knows where data came from. Plugins return typed items, and the renderer draws them.
+2. Pixel-first rendering. Everything is drawn onto a virtual LED grid, then scaled up, so the LED look stays crisp at any window size.
+3. Polling is adaptive and cached, so live games refresh fast while idle sources barely touch the network.
+4. Config is a single human-readable file, so a setup can be shared or put under version control.
+
+## How it runs
+
+Open Ticker is a real desktop application, not a script you start from the terminal. You only use the command line while developing it; everyone else, including you day to day, double-clicks an app.
+
+| Stage | What you do | What you get |
+| --- | --- | --- |
+| Developing | `pnpm tauri dev` in the project folder | The app opens and reloads instantly when you save a file |
+| Using it yourself | `pnpm tauri build --bundles app,dmg`, then drag `Open Ticker.app` into Applications | A normal Mac app you launch from Spotlight or at login |
+| Sharing it | Signed and notarized `.dmg` for Mac, `.msi` / `.exe` installer for Windows, built by GitHub Actions on each release tag | Anyone can install it without security warnings and gets auto-updates |
+
+**What it feels like as an app**
+
+1. No Dock icon and no app window in the app switcher: it lives in the menu bar (Mac) or system tray (Windows), like Bartender or Stats. On Mac this is Tauri's "accessory" activation policy (`LSUIElement`).
+2. The menu-bar icon opens a small menu: Show / Hide ticker, Pause, Profile ▸, Settings…, Quit.
+3. "Launch at login" is a checkbox in Settings, so after the first run it's always there.
+4. The ticker window is the only thing on screen; settings open in a normal window when you ask for them.
+
+**Why not a CLI or terminal ticker**
+
+- A terminal can't draw a transparent, always-on-top, resizable window with LED dots and glow, which is the core of the idea.
+- A background process with no UI would still need a window to draw into, which is exactly what the app is.
+
+**An optional command-line companion (later)**
+
+A small `openticker` command that talks to the running app over a local socket, for scripting and automation:
+
+- `openticker say "Deploy finished" --for 30s` pushes a custom message onto the ticker.
+- `openticker profile "Game day"` switches profiles.
+- `openticker pause` / `resume`.
+- The same commands work as `openticker://` links, so Shortcuts, Raycast or a cron job can drive the ticker.
+
+## Feature spec
+
+The app has one ticker window, one settings window and a tray / menu-bar icon. Everything below is v1 unless it is marked **later**.
+
+### 1. The ticker window
+
+1. Shape and size
+   1. Frameless, resizable from every edge and corner, from 120 × 24 px up to full screen.
+   2. The layout follows the aspect ratio automatically:
+      1. Wider than 3:1 → **strip**: one row that scrolls horizontally.
+      2. Taller than 1:3 → **column**: items stacked, scrolling up.
+      3. In between → **board**: a grid of cards that page or stay put.
+      4. The user can lock a layout in settings instead of using auto.
+   3. Size snaps to whole LED pixels, so the dot grid never smears while resizing.
+2. Placement
+   1. Drag anywhere on the ticker to move it; hold a modifier key (⌥ / Alt) to stop clicks going through to items.
+   2. Snap presets from the tray menu: top edge, bottom edge, left edge, right edge, centered square, full screen, custom.
+   3. Always on top (toggle), visible on all Spaces / virtual desktops (toggle), multi-monitor aware.
+   4. Click-through mode: the ticker ignores the mouse, so it can sit over other apps.
+   5. Remembers size, position and monitor per profile.
+   6. **Later:** on Windows, dock as a real AppBar so maximized windows stop at its edge.
+3. Appearance
+   1. Background opacity 0–100%, and an optional frame / bezel that looks like an LED sign housing.
+   2. Dark by default; LED color palette per theme.
+
+### 2. Display modes
+
+1. **Scroll (marquee).** Items flow continuously. Speed is set in LED pixels per second (default 40). Pauses on hover. Direction: left, right, up, down.
+2. **Static board.** Items laid out in a fixed grid and updated in place, like a sportsbook board. Changed numbers flash briefly.
+3. **Paged cards.** One card or one screen of cards at a time, with a dwell time per card (default 6 s) and a transition between them.
+4. **Mixed playlist (later).** A sequence such as "scroll headlines for 60 s, then show the live games board for 30 s", like LEDMatrix's rotating displays.
+5. Interruptions: score changes, final scores and big stock moves can briefly take over with a highlight animation. Each can be turned off.
+
+### 3. Render styles
+
+1. **LED (default).**
+   1. Everything is drawn on a virtual pixel grid, for example 8, 16 or 32 LED rows tall, then scaled to fill the window.
+   2. Each lit pixel is drawn as a round or square dot, with a soft glow (bloom). Unlit dots stay faintly visible.
+   3. Settings: dot shape (round / square), dot gap, glow strength, unlit brightness, color mode (single color amber / red / green, or full RGB), brightness.
+   4. Bitmap fonts at fixed pixel heights (5, 7, 8 and 16 rows) so text looks like a real sign.
+   5. Team logos and icons are down-sampled to the grid; weather icons are hand-drawn pixel sprites.
+   6. Optional effects: a slight flicker, a scan-line, column-by-column wipe-ons.
+2. **Clean.**
+   1. Same layout engine, drawn with crisp vector text (system font or a chosen font), smooth gradients and full-resolution logos.
+   2. Accent colors per team or per module.
+3. Switching style is instant and keeps the same content and position.
+
+### 4. Animations
+
+1. Scroll uses a fixed-timestep loop at the display's refresh rate, moving in whole LED pixels in LED mode and sub-pixels in clean mode.
+2. Transitions for paged mode: slide, push, wipe, dissolve-by-pixel, flip-dot flip, typewriter.
+3. Update effects: number roll (odometer), flash on change, green / red pulse for stock moves, a goal / touchdown banner.
+4. Respect the OS "reduce motion" setting: swap scrolling for paging and turn off flashes.
+
+### 5. Content modules (built-in plugins)
+
+1. **Sports scores**
+   1. Leagues: NFL, NBA, MLB, NHL, college football and basketball, MLS, Premier League and other soccer leagues, more through config.
+   2. Filters: all games, my teams only, or my teams first.
+   3. States:
+      1. Upcoming: matchup, start time in local time, TV network, line if available.
+      2. Live, by sport:
+         1. Football: score, quarter, clock, down and distance ("2nd & 5 at DET 14"), possession marker, red-zone highlight, timeouts.
+         2. Basketball: score, quarter, clock, bonus / fouls if available.
+         3. Hockey: score, period, clock, power play if available.
+         4. Baseball: score, inning and half, outs, balls and strikes, runners on base (as a pixel diamond).
+         5. Soccer: score, minute, red cards.
+      3. Final: score with winner highlighted, "F" or "F/OT".
+   4. Time window: last night's results, today's games, and the next N days.
+2. **Betting lines**
+   1. Sportsbook line per game from ESPN (spread, total, moneyline), plus prediction-market win probabilities from Kalshi or Polymarket, shown as a percentage or as American odds.
+   2. Shown on upcoming game items, or as a separate "lines" ticker.
+   3. Optional line-movement arrow since open (**later**).
+3. **Stocks and crypto**
+   1. Watchlist of symbols plus indexes; price, change and percent change, colored green / red.
+   2. Market status: pre-market, open, after-hours, closed.
+   3. Optional sparkline in board mode.
+4. **Headlines**
+   1. Hacker News (top, best, Show HN), any RSS / Atom feed, OPML import.
+   2. Per-feed label and color; click a headline to open it in the browser.
+   3. Dedupe across feeds, and keep only items newer than N hours.
+5. **Weather**
+   1. One or more places: current temperature, condition icon, high / low, precipitation chance.
+   2. °F / °C setting; optional short forecast card.
+6. **World clocks**
+   1. Any list of cities or time zones, each with a label; 12 / 24-hour setting; seconds optional.
+   2. Optional "market open" and "day / night" indicator per city.
+7. **Custom text**: fixed messages, countdowns ("Opening Day in 12 days"), dates.
+8. **Later:** fantasy scores, calendar events, crypto via a separate source, sports standings, F1 / golf leaderboards, system stats, Home Assistant sensors.
+
+### 6. Settings window
+
+1. Tabs: Layout, Appearance, Modules, Sources and keys, Profiles, About.
+2. Modules tab: each module has an on / off toggle, a drag handle to reorder, and its own options form built from the plugin's schema.
+3. Live preview: changes apply to the ticker immediately.
+4. Profiles: save sets of settings such as "Game day", "Work" and "Market hours", and switch from the tray menu.
+5. **Later:** a schedule that switches profiles automatically (for example "Work" 9–5 on weekdays).
+6. Import / export the config file.
+
+### 7. Plugin system
+
+1. A plugin is a folder with `plugin.json` (name, version, permissions, config schema) and an `index.ts` / `index.js`.
+2. Plugins live in a user folder (`~/.openticker/plugins`) and hot-reload when files change.
+3. Each plugin declares which domains it may call; the core does all network requests and caching for it.
+4. The core ships a "Generic JSON" plugin: point it at a URL, map fields with JSONPath, and get ticker items without writing code.
+5. **Later:** a community registry (a GitHub repo index) browsable from settings.
+
+### 8. App behavior
+
+1. Launch at login (toggle); tray / menu-bar icon with show / hide, pause, profile switch, settings, quit.
+2. Global hotkey to show or hide the ticker.
+3. Offline handling: show cached items marked as stale, and retry with backoff.
+4. Low resource use: target under 2% CPU while scrolling and under 150 MB of memory.
+5. Auto-update from GitHub Releases (**later**, after code signing).
+
+## Data sources
+
+Every default source is free and needs no key; each module has swappable providers with a fallback chain. Defaults, alternates, odds, headlines and refresh rules: [data-sources.md](data-sources.md).
+
+## Architecture
+
+Open Ticker is a Tauri v2 app: a Rust core does all fetching, caching and scheduling, and two web views draw the ticker and the settings. Plugins are the only place that knows about any specific API.
+
+![Open Ticker architecture: sources, Rust core, two webviews](images/architecture.png)
+
+Data flows one way: sources → core → plugin host → items → ticker. Settings flow back only through the config file.
+
+### Stack
+
+1. **Tauri v2** (Rust + system webview): small installers, native tray, global shortcuts, window control on Mac and Windows. Linux comes almost free.
+2. **TypeScript** for the renderer, layout engine, settings UI and plugins.
+3. **Rust crates:** `reqwest` (HTTP), `tokio` (async), `governor` (rate limits), `rusqlite` (cache), `keyring` (secrets), `feed-rs` (RSS), `serde` + `ts-rs` (shared types).
+4. **Tauri plugins:** window-state, global-shortcut, autostart, opener, updater.
+
+### The item model
+
+Every plugin returns a list of these. The renderer only knows this shape.
+
+```ts
+type TickerItem = {
+  id: string;            // stable, e.g. "espn:nfl:401872932"
+  source: string;        // plugin id
+  group?: string;        // "NFL", "MARKETS", "NEWS"
+  priority?: number;     // higher = shown first / may interrupt
+  url?: string;          // click target
+  updatedAt: number;
+} & (
+  | { kind: "game"; league: string; state: "pre" | "in" | "post";
+      home: Team; away: Team; startTime: string;
+      clock?: string; period?: string; detail?: string;   // "2nd & 5 at DET 14"
+      possession?: "home" | "away"; bases?: [boolean, boolean, boolean];
+      outs?: number; line?: { spread?: string; total?: number; provider?: string };
+      winProb?: { home: number; away: number; source: "kalshi" | "polymarket" } }
+  | { kind: "quote"; symbol: string; price: number; change: number; changePct: number; marketState: string }
+  | { kind: "headline"; feed: string; title: string; age?: string }
+  | { kind: "weather"; place: string; temp: number; unit: "F" | "C"; icon: string; hi?: number; lo?: number }
+  | { kind: "clock"; label: string; tz: string; hour12: boolean }
+  | { kind: "text"; text: string; icon?: string }
+);
+```
+
+New kinds can be added later; unknown kinds fall back to a `text` rendering so old versions never crash.
+
+### The plugin contract
+
+```ts
+export default defineSource({
+  id: "espn-scores",
+  name: "Sports scores (ESPN)",
+  permissions: { hosts: ["site.api.espn.com"] },
+  configSchema: { /* JSON Schema: leagues, teams, window, myTeamsOnly */ },
+  async fetch(ctx, config) {
+    const items = [];
+    for (const league of config.leagues) {
+      const data = await ctx.http.getJson(`https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${league.id}/scoreboard`);
+      items.push(...data.events.map(toGameItem));
+    }
+    return {
+      items,
+      nextRefreshMs: items.some(i => i.state === "in") ? 15_000 : 120_000,
+    };
+  },
+});
+```
+
+- `ctx.http` goes through the core (rate limits, cache, allowed hosts). `ctx.secrets.get("apiKey")` reads from the keychain.
+- Built-in plugins use exactly this API, so they double as examples.
+
+### The config file
+
+```json
+{
+  "window": { "preset": "top", "layout": "auto", "alwaysOnTop": true, "clickThrough": false },
+  "display": { "style": "led", "mode": "scroll", "speed": 40, "ledRows": 16,
+               "led": { "color": "amber", "dot": "round", "glow": 0.6, "unlit": 0.08 } },
+  "modules": [
+    { "plugin": "clocks", "enabled": true, "config": { "zones": [
+        { "label": "NYC", "tz": "America/New_York" },
+        { "label": "ROME", "tz": "Europe/Rome" },
+        { "label": "TOKYO", "tz": "Asia/Tokyo" } ] } },
+    { "plugin": "espn-scores", "enabled": true, "config": {
+        "leagues": [ { "sport": "football", "id": "nfl" }, { "sport": "hockey", "id": "nhl" } ],
+        "myTeams": ["nyg", "nyr"], "window": { "pastDays": 1, "futureDays": 2 } } },
+    { "plugin": "stocks", "provider": "yahoo", "fallback": ["finnhub"], "enabled": true, "config": { "symbols": ["SPY", "AAPL", "NVDA", "BTC-USD"] } },
+    { "plugin": "odds", "provider": "kalshi", "fallback": ["polymarket"], "enabled": true, "config": { "leagues": ["nfl", "nhl"], "display": "percent" } },
+    { "plugin": "weather", "provider": "open-meteo", "enabled": true, "config": { "places": ["New York", "Rome", "Tokyo"], "unit": "F" } },
+    { "plugin": "rss", "enabled": false, "config": { "feeds": [] } }
+  ],
+  "profiles": { "active": "default" }
+}
+```
+
+### The LED rendering pipeline
+
+1. **Layout:** items → cells. Each item kind has a layout per shape (strip, column, card), measured in LED units.
+2. **Rasterize:** cells are drawn into the LED framebuffer with bitmap fonts, sprites and down-sampled logos.
+3. **Animate:** the scroll offset or transition state moves the framebuffer window each frame, in whole LEDs.
+4. **Composite:** the framebuffer becomes dots on screen (Canvas 2D first, WebGL shader later) with dot shape, gap, glow and unlit color.
+5. **Clean style** skips steps 2 and 4 and draws the same cells with vector text at full resolution.
+
+## Risks and open questions
+
+The biggest risk is relying on ESPN's undocumented API. The adapter design and test fixtures keep the damage to one file if it changes.
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| ESPN changes or blocks its unofficial endpoints | Scores and lines stop | One adapter + saved-fixture tests; league fallbacks (NHL, MLB official APIs); a paid source as an optional plugin |
+| Unofficial endpoints and terms of use (ESPN, Yahoo Finance, league feeds; Open-Meteo is non-commercial) | Fine for a free open-source app; blocks any paid version | Provider fallback chains; per-host rate budgets; personal-use defaults; revisit if the project ever charges money |
+| Transparent / always-on-top quirks in bundled Mac builds and over full-screen apps | Ticker shows a white box or hides behind full-screen apps | Test release builds from phase 1; pin a known-good Tauri version |
+| Canvas LED rendering too slow at full screen | Dropped frames, fan noise | Move the compositor to a WebGL shader (phase 2 v2); redraw only on change |
+| Mac private API for transparency | No Mac App Store release | Distribute via GitHub and a website; this is normal for open-source Mac utilities |
+| Third-party plugins running code | Security problem if a plugin is malicious | Sandbox, declared domains, user approval on install |
+| Font and logo licensing | Can't ship some fonts; team logos are trademarks | Bundle only public-domain / OFL fonts; fetch logos at runtime rather than shipping them |
+
+**Open questions**
+
+- Settings UI framework: React, chosen for now (ADR 0009). Revisit only before Phase 8 starts.
+- Does the name "Open Ticker" clash with TICKR (open-tickr.net) or an existing repo or domain?
+- Should Linux be supported from day one? Tauri makes it cheap, but transparency differs by desktop environment.
+- Should a physical LED panel (Raspberry Pi) output be on the roadmap, sharing the same renderer?
+
+**Future ideas**
+
+- Fantasy league scores, calendar, Home Assistant sensors, F1 and golf leaderboards.
+- Several ticker windows at once, each with its own profile.
+- A community plugin registry and shareable theme packs (colors, fonts, frames).
+- Sound cues for goals and touchdowns.

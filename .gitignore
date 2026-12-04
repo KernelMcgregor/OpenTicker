@@ -1,0 +1,33 @@
+# Secrets (keys belong in the OS keychain; .env is only for recording fixtures by hand)
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+dist/
+.turbo/
+coverage/
+
+# Rust / Tauri
+target/
+apps/desktop/src-tauri/gen/schemas/
+
+# Renderer snapshot diffs (the golden images themselves are committed)
+**/__snapshots__/**/*.diff.png
+**/__snapshots__/**/*.actual.png
+screenshots/
+
+# Local app data
+*.db
+*.sqlite
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Claude Code's per-machine runtime state
+.claude/scheduled_tasks.lock
+.claude/worktrees/
+.claude/settings.local.json

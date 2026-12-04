@@ -1,0 +1,758 @@
+{
+  "milestones": [
+    {
+      "title": "Phase 0 · Project setup",
+      "description": "1–2 days. Done when: `pnpm tauri dev` opens an empty window on your Mac, `pnpm test` and `cargo test` pass, and CI is green on the PR."
+    },
+    {
+      "title": "Phase 1 · Window shell",
+      "description": "3–5 days. Done when: a transparent, frameless window can be dragged, resized and snapped to any edge, and survives a restart."
+    },
+    {
+      "title": "Phase 2 · LED renderer",
+      "description": "1–2 weeks. Done when: a hard-coded list of fake items scrolls smoothly as an amber LED strip and as a clean strip, at sizes from 24 px tall to full screen."
+    },
+    {
+      "title": "Phase 3 · Data core in Rust",
+      "description": "1 week. Done when: a fake source updates on a timer and the ticker redraws with new items, and the last items reappear instantly after a restart with Wi-Fi off."
+    },
+    {
+      "title": "Phase 4 · First real modules",
+      "description": "1 week. Done when: you can leave a ticker across the top of your screen all day showing clocks, weather and headlines. This is the first version worth using."
+    },
+    {
+      "title": "Phase 5 · Sports",
+      "description": "1–2 weeks. Done when: on an NFL Sunday the strip shows every game with live down and distance, and your team's touchdowns trigger a banner."
+    },
+    {
+      "title": "Phase 6 · Stocks and odds",
+      "description": "1–2 weeks. Done when: a watchlist and an odds ticker run a full NFL Sunday without errors, and switching a module's provider in settings takes effect within one refresh."
+    },
+    {
+      "title": "Phase 7 · Display modes and animation polish",
+      "description": "1–2 weeks. Done when: the same content looks right as a strip, a side column and a full-screen board, in both styles."
+    },
+    {
+      "title": "Phase 8 · Settings window and profiles",
+      "description": "1 week. Done when: someone who has never seen the code can set up their teams, stocks, feeds and cities without editing a file."
+    },
+    {
+      "title": "Phase 9 · Plugin SDK and third-party plugins",
+      "description": "1–2 weeks. Done when: an outside developer can add a new source without touching the core repo."
+    },
+    {
+      "title": "Phase 10 · Packaging and release",
+      "description": "1 week. Done when: a stranger can download, install and run it on Mac or Windows without warnings, and gets updates automatically."
+    }
+  ],
+  "epics": [
+    {
+      "milestone": "Phase 0 · Project setup",
+      "title": "Phase 0: Project setup",
+      "labels": [
+        "epic",
+        "area: project",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 0 — Project setup** (1–2 days) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\nThe framework is already in the repo: `CLAUDE.md`, `.claude/` skills and agents, docs, ADRs, CI, empty package folders with READMEs. This phase turns it into a running app.\n\n\n**Done when:** `pnpm tauri dev` opens an empty window on your Mac, `pnpm test` and `cargo test` pass, and CI is green on the PR.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "Scaffold the Tauri v2 app in apps/desktop",
+          "labels": [
+            "area: project",
+            "enhancement"
+          ],
+          "body": "Phase 0, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nScaffold the Tauri app inside `apps/desktop` with `pnpm create tauri-app@latest` (Tauri v2, Vite, TypeScript, React; ADR 0002, 0009).\n   1. The settings window uses React. The ticker renderer is plain TypeScript + Canvas, no framework.\n   2. Two windows in `tauri.conf.json`: `ticker` and `settings`.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Turn the empty packages into workspace packages with smoke tests",
+          "labels": [
+            "area: project",
+            "enhancement"
+          ],
+          "body": "Phase 0, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nTurn the empty packages into real workspace packages, each with a `package.json`, `tsconfig.json`, `src/index.ts` and one passing Vitest smoke test:\n   1. `apps/desktop` — the Tauri app (`src-tauri` Rust core, `src/ticker` and `src/settings` web UI).\n   2. `packages/core` — item types, layout engine, LED renderer (pure TS, testable in a browser).\n   3. `packages/plugin-sdk` — types and helpers for plugin authors.\n   4. `plugins/*` — the built-in plugins, written exactly like third-party ones. Start with `plugins/clocks` only.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Wire the pnpm and Cargo workspaces",
+          "labels": [
+            "area: project",
+            "enhancement"
+          ],
+          "body": "Phase 0, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nAdd each new TypeScript package to `pnpm-workspace.yaml`. Add a root `Cargo.toml` workspace that lists `apps/desktop/src-tauri`.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Set up Biome, Vitest, rustfmt and clippy",
+          "labels": [
+            "area: project",
+            "enhancement"
+          ],
+          "body": "Phase 0, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nTooling: Biome (lint + format), Vitest, `cargo fmt` / `clippy` / `test`. CI (`.github/workflows/ci.yml`) already runs them on macOS and Windows once the files exist.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Fill in the real Commands section of CLAUDE.md",
+          "labels": [
+            "area: project",
+            "documentation"
+          ],
+          "body": "Phase 0, step 6 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nFill in the \"Commands\" section of `CLAUDE.md` with the real commands.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 1 · Window shell",
+      "title": "Phase 1: Window shell",
+      "labels": [
+        "epic",
+        "area: window & tray",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 1 — Window shell** (3–5 days) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** a transparent, frameless window can be dragged, resized and snapped to any edge, and survives a restart.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "Frameless, transparent, always-on-top ticker window",
+          "labels": [
+            "area: window & tray",
+            "enhancement"
+          ],
+          "body": "Phase 1, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nTicker window config: `decorations: false`, `transparent: true`, `alwaysOnTop: true`, `skipTaskbar: true`, `resizable: true`, `shadow: false`; set `macOSPrivateApi: true` for transparency on Mac.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Drag from anywhere and resize from edges",
+          "labels": [
+            "area: window & tray",
+            "enhancement"
+          ],
+          "body": "Phase 1, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nMake the window draggable from anywhere (`data-tauri-drag-region` or `startDragging()` on mouse-down) and resizable from edges with an invisible 6 px hit border.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Tray / menu-bar icon and menu",
+          "labels": [
+            "area: window & tray",
+            "enhancement"
+          ],
+          "body": "Phase 1, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nTray / menu-bar icon (Tauri `TrayIconBuilder`) with Show / Hide, Pause, Settings, Quit.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Snap presets: top, bottom, left, right, square, full screen",
+          "labels": [
+            "area: window & tray",
+            "enhancement"
+          ],
+          "body": "Phase 1, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nSnap presets in Rust: read the current monitor's work area and set position and size for top, bottom, left, right, square and full screen.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Persist window state across restarts",
+          "labels": [
+            "area: window & tray",
+            "enhancement"
+          ],
+          "body": "Phase 1, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nPersist window state with `tauri-plugin-window-state`.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Toggles: always on top, all Spaces, click-through",
+          "labels": [
+            "area: window & tray",
+            "enhancement"
+          ],
+          "body": "Phase 1, step 6 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nToggles: always on top, all Spaces (`setVisibleOnAllWorkspaces`), click-through (`setIgnoreCursorEvents`).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Global hotkey and launch at login",
+          "labels": [
+            "area: window & tray",
+            "enhancement"
+          ],
+          "body": "Phase 1, step 7 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nGlobal hotkey with `tauri-plugin-global-shortcut`; launch at login with `tauri-plugin-autostart`.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Check transparency in a release build on Mac",
+          "labels": [
+            "area: window & tray",
+            "enhancement"
+          ],
+          "body": "Phase 1, step 8 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nTest a release build (`tauri build`) early, because transparency bugs have shown up only in bundled Mac builds.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 2 · LED renderer",
+      "title": "Phase 2: LED renderer",
+      "labels": [
+        "epic",
+        "area: renderer",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 2 — LED renderer** (1–2 weeks) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** a hard-coded list of fake items scrolls smoothly as an amber LED strip and as a clean strip, at sizes from 24 px tall to full screen.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "LED framebuffer",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 2, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nVirtual framebuffer: a `Uint8ClampedArray` of RGB per LED, sized `cols × rows`. Rows come from settings (8 / 16 / 32); cols = window width ÷ LED pitch.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Bitmap fonts: BDF loading and drawText",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 2, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nBitmap text:\n   1. Load BDF fonts (the format the Pi LED projects use) and parse them once into glyph bitmaps.\n   2. Start with open fonts: the X11 misc-fixed sizes (4×6, 5×7, 6×10, public domain), [trip5/Matrix-Fonts](https://github.com/trip5/Matrix-Fonts) for 8-row signs, and an OFL 5×8 dot-matrix font. Check each license before bundling.\n   3. `drawText(fb, x, y, text, font, color)` returns the width in LEDs, so layout can measure before drawing.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Pixel sprites",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 2, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nSprites: a tiny format for 8×8 / 16×16 icons (weather, arrows, possession ball, baseball diamond) defined as strings of pixels in code.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Down-sample logos and images to the LED grid",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 2, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nImage down-sampling: draw a logo into an offscreen canvas at grid size, read pixels, then threshold or quantize for single-color mode.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Compositor: dots, gap, glow, unlit LEDs",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 2, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nCompositor (the \"look\"):\n   1. **v1, Canvas 2D:** for each LED, draw a filled circle or square at its pitch; unlit LEDs get the dim color. Then draw the same layer again with a CSS `blur()` filter at low opacity for glow.\n   2. **v2, WebGL fragment shader:** upload the framebuffer as a texture and draw dot shape, gap, glow and unlit brightness in one pass. This keeps full-screen boards smooth.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Clean style backend",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 2, step 6 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nClean mode: the same layout calls, routed to a vector backend that draws real text with `fillText` at full resolution.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Frame loop with whole-LED scrolling",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 2, step 7 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nFrame loop: `requestAnimationFrame` with a fixed scroll speed in LEDs per second; only redraw when something moved or changed.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Renderer playground, perf page and golden-image tests",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 2, step 8 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nA dev-only \"playground\" page that shows sample items in every layout, style and size.\n   1. Add a `/perf` page that shows CPU and fps for a scrolling strip and a full-screen board (the budget in `CLAUDE.md`).\n   2. Golden-image snapshot tests: render fixed items at fixed sizes in both styles and compare with committed PNGs (Vitest + a headless browser).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 3 · Data core in Rust",
+      "title": "Phase 3: Data core in Rust",
+      "labels": [
+        "epic",
+        "area: data core",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 3 — Data core in Rust** (1 week) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** a fake source updates on a timer and the ticker redraws with new items, and the last items reappear instantly after a restart with Wi-Fi off.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "Item model in Rust with generated TypeScript types",
+          "labels": [
+            "area: data core",
+            "enhancement"
+          ],
+          "body": "Phase 3, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nDefine the shared item model (see `docs/spec.md`, Architecture) in Rust with `serde` and generate TypeScript types from it with `ts-rs` (ADR 0010). Add a CI check that the generated files are current (`pnpm gen:types && git diff --exit-code`).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "HTTP client with ETag, gzip and per-host rate limits",
+          "labels": [
+            "area: data core",
+            "enhancement"
+          ],
+          "body": "Phase 3, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nHTTP client: `reqwest` with timeouts, `ETag` / `If-Modified-Since`, gzip, and a per-host rate limiter (`governor`).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Disk cache for responses",
+          "labels": [
+            "area: data core",
+            "enhancement"
+          ],
+          "body": "Phase 3, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nDisk cache: SQLite via `rusqlite` or one JSON file per source in the app data folder, storing the response and fetch time.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Adaptive scheduler",
+          "labels": [
+            "area: data core",
+            "enhancement"
+          ],
+          "body": "Phase 3, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nScheduler: one async task per enabled source on `tokio`; each source returns its next refresh interval, so live games can speed up and idle sources slow down.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "API keys in the OS keychain",
+          "labels": [
+            "area: data core",
+            "enhancement"
+          ],
+          "body": "Phase 3, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nSecrets: API keys stored in the OS keychain with the `keyring` crate, never in the config file.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "items:updated event bus to the ticker",
+          "labels": [
+            "area: data core",
+            "enhancement"
+          ],
+          "body": "Phase 3, step 6 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nEvent bus: the core emits `items:updated` with the source id and its items; the ticker window subscribes with `listen()`.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "config.json: load, validate, watch, apply live",
+          "labels": [
+            "area: data core",
+            "enhancement"
+          ],
+          "body": "Phase 3, step 7 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nConfig: one `config.json` in the app config folder, validated on load, watched for changes and re-applied live.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Fixture recorder script",
+          "labels": [
+            "area: data core",
+            "enhancement"
+          ],
+          "body": "Phase 3, step 8 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nFixture recorder: `pnpm fixtures:record <plugin>` saves real responses through the core's HTTP client into `fixtures/<plugin>/`, for adapter tests. Run by hand only, never in CI.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 4 · First real modules",
+      "title": "Phase 4: First real modules",
+      "labels": [
+        "epic",
+        "area: sources",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 4 — First real modules** (1 week) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** you can leave a ticker across the top of your screen all day showing clocks, weather and headlines. This is the first version worth using.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "Clocks plugin",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 4, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\n**Clocks:** a list of `{label, tz}` entries, formatted with `Intl.DateTimeFormat`; ticks locally every second.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Headlines plugin: RSS / Atom with default feeds",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 4, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\n**Headlines (RSS / Atom):** parse with the `feed-rs` crate; the default feeds from `docs/data-sources.md` (Google News Top, AP, NPR, BBC, Politico); per-feed source tag and color; dedupe near-identical titles; round-robin mix; age filter.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Hacker News plugin",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 4, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\n**Hacker News:** an optional feed via the official API: top story ids, then the first 25 items in parallel.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Weather plugin: Open-Meteo",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 4, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\n**Weather:** look up a city with Open-Meteo geocoding once, store lat / lon, then fetch current and daily forecast; map weather codes to pixel icons.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Open a headline's link on click",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 4, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nClick handling: clicking a headline opens its URL with `tauri-plugin-opener`.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 5 · Sports",
+      "title": "Phase 5: Sports",
+      "labels": [
+        "epic",
+        "area: sources",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 5 — Sports** (1–2 weeks) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** on an NFL Sunday the strip shows every game with live down and distance, and your team's touchdowns trigger a banner.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "ESPN adapter and game normalizer",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 5, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nESPN adapter: one function per endpoint, returning raw JSON; one normalizer that turns an ESPN event into a `game` item.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "ESPN fixtures for every league and game state",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 5, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nSave real responses from each league, in each state (pre, in, post), as test fixtures; unit-test the normalizer against them.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Live details per sport",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 5, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nPer-sport live details: football situation, basketball / hockey period and clock, baseball inning, outs, count and runners, soccer minute.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Team picker in settings",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 5, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nTeam picker in settings: load teams per league from the ESPN teams endpoint; store team ids.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Game layouts: strip, column, card",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 5, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nGame item layouts: compact (strip), stacked (column) and full card (board), each in LED and clean styles.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Adaptive refresh for live games",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 5, step 6 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nAdaptive refresh: 15 s when any followed game is live, slower otherwise.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "score_changed and game_final events",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 5, step 7 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nEvents: emit `score_changed` and `game_final` so the display can play an interruption.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 6 · Stocks and odds",
+      "title": "Phase 6: Stocks and odds",
+      "labels": [
+        "epic",
+        "area: sources",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 6 — Stocks and odds** (1–2 weeks) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** a watchlist and an odds ticker run a full NFL Sunday without errors, and switching a module's provider in settings takes effect within one refresh.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "Stocks provider interface and Yahoo Finance provider",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 6, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nStocks provider interface, then the Yahoo Finance v8 chart provider: price, previous close, change and percent change from the `meta` block; one request per symbol, spread across the interval.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Finnhub and Alpha Vantage alternate providers",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 6, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nFinnhub and Alpha Vantage as alternate providers, with key entry in settings saved to the keychain.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "US market-hours logic",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 6, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nMarket-hours logic for the US exchange calendar, so polling slows outside trading hours.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Quote items with change colors and flash",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 6, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nQuote items with change coloring and a flash when the price moves.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Kalshi odds provider",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 6, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nKalshi provider: daily series discovery for sports, `/markets` polling per series, midpoint probability.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Polymarket odds provider",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 6, step 6 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nPolymarket provider: Gamma `/sports` + `/events` discovery, CLOB WebSocket for live prices.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Team alias tables and market-to-game matcher",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 6, step 7 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nTeam alias tables and the market-to-game matcher; unit-test it on a full week of games per league.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Show win probabilities on game cards and an odds ticker",
+          "labels": [
+            "area: sources",
+            "enhancement"
+          ],
+          "body": "Phase 6, step 8 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nShow probabilities (or American odds) on game cards next to ESPN's sportsbook line, and as an optional standalone \"Odds\" ticker.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 7 · Display modes and animation polish",
+      "title": "Phase 7: Display modes and animation polish",
+      "labels": [
+        "epic",
+        "area: renderer",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 7 — Display modes and animation polish** (1–2 weeks) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** the same content looks right as a strip, a side column and a full-screen board, in both styles.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "Layout engine for strip, column and board",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 7, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nLayout engine: one function that takes items, window size and mode and returns positioned \"cells\" for strip, column and board.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Static board mode",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 7, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nStatic board: grid cells that update in place; flash changed values.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Paged cards with transitions",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 7, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nPaged cards: a dwell timer and transitions (slide, push, wipe, pixel-dissolve, flip-dot, typewriter).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Number roll for scores and prices",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 7, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nNumber roll for scores and prices.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Interruption queue",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 7, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nInterruption queue: priority events take over for N seconds, then the ticker resumes where it left off.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Module grouping and separators",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 7, step 6 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nGrouping: module separators (\"NFL\", \"MARKETS\") and an order set in settings.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Reduce-motion support",
+          "labels": [
+            "area: renderer",
+            "enhancement"
+          ],
+          "body": "Phase 7, step 7 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nReduce-motion support.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 8 · Settings window and profiles",
+      "title": "Phase 8: Settings window and profiles",
+      "labels": [
+        "epic",
+        "area: settings",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 8 — Settings window and profiles** (1 week) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** someone who has never seen the code can set up their teams, stocks, feeds and cities without editing a file.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "Settings window with six tabs",
+          "labels": [
+            "area: settings",
+            "enhancement"
+          ],
+          "body": "Phase 8, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nSettings window with the six tabs from the spec.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Forms generated from plugin schemas",
+          "labels": [
+            "area: settings",
+            "enhancement"
+          ],
+          "body": "Phase 8, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nForms built automatically from each plugin's JSON Schema (`@rjsf/core` for React or a small custom renderer).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Drag-to-reorder modules with live preview",
+          "labels": [
+            "area: settings",
+            "enhancement"
+          ],
+          "body": "Phase 8, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nDrag-to-reorder modules; live preview into the ticker.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Profiles switched from the tray",
+          "labels": [
+            "area: settings",
+            "enhancement"
+          ],
+          "body": "Phase 8, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nProfiles: named copies of the config, switched from the tray.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Import / export config and reset",
+          "labels": [
+            "area: settings",
+            "enhancement"
+          ],
+          "body": "Phase 8, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nImport / export config; reset to defaults.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 9 · Plugin SDK and third-party plugins",
+      "title": "Phase 9: Plugin SDK and third-party plugins",
+      "labels": [
+        "epic",
+        "area: plugin sdk",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 9 — Plugin SDK and third-party plugins** (1–2 weeks) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** an outside developer can add a new source without touching the core repo.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "Publish @openticker/plugin-sdk",
+          "labels": [
+            "area: plugin sdk",
+            "enhancement"
+          ],
+          "body": "Phase 9, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nPublish `@openticker/plugin-sdk` with types, `defineSource()`, item builders and a local test runner that prints items in the terminal.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Load third-party plugins from the user folder",
+          "labels": [
+            "area: plugin sdk",
+            "enhancement"
+          ],
+          "body": "Phase 9, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nLoad plugins from `~/.openticker/plugins`: read `plugin.json`, show its permissions, ask the user to enable it.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Sandbox plugin code",
+          "labels": [
+            "area: plugin sdk",
+            "enhancement"
+          ],
+          "body": "Phase 9, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nRun plugin code in a sandbox: a hidden webview or a Web Worker with no DOM access, talking to the core by messages; network only through the core's `fetch` for allowed domains.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Hot-reload plugins",
+          "labels": [
+            "area: plugin sdk",
+            "enhancement"
+          ],
+          "body": "Phase 9, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nHot-reload plugins on file change.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Generic JSON plugin",
+          "labels": [
+            "area: plugin sdk",
+            "enhancement"
+          ],
+          "body": "Phase 9, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nGeneric JSON plugin: URL + JSONPath field mapping, no code.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Plugin author docs and worked example",
+          "labels": [
+            "area: plugin sdk",
+            "enhancement"
+          ],
+          "body": "Phase 9, step 6 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nDocs: \"Write your first plugin in 10 minutes\" with a worked example (for example an F1 next-race countdown).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    },
+    {
+      "milestone": "Phase 10 · Packaging and release",
+      "title": "Phase 10: Packaging and release",
+      "labels": [
+        "epic",
+        "area: release",
+        "enhancement"
+      ],
+      "body": "Epic for **Phase 10 — Packaging and release** (1 week) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** a stranger can download, install and run it on Mac or Windows without warnings, and gets updates automatically.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
+      "issues": [
+        {
+          "title": "macOS signing, notarization and universal DMG",
+          "labels": [
+            "area: release",
+            "enhancement"
+          ],
+          "body": "Phase 10, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nmacOS: Apple Developer ID signing and notarization, universal binary (Apple silicon + Intel), DMG.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Windows installers and signing",
+          "labels": [
+            "area: release",
+            "enhancement"
+          ],
+          "body": "Phase 10, step 2 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nWindows: MSI / NSIS installer, code signing certificate (or warn users about SmartScreen at first).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Release workflow with tauri-action",
+          "labels": [
+            "area: release",
+            "enhancement"
+          ],
+          "body": "Phase 10, step 3 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nGitHub Actions release workflow with `tauri-action` building both platforms on a tag.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Auto-update from GitHub Releases",
+          "labels": [
+            "area: release",
+            "enhancement"
+          ],
+          "body": "Phase 10, step 4 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nAuto-update with `tauri-plugin-updater` against GitHub Releases.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
+          "title": "Landing page",
+          "labels": [
+            "area: release",
+            "enhancement"
+          ],
+          "body": "Phase 10, step 5 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nLanding page with a GIF of each layout, a plugin list and install instructions.\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        }
+      ]
+    }
+  ]
+}
