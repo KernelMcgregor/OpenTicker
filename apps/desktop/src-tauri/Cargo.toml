@@ -1,0 +1,22 @@
+[package]
+name = "open-ticker"
+version = "0.1.0"
+description = "Open Ticker: a live LED-style ticker for your desktop"
+authors = ["Open Ticker contributors"]
+license = "MIT"
+edition = "2024"
+
+[lib]
+# The `_lib` suffix keeps the lib name distinct from the bin name, which matters on Windows
+# (https://github.com/rust-lang/cargo/issues/8519).
+name = "open_ticker_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[dev-dependencies]
+serde_json = "1"
