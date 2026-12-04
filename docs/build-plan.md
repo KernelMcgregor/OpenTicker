@@ -2,7 +2,7 @@
 
 Build in thin, working phases. Each phase ends with something you can run, a green test suite and a merged PR. Don't start a phase until the previous one meets its **Done when**. Each phase is one GitHub milestone, and each numbered step under it is one issue (see `scripts/seed-issues.json`), so one step is roughly one PR.
 
-The MVP is phase 4: a ticker you can leave across the top of your screen all day, showing clocks, weather and headlines in the LED style.
+The MVP is phase 4: a ticker you can leave across the top of your screen all day, showing clocks, weather and headlines in the LED style. How we get there, and the open decisions on the way: [mvp-plan.md](mvp-plan.md).
 
 **Status (2026-12-04):** nothing built yet. Current phase: **Phase 0**.
 
@@ -38,6 +38,7 @@ The framework is already in the repo: `CLAUDE.md`, `.claude/` skills and agents,
 
 ## Phase 2 — LED renderer (1–2 weeks)
 
+0. Define the shared item model (see `docs/spec.md`, Architecture) in Rust with `serde` and generate TypeScript types from it with `ts-rs` (ADR 0010). Add a CI check that the generated files are current (`pnpm gen:types && git diff --exit-code`). This comes first because the renderer draws `TickerItem`s.
 1. Virtual framebuffer: a `Uint8ClampedArray` of RGB per LED, sized `cols × rows`. Rows come from settings (8 / 16 / 32); cols = window width ÷ LED pitch.
 2. Bitmap text:
    1. Load BDF fonts (the format the Pi LED projects use) and parse them once into glyph bitmaps.
@@ -57,7 +58,8 @@ The framework is already in the repo: `CLAUDE.md`, `.claude/` skills and agents,
 
 ## Phase 3 — Data core in Rust (1 week)
 
-1. Define the shared item model (see `docs/spec.md`, Architecture) in Rust with `serde` and generate TypeScript types from it with `ts-rs` (ADR 0010). Add a CI check that the generated files are current (`pnpm gen:types && git diff --exit-code`).
+The item model that used to be step 1 is now Phase 2, step 0, so this list starts at 2 (the issues keep their step numbers).
+
 2. HTTP client: `reqwest` with timeouts, `ETag` / `If-Modified-Since`, gzip, and a per-host rate limiter (`governor`).
 3. Disk cache: SQLite via `rusqlite` or one JSON file per source in the app data folder, storing the response and fetch time.
 4. Scheduler: one async task per enabled source on `tokio`; each source returns its next refresh interval, so live games can speed up and idle sources slow down.
