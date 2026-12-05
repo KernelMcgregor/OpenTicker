@@ -1,5 +1,5 @@
 // @openticker/core: item types, the layout engine and the LED and clean renderers.
-// The item types are generated from the Rust model (ADR 0010); the renderer arrives in Phase 2.
+// The item types are generated from the Rust model (ADR 0010).
 
 export type { ClockItem } from "./generated/ClockItem";
 export type { GameItem } from "./generated/GameItem";
@@ -17,3 +17,4 @@ export type { TickerItem } from "./generated/TickerItem";
 export type { WeatherItem } from "./generated/WeatherItem";
 export type { WinProb } from "./generated/WinProb";
 export type { WinProbSource } from "./generated/WinProbSource";
+export { Framebuffer, type LedRows, type Rgb } from "./led/framebuffer";
