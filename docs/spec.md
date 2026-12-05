@@ -171,7 +171,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
 1. Launch at login (toggle); tray / menu-bar icon with show / hide, pause, profile switch, settings, quit.
 2. Global hotkey to show or hide the ticker.
 3. Offline handling: show cached items marked as stale, and retry with backoff.
-4. Low resource use: target under 2% CPU while scrolling and under 150 MB of memory.
+4. Low resource use: target under 2% of total CPU (all cores) while scrolling and under 150 MB of memory.
 5. Auto-update from GitHub Releases (**later**, after code signing).
 
 ## Data sources

@@ -14,7 +14,7 @@ The LED look is the product's identity (ADR 0003). Treat every change here as vi
 3. LED style draws on whole LEDs only. No anti-aliasing, no fractional positions, no canvas text APIs in the LED path; text comes from the bitmap fonts.
 4. Keep the layout engine pure: items + size + mode in, positioned cells out. No source-specific branches; dispatch on `item.kind` only.
 5. Respect reduced motion: every new animation has a still or paged fallback.
-6. Measure: run the playground's perf page (`pnpm playground`, then `/perf`) before and after. Strip scroll under 2% CPU, 60 fps full screen. Attach both numbers to the PR.
+6. Measure: run the playground's perf page (`pnpm playground`, then `/perf`) before and after, and read CPU from the OS on a release build of the app (`top` on the app and its WebKit processes, averaged over 30 s). Strip scroll under 2% of total CPU (all cores), 60 fps full screen. Attach both numbers to the PR.
 7. Screenshot the playground (Playwright) for every layout × style the change touches and attach them to the PR.
 8. New fonts or sprites: public domain or OFL only, license file next to the asset in `assets/`.
 
