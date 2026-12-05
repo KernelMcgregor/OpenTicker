@@ -30,6 +30,22 @@
         }
       }
     },
-    "required": ["zones"]
+    "required": ["zones"],
+    "default": {
+      "zones": [
+        {
+          "label": "NYC",
+          "tz": "America/New_York"
+        },
+        {
+          "label": "ROME",
+          "tz": "Europe/Rome"
+        },
+        {
+          "label": "TOKYO",
+          "tz": "Asia/Tokyo"
+        }
+      ]
+    }
   }
 }

@@ -1,3 +1,13 @@
 fn main() {
-    tauri_build::build()
+    // The app's own commands, so capabilities can grant them per window: only the ticker page
+    // runs the plugin host (ADR 0014).
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&[
+            "ticker_paused",
+            "plugin_http",
+            "plugin_result",
+            "plugin_host_ready",
+        ]),
+    ))
+    .expect("failed to run tauri-build");
 }

@@ -5,6 +5,7 @@ import { Compositor, LedStrip, parseBdf, TapeView } from "@openticker/core";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import font9x15 from "../../../../assets/fonts/9x15.bdf?raw";
+import { startPluginHost } from "../plugin-host/host";
 import { DEMO_ITEMS } from "./demo-items";
 import { enableWindowDrag } from "./window-drag";
 
@@ -83,3 +84,7 @@ if ("__TAURI_INTERNALS__" in window) {
     })
     .catch((err: unknown) => console.error("reading the pause state failed", err));
 }
+
+// Plugins run in a worker; the core sends their fetches there (ADR 0014). Items reach the strip
+// with the event bus (#31).
+startPluginHost().catch((error: unknown) => console.error("the plugin host didn't start:", error));
