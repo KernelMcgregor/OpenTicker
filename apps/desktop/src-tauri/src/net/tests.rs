@@ -382,3 +382,135 @@ fn errors_name_only_the_host() {
     .unwrap_err();
     assert!(!err.to_string().contains("SECRET"), "{err}");
 }
+
+#[tokio::test]
+async fn revalidates_from_the_disk_cache_after_a_restart() {
+    let server = MockServer::start().await;
+    Mock::given(path("/feed"))
+        .and(header("if-none-match", "\"v9\""))
+        .respond_with(ResponseTemplate::new(304))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/feed"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("etag", "\"v9\"")
+                .set_body_string("news"),
+        )
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("{}/feed", server.uri());
+    let h = host(&server);
+    {
+        let cache = Arc::new(Cache::open(&dir.path().join("cache.sqlite")));
+        let first = client(&server)
+            .with_cache(cache)
+            .get(&url, &[&h])
+            .await
+            .unwrap();
+        assert!(!first.not_modified);
+    }
+    // A new client and cache handle: the app restarted.
+    let cache = Arc::new(Cache::open(&dir.path().join("cache.sqlite")));
+    let again = client(&server)
+        .with_cache(cache)
+        .get(&url, &[&h])
+        .await
+        .unwrap();
+    assert_eq!(
+        (again.body.as_slice(), again.not_modified),
+        (&b"news"[..], true)
+    );
+}
+
+#[tokio::test]
+async fn drops_the_disk_row_when_a_later_200_has_no_validators() {
+    let server = MockServer::start().await;
+    Mock::given(path("/d"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("etag", "\"a\"")
+                .set_body_string("1"),
+        )
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/d"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("2"))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    let cache = Arc::new(Cache::in_memory());
+    let c = client(&server).with_cache(Arc::clone(&cache));
+    let url = format!("{}/d", server.uri());
+    c.get(&url, &[&host(&server)]).await.unwrap();
+    assert!(cache.response(&url).is_some());
+    c.get(&url, &[&host(&server)]).await.unwrap();
+    assert_eq!(cache.response(&url), None);
+}
+
+#[tokio::test]
+async fn replaces_the_disk_row_when_the_etag_changes() {
+    let server = MockServer::start().await;
+    Mock::given(path("/e"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("etag", "\"new\"")
+                .set_body_string("fresh"),
+        )
+        .mount(&server)
+        .await;
+    let cache = Arc::new(Cache::in_memory());
+    let url = format!("{}/e", server.uri());
+    cache.put_response(
+        &url,
+        &CachedResponse {
+            etag: Some("\"old\"".into()),
+            last_modified: None,
+            body: b"stale".to_vec(),
+            fetched_at: 1,
+        },
+    );
+    let fetched = client(&server)
+        .with_cache(Arc::clone(&cache))
+        .get(&url, &[&host(&server)])
+        .await
+        .unwrap();
+    assert_eq!(fetched.body, b"fresh");
+    let row = cache.response(&url).unwrap();
+    assert_eq!(
+        (row.etag.as_deref(), row.body.as_slice()),
+        (Some("\"new\""), &b"fresh"[..])
+    );
+}
+
+#[tokio::test]
+async fn disk_hits_stay_within_the_memory_cap() {
+    let server = MockServer::start().await;
+    Mock::given(header_exists("if-none-match"))
+        .respond_with(ResponseTemplate::new(304))
+        .mount(&server)
+        .await;
+    let cache = Arc::new(Cache::in_memory());
+    let urls: Vec<String> = (0..MAX_REMEMBERED + 5)
+        .map(|i| format!("{}/u{i}", server.uri()))
+        .collect();
+    for url in &urls {
+        let row = CachedResponse {
+            etag: Some("\"e\"".into()),
+            last_modified: None,
+            body: b"b".to_vec(),
+            fetched_at: 1,
+        };
+        cache.put_response(url, &row);
+    }
+    let c = client(&server).with_cache(cache);
+    for url in &urls {
+        assert!(c.get(url, &[&host(&server)]).await.unwrap().not_modified);
+    }
+    assert_eq!(c.remembered_len(), MAX_REMEMBERED);
+}

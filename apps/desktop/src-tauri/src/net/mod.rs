@@ -17,6 +17,8 @@ use reqwest::header::{
 };
 use url::Url;
 
+use crate::cache::{Cache, CachedResponse, now_ms};
+
 /// Sent with every request: sources ask to know who's calling (data-sources.md).
 pub const USER_AGENT: &str = concat!(
     "OpenTicker/",
@@ -110,6 +112,8 @@ pub struct HttpClient {
     budgets: HashMap<String, NonZeroU32>,
     validators: Mutex<HashMap<String, Validators>>,
     seq: std::sync::atomic::AtomicU64,
+    /// The disk cache: validators survive a restart, so the first request revalidates.
+    cache: Option<Arc<Cache>>,
 }
 
 impl HttpClient {
@@ -134,7 +138,69 @@ impl HttpClient {
             budgets: HashMap::new(),
             validators: Mutex::default(),
             seq: std::sync::atomic::AtomicU64::new(0),
+            cache: None,
         })
+    }
+
+    /// Keeps validators and bodies in `cache` too, so they survive a restart (#28).
+    pub fn with_cache(mut self, cache: Arc<Cache>) -> Self {
+        self.cache = Some(cache);
+        self
+    }
+
+    /// Runs `f` on the disk cache, if there is one, on a blocking thread: SQLite calls are
+    /// synchronous, and a response body can be megabytes.
+    async fn on_cache<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&Cache) -> T + Send + 'static,
+    ) -> Option<T> {
+        let cache = Arc::clone(self.cache.as_ref()?);
+        tokio::task::spawn_blocking(move || f(&cache)).await.ok()
+    }
+
+    /// Validators for `url`: from memory, else from the disk cache.
+    async fn remembered(&self, url: &str) -> Option<Validators> {
+        let in_memory = self
+            .validators
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(url)
+            .cloned();
+        if in_memory.is_some() {
+            return in_memory;
+        }
+        let url = url.to_owned();
+        let cached = self.on_cache(move |c| c.response(&url)).await??;
+        let header = |v: Option<String>| v.and_then(|v| HeaderValue::from_str(&v).ok());
+        Some(Validators {
+            etag: header(cached.etag),
+            last_modified: header(cached.last_modified),
+            body: Arc::from(cached.body.as_slice()),
+            seq: 0,
+        })
+    }
+
+    /// Keeps `v` in memory as the newest entry, dropping the oldest past [`MAX_REMEMBERED`].
+    fn remember(&self, key: String, mut v: Validators) {
+        v.seq = self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut validators = self.validators.lock().unwrap_or_else(|e| e.into_inner());
+        validators.insert(key, v);
+        if validators.len() > MAX_REMEMBERED
+            && let Some(oldest) = validators
+                .iter()
+                .min_by_key(|(_, v)| v.seq)
+                .map(|(k, _)| k.clone())
+        {
+            validators.remove(&oldest);
+        }
+    }
+
+    #[cfg(test)]
+    fn remembered_len(&self) -> usize {
+        self.validators
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .len()
     }
 
     /// Sets `host`'s budget to `per_second` requests a second (default 1). Daily budgets
@@ -168,12 +234,7 @@ impl HttpClient {
             let host = current.host_str().unwrap_or_default().to_owned();
             self.limiter(&host).until_ready().await;
             let key = current.as_str().to_owned();
-            let remembered = self
-                .validators
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .get(&key)
-                .cloned();
+            let remembered = self.remembered(&key).await;
             let mut headers = HeaderMap::new();
             if let Some(v) = &remembered {
                 if let Some(etag) = &v.etag {
@@ -221,13 +282,19 @@ impl HttpClient {
         let status = response.status();
         if status == StatusCode::NOT_MODIFIED {
             // A 304 without a remembered body only comes from a misbehaving server.
-            return match remembered {
-                Some(v) => Ok(Fetched {
-                    body: v.body.to_vec(),
-                    not_modified: true,
-                }),
-                None => Err(NetError::Status(304)),
+            let Some(v) = remembered else {
+                return Err(NetError::Status(304));
             };
+            let touched = key.clone();
+            self.on_cache(move |c| c.touch_response(&touched, now_ms()))
+                .await;
+            let body = v.body.to_vec();
+            // Now the newest; a disk hit goes into memory, so later requests skip the disk.
+            self.remember(key, v);
+            return Ok(Fetched {
+                body,
+                not_modified: true,
+            });
         }
         if status == StatusCode::TOO_MANY_REQUESTS {
             let retry_after = response
@@ -263,29 +330,33 @@ impl HttpClient {
             body.extend_from_slice(&chunk);
         }
 
-        let mut validators = self.validators.lock().unwrap_or_else(|e| e.into_inner());
         if etag.is_some() || last_modified.is_some() {
-            let seq = self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            validators.insert(
-                key,
-                Validators {
-                    etag,
-                    last_modified,
-                    body: Arc::from(body.as_slice()),
-                    seq,
-                },
-            );
-            if validators.len() > MAX_REMEMBERED
-                && let Some(oldest) = validators
-                    .iter()
-                    .min_by_key(|(_, v)| v.seq)
-                    .map(|(k, _)| k.clone())
-            {
-                validators.remove(&oldest);
-            }
-        } else {
-            // A 200 without validators: forget the old ones, or a later 304 would serve stale data.
-            validators.remove(&key);
+            let text = |v: &Option<HeaderValue>| {
+                v.as_ref().and_then(|v| v.to_str().ok()).map(str::to_owned)
+            };
+            let cached = CachedResponse {
+                etag: text(&etag),
+                last_modified: text(&last_modified),
+                body: body.clone(),
+                fetched_at: now_ms(),
+            };
+            let url = key.clone();
+            self.on_cache(move |c| c.put_response(&url, &cached)).await;
+            let v = Validators {
+                etag,
+                last_modified,
+                body: Arc::from(body.as_slice()),
+                seq: 0,
+            };
+            self.remember(key, v);
+        } else if remembered.is_some() {
+            // A 200 without validators: forget the old ones, or a later 304 would serve stale
+            // data. Only when something was remembered: most sources never send validators.
+            self.validators
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&key);
+            self.on_cache(move |c| c.forget_response(&key)).await;
         }
         Ok(Fetched {
             body,
