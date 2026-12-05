@@ -47,6 +47,7 @@ What it is: you type in a bet you placed somewhere else (`BUF -2.5 -110 $20`), a
 | Idea | What it shows | Source | Effort |
 | --- | --- | --- | --- |
 | **Crypto** (planned) | BTC, ETH, SOL… price and 24 h change | Yahoo chart (`BTC-USD`) | S |
+| **Portfolios** | Several named portfolios (Retirement, Play money…): value, today's change, allocation bar, then each holding's day P/L and total gain. A privacy mode per portfolio shows percent only | Holdings typed in or imported from a broker CSV, kept on this computer only; prices from the quote providers already planned (stocks and crypto), so only symbols leave the machine. No broker login or sync by default (it needs accounts and keys, ADR 0006). Read-only: no trade buttons or broker links (ADR 0007) | M |
 | **Movers** | Top gainers and losers today in your watchlist or an index | Computed from the watchlist; or Yahoo screener (unofficial) | S |
 | **Earnings today** | Who reports today, before or after the bell | Free earnings calendars are scarce; Finnhub's needs a free key | M |
 | **Prediction markets** | Trending Kalshi / Polymarket markets outside sports (economy, weather, awards) with their odds | Same public APIs as sports odds | S |

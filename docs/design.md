@@ -121,6 +121,12 @@ Row numbers are from the top. Each card has 1 LED of padding left and right. Wid
 
 **Flight overhead** (see `docs/ideas.md`): plane sprite and a direction arrow (from you to the plane) with its compass point; `JFK → ATL` in Title; airline and flight number in Body cyan; altitude and distance in Body muted; aircraft type in Small.
 
+**Portfolio: summary** (later, see `docs/ideas.md`): framed. Portfolio name in Body muted (row 1); value in Big white with the small `$` (row 10); arrow and today's change in dollars (Body) and `0.72% TODAY` (Small), green / red. Row 27: allocation bar 3 LEDs tall, one segment per holding in whole LEDs, 1-LED gaps, in a fixed categorical order (blue, teal, orange, lavender), largest first.
+
+**Portfolio: holding**: logo 24×24; symbol in Title + shares held in Body muted; today's P/L in Title and its percent in Body, green / red; `TOTAL +$9,840 +142%` in Small (gain since cost basis). Shown after its portfolio card, largest move first.
+
+**Privacy mode** (per portfolio, on by default for a new one): no dollar amount or share count is ever drawn; value becomes five dim dots, changes are percent only. The board is always on top and visible to anyone walking by.
+
 **Fantasy: head-to-head** (later, see `docs/ideas.md`): framed like a game matchup, your team on top. Each row: a 14×14 avatar tile in the team's color with its two-letter tag (Sleeper avatars when set), team name in Body white, `2 LIVE · 3 LEFT` in Small muted; points in Big, the leader's green. Right column: `UP 5.7` / `DN 5.7` in Body green / red, `PROJ 121-112` in Small muted, win chance in Small cyan.
 
 **Fantasy: starter**: one card per starter, in lineup order after the head-to-head. Position tag 15×11 in the position's color (QB pink, RB teal, WR blue, TE orange, K lavender, DEF brown, FLEX grey) with the player's NFL team logo under it; name in Title; game state in Body (red live dot and clock while live, muted `FINAL`, or kickoff time); stat line in Small muted (`2 TD 241 YD`); points in Big cyan. A scoring play adds `+6.0` in Body yellow for 10 s. A player yet to play is dimmed, showing kickoff and projection.

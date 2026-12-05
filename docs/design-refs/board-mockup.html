@@ -587,6 +587,57 @@ function transitCard(fb, x, t) {
   return p + Math.max(a, b) - x + 1;
 }
 
+
+// ---------- portfolios ----------
+const PORTFOLIOS = [
+  { name: "RETIREMENT", value: "$184,220", day: "+$1,312", pct: "0.72%", up: true, hide: false,
+    alloc: [["AAPL", 34], ["NVDA", 28], ["MSFT", 22], ["AMZN", 16]],
+    holdings: [
+      { key: "NVDA", sh: "120 SH", day: "+$517.60", dpct: "3.08%", up: true, gain: "+$9,840", gpct: "+142%" },
+      { key: "AAPL", sh: "270 SH", day: "+$1,061", dpct: "1.73%", up: true, gain: "+$21,300", gpct: "+51%" },
+      { key: "MSFT", sh: "95 SH", day: "-$170.10", dpct: "0.42%", up: false, gain: "+$8,112", gpct: "+25%" },
+    ] },
+  { name: "PLAY MONEY", value: "", day: "-$84", pct: "1.94%", up: false, hide: true,
+    alloc: [["BTC", 55], ["SOL", 30], ["ETH", 15]],
+    holdings: [
+      { key: "SOL", sh: "12.5 SOL", day: "-$114.10", dpct: "3.80%", up: false, gain: "-$402", gpct: "-12%" },
+      { key: "BTC", sh: "0.04 BTC", day: "+$91.40", dpct: "2.41%", up: true, gain: "+$1,210", gpct: "+45%" },
+    ] },
+];
+const ALLOC_C = [[80, 160, 255], [40, 220, 180], [255, 160, 40], [190, 150, 255]];
+/** One portfolio: name, value (or dots when hidden), today's change, allocation bar. */
+function portfolioCard(fb, x, pf) {
+  let p = x + 2;
+  const a = text(fb, p, 1, pf.name, "5x7", DIM);
+  const b = pf.hide ? text(fb, p, 11, "•••••", "5x7", DIM, BIG) : price(fb, p, 10, pf.value, WHITE);
+  const c = pf.up ? GREEN : RED;
+  sprite(fb, p + Math.max(a, b) + 6, 3, pf.up ? ARROW.up : ARROW.down, { "#": c });
+  let w = Math.max(a, b) + 6;
+  const d = text(fb, p + w + 7, 1, pf.hide ? pf.pct : pf.day, "5x7", c);
+  const e = text(fb, p + w + 7, 10, pf.hide ? "TODAY" : pf.pct + " TODAY", "4x6", c);
+  w = Math.max(w + 7 + Math.max(d, e), b);
+  // allocation bar: whole LEDs per holding, in proportion, 1 LED gaps
+  let q = p; const bw = Math.max(w, 60);
+  pf.alloc.forEach(([k, pc], i) => { const n = Math.max(2, Math.round(bw * pc / 100) - 1); fillRect(fb, q, 27, n, 3, ALLOC_C[i % 4]); q += n + 1; });
+  const W = Math.max(w, q - p) + 4; strokeRect(fb, x, 0, W, 32, FRAME); return W;
+}
+/** One holding: logo, symbol and size, today's P/L, total gain since bought. */
+function holdingCard(fb, x, h) {
+  let p = x + 1;
+  logo(fb, p, 4, 24, h.key); p += 28;
+  const a = text(fb, p, 1, h.key, "6x10", WHITE, TITLE) + 4;
+  const sh = h.hide ? "" : h.sh;
+  text(fb, p + a, 3, sh, "5x7", DIM);
+  const w1 = a + measure(sh, "5x7");
+  const c = h.up ? GREEN : RED;
+  const w2 = text(fb, p, 12, h.hide ? (h.up ? "+" : "-") + h.dpct : h.day, "6x10", c, TITLE) + 4;
+  if (!h.hide) text(fb, p + w2, 14, h.dpct, "5x7", c);
+  const w2b = w2 + (h.hide ? 0 : measure(h.dpct, "5x7"));
+  const g = h.gain.startsWith("-") ? RED : GREEN;
+  const w3 = text(fb, p, 25, "TOTAL " + (h.hide ? "" : h.gain + " ") + h.gpct, "4x6", g);
+  return p + Math.max(w1, w2b, w3) - x + 1;
+}
+
 // ---------- 16-row compact cards ----------
 function compact(fb, x, c) {
   let p = x + 1;
@@ -688,6 +739,8 @@ function inlineItem(fb, x, y, c) {
   else if (c.type === "flight") { sprite(fb, p, y + 4, PLANE, { "#": WHITE }); p += 10; t(c.from + "-" + c.to, WHITE, TITLE); t(c.alt, DIM, {}, "5x7", 4); }
   else if (c.type === "bet") { logo(fb, p, y + 1, 14, c.key); p += 17; t(c.pick, WHITE, TITLE); t(c.status, c.c, TITLE); }
   else if (c.type === "launch") { t(c.rocket, DIM, {}, "5x7", 4); t(c.t, ORANGE, TITLE); }
+  else if (c.type === "pf") { t(c.name, DIM, {}, "5x7", 4); if (!c.hide) t(c.value, WHITE, TITLE); t((c.hide ? "" : c.day + " ") + c.pct, c.up ? GREEN : RED, TITLE); }
+  else if (c.type === "holding") { logo(fb, p, y + 1, 14, c.key); p += 17; t(c.key, WHITE, TITLE); t(c.hide ? (c.up ? "+" : "-") + c.dpct : c.day, c.up ? GREEN : RED, TITLE); }
   else if (c.type === "fmatch") { t(c.me.tag + " " + c.me.pts, GREEN, TITLE); t("-", DIM); t(c.opp.pts + " " + c.opp.tag, WHITE, TITLE); }
   else if (c.type === "player") { fillRect(fb, p, y + 3, 15, 10, POS[c.pos]); text(fb, p + 1, y + 5, c.pos, "5x7", BLACK); p += 18; t(c.name, WHITE, TITLE); t(c.pts, c.pre ? DIM : CYAN, TITLE); }
   else if (c.type === "transit") { bullet(fb, p, y + 1, 14, c); p += 17; if (c.kind === "dep") { t(c.dest, WHITE, TITLE); t(c.mins.join(", ") + " MIN", YELLOW, {}, "5x7", 4); } else if (c.kind === "leave") t("LEAVE IN " + c.leave + " MIN", YELLOW, TITLE); else t(c.text, WHITE, {}, "5x7", 4); }
@@ -708,12 +761,13 @@ const CHANNELS = [
   { id: "weather", label: "WEATHER", short: "WX", color: CYAN, kind: "cards", items: () => WEATHER.map(w => ({ ...w, type: "weather" })) },
   { id: "overhead", label: "OVERHEAD", short: "SKY", color: [120, 200, 255], kind: "cards", items: () => [...FLIGHTS.map(f => ({ ...f, type: "flight" })), ...LAUNCHES.map(l => ({ ...l, type: "launch" }))] },
   { id: "bets", label: "MY BETS", short: "BETS", color: [255, 214, 0], kind: "cards", items: () => BETS.map(b => ({ ...b, type: "bet" })) },
+  { id: "portfolio", label: "PORTFOLIO", short: "PRT", color: [80, 160, 255], kind: "cards", items: () => PORTFOLIOS.flatMap(pf => [{ ...pf, type: "pf" }, ...pf.holdings.map(h => ({ ...h, hide: pf.hide, type: "holding" }))]) },
   { id: "fantasy", label: "FANTASY", short: "FAN", color: [106, 76, 255], kind: "cards", items: () => [{ ...FANTASY, type: "fmatch" }, ...FANTASY.lineup.map(p => ({ ...p, type: "player" }))] },
   { id: "transit", label: "TRANSIT", short: "TRN", color: [167, 169, 172], kind: "cards", items: () => TRANSIT.map(t => ({ ...t, type: "transit" })) },
   { id: "times", label: "TIMES", short: "TIME", color: [190, 150, 255], kind: "cards", items: () => CLOCKS.map(c => ({ ...c, type: "clock" })) },
 ];
 const on = Object.fromEntries(CHANNELS.map(c => [c.id, c.id !== "bets"]));
-const DRAW = { fmatch: fantasyMatchup, player: playerCard, transit: transitCard, game: matchup, quote: stockCard, weather: weatherCard, clock: clockCard, flight: flightCard, bet: betCard, launch: launchCard };
+const DRAW = { pf: portfolioCard, holding: holdingCard, fmatch: fantasyMatchup, player: playerCard, transit: transitCard, game: matchup, quote: stockCard, weather: weatherCard, clock: clockCard, flight: flightCard, bet: betCard, launch: launchCard };
 const draw32 = (fb, x, c) => DRAW[c.type](fb, x, c);
 
 // ---------- looks ----------
@@ -981,6 +1035,10 @@ function gallery() {
     ["Weather", "Icon, place, big temperature, high and low.", fb => weatherCard(fb, 0, WEATHER[0])],
     ["World clock", "City, big local time (live), day.", fb => clockCard(fb, 0, CLOCKS[3])],
   ];
+  items.push(["Portfolio: summary", "One card per portfolio: value, today's change in dollars and percent, and an allocation bar in whole LEDs.", fb => portfolioCard(fb, 0, PORTFOLIOS[0])]);
+  items.push(["Portfolio: hidden value", "Privacy mode for a screen others can see: no dollar amounts anywhere, only percent change and the allocation bar.", fb => portfolioCard(fb, 0, PORTFOLIOS[1])]);
+  items.push(["Portfolio: holding", "Your position, not the market: shares held, today's P/L in dollars and percent, total gain since cost basis.", fb => holdingCard(fb, 0, PORTFOLIOS[0].holdings[0])]);
+  items.push(["Portfolio: holding, hidden", "The same holding in privacy mode: percent only, no share count or dollars.", fb => holdingCard(fb, 0, { ...PORTFOLIOS[1].holdings[1], hide: true })]);
   items.push(["Fantasy: head-to-head", "Your team over your opponent's in one frame: points (leader green), players live and left, projection; margin and win chance.", fb => fantasyMatchup(fb, 0, FANTASY)]);
   items.push(["Fantasy: starter, live", "Position tag, NFL team, game state in red while live, stat line, points; the yellow +6.0 flashes after a score.", fb => playerCard(fb, 0, FANTASY.lineup[0])]);
   items.push(["Fantasy: starter, yet to play", "Dimmed until kickoff, with the start time and projection.", fb => playerCard(fb, 0, FANTASY.lineup[2])]);
