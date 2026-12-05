@@ -1,0 +1,384 @@
+use std::io::Write;
+use std::time::{Duration, Instant};
+
+use wiremock::matchers::{header, header_exists, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+use std::num::NonZeroU32;
+
+use super::*;
+
+/// The mock server's host (127.0.0.1), as a plugin would declare it.
+fn host(server: &MockServer) -> String {
+    Url::parse(&server.uri())
+        .unwrap()
+        .host_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// A client whose budget for the mock server is generous, so tests run fast.
+fn client(server: &MockServer) -> HttpClient {
+    HttpClient::with_timeout(Duration::from_secs(2))
+        .unwrap()
+        .with_budget(&host(server), FAST)
+}
+
+/// A budget high enough not to slow tests down.
+const FAST: NonZeroU32 = NonZeroU32::new(1000).unwrap();
+
+#[tokio::test]
+async fn sends_the_user_agent_and_returns_the_body() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/feed"))
+        .and(header("user-agent", USER_AGENT))
+        .respond_with(ResponseTemplate::new(200).set_body_string("hello"))
+        .mount(&server)
+        .await;
+    let fetched = client(&server)
+        .get(&format!("{}/feed", server.uri()), &[&host(&server)])
+        .await
+        .unwrap();
+    assert_eq!(fetched.body, b"hello");
+    assert!(!fetched.not_modified);
+}
+
+#[tokio::test]
+async fn decodes_gzip() {
+    let server = MockServer::start().await;
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(b"compressed").unwrap();
+    Mock::given(path("/gz"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-encoding", "gzip")
+                .set_body_bytes(gz.finish().unwrap()),
+        )
+        .mount(&server)
+        .await;
+    let fetched = client(&server)
+        .get(&format!("{}/gz", server.uri()), &[&host(&server)])
+        .await
+        .unwrap();
+    assert_eq!(fetched.body, b"compressed");
+}
+
+#[tokio::test]
+async fn reuses_the_etag_and_returns_the_remembered_body_on_304() {
+    let server = MockServer::start().await;
+    Mock::given(path("/news"))
+        .and(header("if-none-match", "\"v1\""))
+        .respond_with(ResponseTemplate::new(304))
+        .mount(&server)
+        .await;
+    Mock::given(path("/news"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("etag", "\"v1\"")
+                .set_body_string("first"),
+        )
+        .mount(&server)
+        .await;
+    let c = client(&server);
+    let url = format!("{}/news", server.uri());
+    let first = c.get(&url, &[&host(&server)]).await.unwrap();
+    let second = c.get(&url, &[&host(&server)]).await.unwrap();
+    assert_eq!(
+        (first.body.as_slice(), first.not_modified),
+        (&b"first"[..], false)
+    );
+    assert_eq!(
+        (second.body.as_slice(), second.not_modified),
+        (&b"first"[..], true)
+    );
+}
+
+#[tokio::test]
+async fn sends_if_modified_since_from_last_modified() {
+    let server = MockServer::start().await;
+    let stamp = "Sat, 05 Dec 2026 12:00:00 GMT";
+    Mock::given(path("/rss"))
+        // Matched on presence: the mock's header matcher splits values on commas, as in dates.
+        .and(header_exists("if-modified-since"))
+        .respond_with(ResponseTemplate::new(304))
+        .mount(&server)
+        .await;
+    Mock::given(path("/rss"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("last-modified", stamp)
+                .set_body_string("<rss/>"),
+        )
+        .mount(&server)
+        .await;
+    let c = client(&server);
+    let url = format!("{}/rss", server.uri());
+    c.get(&url, &[&host(&server)]).await.unwrap();
+    assert!(c.get(&url, &[&host(&server)]).await.unwrap().not_modified);
+}
+
+#[tokio::test]
+async fn reports_429_with_retry_after_and_5xx_as_back_off() {
+    let server = MockServer::start().await;
+    Mock::given(path("/busy"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "30"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/down"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    Mock::given(path("/gone"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let c = client(&server);
+    let h = host(&server);
+    let busy = c
+        .get(&format!("{}/busy", server.uri()), &[&h])
+        .await
+        .unwrap_err();
+    assert_eq!(
+        busy,
+        NetError::RateLimited {
+            retry_after: Some(Duration::from_secs(30))
+        }
+    );
+    assert!(busy.should_back_off());
+    let down = c
+        .get(&format!("{}/down", server.uri()), &[&h])
+        .await
+        .unwrap_err();
+    assert_eq!(down, NetError::Status(503));
+    assert!(down.should_back_off());
+    let gone = c
+        .get(&format!("{}/gone", server.uri()), &[&h])
+        .await
+        .unwrap_err();
+    assert!(!gone.should_back_off());
+}
+
+#[tokio::test]
+async fn refuses_hosts_and_schemes_the_plugin_did_not_declare() {
+    let c = HttpClient::new().unwrap();
+    assert_eq!(
+        c.get("https://evil.example/x", &["site.api.espn.com"])
+            .await,
+        Err(NetError::HostNotAllowed("evil.example".into()))
+    );
+    for bad in [
+        "file:///etc/passwd",
+        "ftp://site.api.espn.com/",
+        "not a url",
+    ] {
+        assert!(matches!(
+            c.get(bad, &["site.api.espn.com"]).await,
+            Err(NetError::BadUrl(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn matches_hosts_regardless_of_case() {
+    // Against the local mock only: tests never reach the real network.
+    let server = MockServer::start().await;
+    Mock::given(path("/x"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("ok"))
+        .mount(&server)
+        .await;
+    let port = Url::parse(&server.uri()).unwrap().port().unwrap();
+    let c = HttpClient::new().unwrap().with_budget("localhost", FAST);
+    let fetched = c
+        .get(&format!("http://LOCALHOST:{port}/x"), &["LocalHost"])
+        .await
+        .unwrap();
+    assert_eq!(fetched.body, b"ok");
+}
+
+#[tokio::test]
+async fn refuses_bodies_over_the_cap() {
+    let server = MockServer::start().await;
+    Mock::given(path("/big"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![b'x'; MAX_BODY_BYTES + 1]))
+        .mount(&server)
+        .await;
+    let err = client(&server)
+        .get(&format!("{}/big", server.uri()), &[&host(&server)])
+        .await
+        .unwrap_err();
+    assert_eq!(err, NetError::TooLarge);
+}
+
+#[tokio::test]
+async fn keeps_each_host_inside_its_rate_budget() {
+    let server = MockServer::start().await;
+    Mock::given(path("/tick"))
+        .and(header_exists("user-agent"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    // 10 a second: three requests need at least ~200 ms (the first is free).
+    let c = HttpClient::new()
+        .unwrap()
+        .with_budget(&host(&server), NonZeroU32::new(10).unwrap());
+    let url = format!("{}/tick", server.uri());
+    let start = Instant::now();
+    for _ in 0..3 {
+        c.get(&url, &[&host(&server)]).await.unwrap();
+    }
+    assert!(
+        start.elapsed() >= Duration::from_millis(180),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn times_out_a_slow_server() {
+    let server = MockServer::start().await;
+    Mock::given(path("/slow"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(5)))
+        .mount(&server)
+        .await;
+    let c = HttpClient::with_timeout(Duration::from_millis(300))
+        .unwrap()
+        .with_budget(&host(&server), FAST);
+    let err = c
+        .get(&format!("{}/slow", server.uri()), &[&host(&server)])
+        .await
+        .unwrap_err();
+    assert!(matches!(err, NetError::Transport(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn never_follows_a_redirect_to_an_undeclared_host() {
+    let server = MockServer::start().await;
+    let port = Url::parse(&server.uri()).unwrap().port().unwrap();
+    // 127.0.0.1 is declared; the redirect points at "localhost", the same server but undeclared.
+    Mock::given(path("/hop"))
+        .respond_with(ResponseTemplate::new(302).insert_header(
+            "location",
+            format!("http://localhost:{port}/secret").as_str(),
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(path("/secret"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let err = client(&server)
+        .get(&format!("{}/hop", server.uri()), &[&host(&server)])
+        .await
+        .unwrap_err();
+    assert_eq!(err, NetError::HostNotAllowed("localhost".into()));
+}
+
+#[tokio::test]
+async fn follows_a_redirect_on_a_declared_host() {
+    let server = MockServer::start().await;
+    Mock::given(path("/old"))
+        .respond_with(ResponseTemplate::new(301).insert_header("location", "/new"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/new"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("moved"))
+        .mount(&server)
+        .await;
+    let fetched = client(&server)
+        .get(&format!("{}/old", server.uri()), &[&host(&server)])
+        .await
+        .unwrap();
+    assert_eq!(fetched.body, b"moved");
+}
+
+#[tokio::test]
+async fn caps_the_decoded_size_of_a_small_gzip_body() {
+    let server = MockServer::start().await;
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    gz.write_all(&vec![b'a'; MAX_BODY_BYTES + 1]).unwrap();
+    let small = gz.finish().unwrap();
+    assert!(small.len() < 100_000);
+    Mock::given(path("/bomb"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-encoding", "gzip")
+                .set_body_bytes(small),
+        )
+        .mount(&server)
+        .await;
+    let err = client(&server)
+        .get(&format!("{}/bomb", server.uri()), &[&host(&server)])
+        .await
+        .unwrap_err();
+    assert_eq!(err, NetError::TooLarge);
+}
+
+#[tokio::test]
+async fn forgets_validators_when_a_later_200_has_none() {
+    let server = MockServer::start().await;
+    // 2nd request (sends If-None-Match): a 200 *without* an ETag.
+    Mock::given(path("/v"))
+        .and(header_exists("if-none-match"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("2"))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    // Any later If-None-Match would get a 304 (serving the stale "1"): it mustn't be sent.
+    Mock::given(path("/v"))
+        .and(header_exists("if-none-match"))
+        .respond_with(ResponseTemplate::new(304))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    // 1st request: a 200 with an ETag.
+    Mock::given(path("/v"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("etag", "\"a\"")
+                .set_body_string("1"),
+        )
+        .up_to_n_times(1)
+        .with_priority(3)
+        .mount(&server)
+        .await;
+    Mock::given(path("/v"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("3"))
+        .with_priority(4)
+        .mount(&server)
+        .await;
+    let c = client(&server);
+    let url = format!("{}/v", server.uri());
+    let h = host(&server);
+    assert_eq!(c.get(&url, &[&h]).await.unwrap().body, b"1");
+    assert_eq!(c.get(&url, &[&h]).await.unwrap().body, b"2");
+    let third = c.get(&url, &[&h]).await.unwrap();
+    assert_eq!(
+        (third.body.as_slice(), third.not_modified),
+        (&b"3"[..], false)
+    );
+}
+
+#[test]
+fn parses_retry_after_seconds_and_dates_and_clamps_them() {
+    let now = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    assert_eq!(retry_after("30", now), Some(Duration::from_secs(30)));
+    assert_eq!(retry_after("99999", now), Some(MAX_RETRY_AFTER));
+    let later = httpdate::fmt_http_date(now + Duration::from_secs(90));
+    assert_eq!(retry_after(&later, now), Some(Duration::from_secs(90)));
+    let past = httpdate::fmt_http_date(now - Duration::from_secs(90));
+    assert_eq!(retry_after(&past, now), Some(Duration::ZERO));
+    assert_eq!(retry_after("soon", now), None);
+}
+
+#[test]
+fn errors_name_only_the_host() {
+    let err = checked(
+        "ftp://site.api.espn.com/?key=SECRET",
+        &["site.api.espn.com"],
+    )
+    .unwrap_err();
+    assert!(!err.to_string().contains("SECRET"), "{err}");
+}
