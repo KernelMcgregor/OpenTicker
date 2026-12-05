@@ -36,7 +36,7 @@ The board is a fixed number of LED rows; the window's height sets the LED size, 
 | --- | --- | --- | --- |
 | **Standard** (default) | 32 | Any window taller than about 1:12 | Full cards, below |
 | **Compact** | 16 | Thin strips; the user can force it | One-line cards: 14-row logo, then `ABBR SCORE  ABBR SCORE  Q3 4:12` in the 10-row font |
-| **Tall** (later) | 64 | Square and full-screen windows | Two standard rows stacked, or a sportsbook board grid |
+| **Tall** | 64 | Square and full-screen windows | The Sportsbook board look: odds grid for games, two shelves of cards for everything else |
 
 The layout engine picks the board from the window's aspect ratio (spec 1.1.2) and the user can lock it in Settings.
 
@@ -73,6 +73,23 @@ Every size comes from the bundled public-domain bitmap fonts (`assets/fonts`), u
 
 **LED-safe team colors.** Dark brand colors (navy, maroon, forest green) vanish on a black board. Lift them by scaling all three channels until the brightest is at least 200; if a team's two colors end up too close to black or to each other, use the secondary color or white. The source of team colors is ESPN's `color` / `alternateColor` per team (see `docs/logos.md`).
 
+## Looks
+
+The same channels and data can be shown four ways (ADR 0017). The user picks a look in Settings; the default follows the window's shape.
+
+| Look | Modeled on | How it moves | Best for |
+| --- | --- | --- | --- |
+| **Cards** (default for strips) | The reference bars | Each channel scrolls once, stops with its last card at the right edge, holds 1.6 s, then the board slides up to the next channel | A strip across the top of the screen |
+| **Broadcast flips** | ESPN's BottomLine, which shows scores "push-then-scroll" and later moved to two-line "flips" | Each channel is cut into full-width pages of matchups / cards, spaced evenly; a page holds 4.5 s, then flips up to the next | Wide strips; easiest to read at a glance |
+| **Two-band tape** | CNBC's two tickers, the Times Square zipper | Headlines loop on the top band, every other channel loops on the bottom band behind a colored channel chip; both bands loop seamlessly and never stop | Glancing; maximum information density |
+| **Sportsbook board** (default for square and full-screen windows) | Vegas LED odds boards: rotation numbers, two team rows per game, columns per market | 64 rows: header row, then games with ROT, TEAM, SCR, STATUS, SPRD, TOTAL, WIN columns; pages flip up. Non-sports channels show two shelves of cards | A square or tall window, a second monitor |
+
+**Never a black bar.** No look lets the board run out into black:
+- Scrolling stops when the end of the channel reaches the right edge, not when it leaves the screen; a channel shorter than the board is centered and held.
+- Pages spread their cards evenly across the full width.
+- The tape loops each band end to end, with no gap.
+- Channel changes slide the next channel in as the last one leaves, so both are on screen during the move.
+
 ## Channels
 
 The board plays **channels**, one at a time (ADR 0016). A channel is one module or league: NEWS, NFL, NCAAF, NBA, NCAAB, NHL, MLB, STOCKS, CRYPTO, WEATHER, TIMES, OVERHEAD, MY BETS. The user picks which channels play and in what order.
@@ -86,17 +103,13 @@ The board plays **channels**, one at a time (ADR 0016). A channel is one module 
 
 Row numbers are from the top. Each card has 1 LED of padding left and right. Widths are whatever the content needs; a card never wraps. **A logo always stands alone:** no team name or abbreviation next to it. Under a team logo goes only the rank (yellow, colleges) and record in Small. Abbreviations appear only inside odds text (`BUF -2.5`) and on placeholders.
 
-**Pre-game (with odds)**
-1. Away logo 22×22 at row 1, rank and record under it at row 26; `@` in Body muted; home logo the same.
-2. Start column: time in Title white (row 2), day in Body muted (row 15, `TODAY`, `SAT`), network in Small muted (row 25).
-3. Odds column: three rows at 2 / 12 / 22, each a Small muted label and a Body value: `SPR BUF -2.5` (yellow), `O/U 48.5` (white), `WIN BUF 57%` (cyan, from Kalshi or Polymarket). Moneyline can replace the total in settings.
-
-**Live**
-1. Away logo, then its score in Big beside it (rows 5–18, right-aligned); home logo and score the same. Records under the logos.
-2. Possession: a small orange ball sprite after the score of the team with the ball (football); bases diamond and outs for baseball.
-3. Status column: red live dot + period and clock (Body, row 1), situation in Title yellow (row 11: `2ND & 5`, `POWER PLAY`, `NYK 10-2 RUN`, `HALFTIME`), detail in Small muted (row 25: `AT KC 34`, `MIA BONUS`, `NYR 5-ON-4`).
-
-**Final**: the same logos and scores, the loser's score muted; `FINAL` or `F/OT` in Title. When a followed team wins, a two-line banner in Big and team color (`GEORGIA / WINS`).
+**Game (matchup)**: the two teams of a game always sit **inside one frame**, away on top and home below, the way a sportsbook board or an out-of-town scoreboard lists them. Games are never laid out side by side as logo, score, logo, score (it reads as four unrelated things).
+1. Frame: a 1-LED rectangle in `#2C2C36` around the whole matchup, full board height; 7 LEDs between matchups.
+2. Left column: away logo 14×14 at row 1, home logo 14×14 at row 17.
+3. **Pre-game:** next to each logo, that team's rank and record (Small), its own spread (Body yellow: `-2.5` / `+2.5`) and its win probability (Body cyan: `57%` / `43%`), like two lines on a betting board. Right column: start time in Title (row 2), day and network in Small (row 14), `O/U 48.5` in Body (row 23).
+4. **Live:** each team's score in Big beside its logo (rows 1 and 17); the ball sprite after the score of the team with possession (bases and outs for baseball). Right column: red live dot + period and clock (Body, row 1), situation in Title yellow (row 11), detail in Small muted (row 24).
+5. **Final:** the loser's score muted, a small white arrow after the winner's score; `FINAL` or `F/OT` in Title. A followed team's win can add the two-line banner card after the matchup.
+6. **One-line matchup** (16-row boards and the tape look): away logo, `27 - 24`, home logo, status, inside a 16-row frame. The dash between the scores makes it read as one result.
 
 **Stock**: rank box (optional) 12×15; logo 24×24; `$SYMBOL` in Title white + market cap in Body yellow (row 1); arrow and change % in Body green / red (row 10); price at row 17 as a small Body `$` top-aligned, then the digits in Big cyan. Never scale the `$` itself; doubled, it turns into a smudge.
 

@@ -50,18 +50,25 @@
 <body>
 <main>
   <h1>Open Ticker board mockup</h1>
-  <p class="muted">Channels with a side label (turn them on and off below; My bets is off by default); each channel crosses the board, then the board slides up to the next. News holds each story whole, then fades. Drawn with the repo's bitmap fonts on whole LEDs. Scores, prices and headlines are sample data.</p>
+  <p class="muted">Four looks, one set of channels (turn them on and off below; My bets is off by default). In every look, both teams of a game sit inside one frame, and the board never runs out into black. Channels with a side label; each channel crosses the board, then the board slides up to the next. News holds each story whole, then fades. Drawn with the repo's bitmap fonts on whole LEDs. Scores, prices and headlines are sample data.</p>
 
   <div class="bezel"><canvas id="board" aria-label="LED ticker board playing channels"></canvas></div>
+  <p class="muted small" id="lookNote" style="margin-top:8px"></p>
 
   <div class="controls" role="group" aria-label="Board settings">
+    <label>Look <select id="look">
+      <option value="cards" selected>Cards (reference bars)</option>
+      <option value="broadcast">Broadcast flips</option>
+      <option value="tape">Two-band tape</option>
+      <option value="board">Sportsbook board</option>
+    </select></label>
     <label>Games <select id="scenario">
       <option value="pre">Pre-game: nothing started</option>
       <option value="mixed" selected>Mixed: final, live and upcoming</option>
       <option value="live">All live</option>
       <option value="final">All final</option>
     </select></label>
-    <label>Board <select id="rows"><option value="32" selected>32 rows</option><option value="16">16 rows (compact)</option></select></label>
+    <label id="rowsWrap">Board <select id="rows"><option value="32" selected>32 rows</option><option value="16">16 rows (compact)</option></select></label>
     <label>News change <select id="trans"><option value="fade" selected>Fade</option><option value="dissolve">Pixel dissolve</option><option value="wipe">Wipe up</option></select></label>
     <label>Speed <input id="speed" type="range" min="10" max="80" value="30" aria-label="Scroll speed, LEDs per second"></label>
     <label>LED size <input id="pitch" type="range" min="2" max="8" value="4" aria-label="LED pitch in screen pixels"></label>
@@ -502,97 +509,286 @@ function compact(fb, x, c) {
   return p - x + 2;
 }
 
+// ---------- matchups: both teams of a game always inside one frame ----------
+const FRAME = [44, 44, 54];
+function split(line) { const m = /^(\S+)\s+([-+]?[\d.]+%?)$/.exec(line || ""); return m ? { team: m[1], n: m[2] } : null; }
+function teamLine(g, key) {   // the spread and win % as seen from one team, like a sportsbook row
+  const sp = split(g.spread), wp = split(g.win), me = E[key].abbr;
+  const spread = sp ? (sp.team === me ? sp.n : (sp.n.startsWith("-") ? "+" + sp.n.slice(1) : "-" + sp.n.replace("+", ""))) : "";
+  const win = wp ? (wp.team === me ? wp.n : (100 - parseFloat(wp.n)) + "%") : "";
+  return { spread, win };
+}
+const stateView = g => g.state === "live" ? { ...g, ...g.live } : g.state === "final" ? { ...g, ...g.final } : g;
+/** 32-row matchup: away on top, home below, in one frame; status to the right of both. */
+function matchup(fb, x, g) {
+  const S = stateView(g), Y = [1, 17], T = [[S.away, S.ar, S.as, "away"], [S.home, S.hr, S.hs, "home"]];
+  let p = x + 3;
+  T.forEach(([k], i) => logo(fb, p, Y[i], 14, k));
+  p += 18;
+  if (S.state === "pre") {
+    const L = T.map(([k]) => teamLine(S, k));
+    let wR = 0, wS = 0, wW = 0;
+    T.forEach(([k, rec], i) => { wR = Math.max(wR, text(fb, p, Y[i] + 4, rec || "", "4x6", rec && rec.startsWith("#") ? YELLOW : DIM)); });
+    p += wR + 5;
+    T.forEach((_, i) => { wS = Math.max(wS, text(fb, p, Y[i] + 3, L[i].spread, "5x7", YELLOW)); });
+    p += Math.max(wS, 20) + 5;
+    T.forEach((_, i) => { wW = Math.max(wW, text(fb, p, Y[i] + 3, L[i].win, "5x7", CYAN)); });
+    p += wW + 7;
+    const w = Math.max(text(fb, p, 2, S.time, "6x10", WHITE, TITLE), text(fb, p, 14, S.day + " " + S.tv, "4x6", DIM), text(fb, p, 23, "O/U " + S.total, "5x7", WHITE));
+    p += w;
+  } else {
+    const done = S.state === "final", sw = Math.max(measure(String(S.as), "5x7", BIG), measure(String(S.hs), "5x7", BIG));
+    T.forEach(([k, rec, sc, side], i) => {
+      const lose = done && sc < (i ? S.as : S.hs);
+      text(fb, p + sw - measure(String(sc), "5x7", BIG), Y[i], String(sc), "5x7", lose ? DIM : WHITE, BIG);
+      if (S.poss === side) sprite(fb, p + sw + 2, Y[i] + 5, BALL, { "#": ORANGE });
+      if (done && !lose) sprite(fb, p + sw + 2, Y[i] + 4, ["#..", "##.", "###", "##.", "#.."], { "#": WHITE });  // winner arrow
+    });
+    p += sw + 9;
+    let w;
+    if (done) w = text(fb, p, 11, S.ot ? "F/OT" : "FINAL", "6x10", WHITE, TITLE);
+    else {
+      fillRect(fb, p, 3, 3, 3, RED);
+      w = 5 + text(fb, p + 5, 1, [S.period, S.clock].filter(Boolean).join(" "), "5x7", WHITE);
+      w = Math.max(w, text(fb, p, 11, S.detail, "6x10", YELLOW, TITLE));
+      if (S.sub) w = Math.max(w, text(fb, p, 24, S.sub, "4x6", DIM));
+    }
+    p += w;
+  }
+  const W = p - x + 4;
+  strokeRect(fb, x, 0, W, 32, FRAME);
+  return W;
+}
+/** One-line matchup for 16-row bands: away logo, score – score, home logo, status: reads as one result. */
+function inlineGame(fb, x, y, g) {
+  const S = stateView(g); let p = x + 3;
+  logo(fb, p, y + 1, 14, S.away); p += 17;
+  if (S.state === "pre") {
+    p += text(fb, p, y + 4, "@", "5x7", DIM) + 3;
+    logo(fb, p, y + 1, 14, S.home); p += 17;
+    p += text(fb, p, y + 3, S.time, "6x10", WHITE, TITLE) + 4;
+    p += text(fb, p, y + 4, S.spread, "5x7", YELLOW);
+  } else {
+    const done = S.state === "final";
+    p += text(fb, p, y + 3, String(S.as), "6x10", done && S.as < S.hs ? DIM : WHITE, TITLE) + 2;
+    p += text(fb, p, y + 4, "-", "5x7", DIM) + 2;
+    p += text(fb, p, y + 3, String(S.hs), "6x10", done && S.hs < S.as ? DIM : WHITE, TITLE) + 3;
+    logo(fb, p, y + 1, 14, S.home); p += 17;
+    if (done) p += text(fb, p, y + 4, S.ot ? "F/OT" : "FINAL", "5x7", DIM);
+    else { fillRect(fb, p, y + 6, 3, 3, RED); p += 5 + text(fb, p + 5, y + 4, [S.period, S.clock].filter(Boolean).join(" "), "5x7", YELLOW); }
+  }
+  const W = p - x + 4; strokeRect(fb, x, y, W, 16, FRAME); return W;
+}
+function inlineItem(fb, x, y, c) {
+  let p = x + 1;
+  const t = (s, col, o = {}, font = "6x10", dy = 3) => { p += text(fb, p, y + dy, s, font, col, o) + 3; };
+  if (c.type === "game") return inlineGame(fb, x, y, c);
+  if (c.type === "quote") { logo(fb, p, y + 1, 14, c.key); p += 17; t(c.key, WHITE, TITLE); t(c.price, CYAN); sprite(fb, p, y + 6, c.up ? ARROW.up : ARROW.down, { "#": c.up ? GREEN : RED }); p += 7; t(c.pct, c.up ? GREEN : RED, {}, "5x7", 4); }
+  else if (c.type === "weather") { t(c.place, DIM, {}, "5x7", 4); t(c.temp + "°", WHITE, TITLE); t("H" + c.hi + " L" + c.lo, DIM, {}, "4x6", 5); }
+  else if (c.type === "clock") { t(c.place, DIM, {}, "5x7", 4); t(clock(c.tz), WHITE, TITLE); }
+  else if (c.type === "flight") { sprite(fb, p, y + 4, PLANE, { "#": WHITE }); p += 10; t(c.from + "-" + c.to, WHITE, TITLE); t(c.alt, DIM, {}, "5x7", 4); }
+  else if (c.type === "bet") { logo(fb, p, y + 1, 14, c.key); p += 17; t(c.pick, WHITE, TITLE); t(c.status, c.c, TITLE); }
+  else if (c.type === "launch") { t(c.rocket, DIM, {}, "5x7", 4); t(c.t, ORANGE, TITLE); }
+  else if (c.type === "news") { const tw = measure(c.src, "5x7", TITLE) + 4; fillRect(fb, p, y + 2, tw, 11, CAT[c.cat] || WHITE); text(fb, p + 2, y + 4, c.src, "5x7", BLACK, TITLE); p += tw + 4; t(c.text.toUpperCase(), WHITE); }
+  return p - x + 1;
+}
+
 // ---------- channels ----------
 const CHANNELS = [
-  { id: "news", label: "NEWS", short: "NEWS", color: WHITE, kind: "pages", items: () => NEWS },
-  { id: "nfl", label: "NFL", short: "NFL", color: [255, 70, 60], kind: "scroll", items: s => gamesFor("nfl", s).map(g => ({ ...g, type: "game" })) },
-  { id: "ncaaf", label: "NCAAF", short: "CFB", color: YELLOW, kind: "scroll", items: s => gamesFor("ncaaf", s).map(g => ({ ...g, type: "game" })) },
-  { id: "nba", label: "NBA", short: "NBA", color: ORANGE, kind: "scroll", items: s => gamesFor("nba", s).map(g => ({ ...g, type: "game" })) },
-  { id: "ncaab", label: "NCAAB", short: "CBB", color: BLUE, kind: "scroll", items: s => gamesFor("ncaab", s).map(g => ({ ...g, type: "game" })) },
-  { id: "nhl", label: "NHL", short: "NHL", color: [200, 200, 215], kind: "scroll", items: s => gamesFor("nhl", s).map(g => ({ ...g, type: "game" })) },
-  { id: "stocks", label: "STOCKS", short: "MKT", color: GREEN, kind: "scroll", items: () => STOCKS.map(q => ({ ...q, type: "quote" })) },
-  { id: "crypto", label: "CRYPTO", short: "CRY", color: [247, 147, 26], kind: "scroll", items: () => COINS.map(q => ({ ...q, type: "quote" })) },
-  { id: "weather", label: "WEATHER", short: "WX", color: CYAN, kind: "scroll", items: () => WEATHER.map(w => ({ ...w, type: "weather" })) },
-  { id: "overhead", label: "OVERHEAD", short: "SKY", color: [120, 200, 255], kind: "scroll", items: () => [...FLIGHTS.map(f => ({ ...f, type: "flight" })), ...LAUNCHES.map(l => ({ ...l, type: "launch" }))] },
-  { id: "bets", label: "MY BETS", short: "BETS", color: [255, 214, 0], kind: "scroll", items: () => BETS.map(b => ({ ...b, type: "bet" })) },
-  { id: "times", label: "TIMES", short: "TIME", color: [190, 150, 255], kind: "scroll", items: () => CLOCKS.map(c => ({ ...c, type: "clock" })) },
+  { id: "news", label: "NEWS", short: "NEWS", color: WHITE, kind: "news", items: () => NEWS.map(n => ({ ...n, type: "news" })) },
+  { id: "nfl", label: "NFL", short: "NFL", color: [255, 70, 60], kind: "games", items: s => gamesFor("nfl", s).map(g => ({ ...g, type: "game" })) },
+  { id: "ncaaf", label: "NCAAF", short: "CFB", color: YELLOW, kind: "games", items: s => gamesFor("ncaaf", s).map(g => ({ ...g, type: "game" })) },
+  { id: "nba", label: "NBA", short: "NBA", color: ORANGE, kind: "games", items: s => gamesFor("nba", s).map(g => ({ ...g, type: "game" })) },
+  { id: "ncaab", label: "NCAAB", short: "CBB", color: BLUE, kind: "games", items: s => gamesFor("ncaab", s).map(g => ({ ...g, type: "game" })) },
+  { id: "nhl", label: "NHL", short: "NHL", color: [200, 200, 215], kind: "games", items: s => gamesFor("nhl", s).map(g => ({ ...g, type: "game" })) },
+  { id: "stocks", label: "STOCKS", short: "MKT", color: GREEN, kind: "quotes", items: () => STOCKS.map(q => ({ ...q, type: "quote" })) },
+  { id: "crypto", label: "CRYPTO", short: "CRY", color: [247, 147, 26], kind: "quotes", items: () => COINS.map(q => ({ ...q, type: "quote" })) },
+  { id: "weather", label: "WEATHER", short: "WX", color: CYAN, kind: "cards", items: () => WEATHER.map(w => ({ ...w, type: "weather" })) },
+  { id: "overhead", label: "OVERHEAD", short: "SKY", color: [120, 200, 255], kind: "cards", items: () => [...FLIGHTS.map(f => ({ ...f, type: "flight" })), ...LAUNCHES.map(l => ({ ...l, type: "launch" }))] },
+  { id: "bets", label: "MY BETS", short: "BETS", color: [255, 214, 0], kind: "cards", items: () => BETS.map(b => ({ ...b, type: "bet" })) },
+  { id: "times", label: "TIMES", short: "TIME", color: [190, 150, 255], kind: "cards", items: () => CLOCKS.map(c => ({ ...c, type: "clock" })) },
 ];
 const on = Object.fromEntries(CHANNELS.map(c => [c.id, c.id !== "bets"]));
-const DRAW = { game: gameCard, quote: stockCard, weather: weatherCard, clock: clockCard, flight: flightCard, bet: betCard, launch: launchCard };
+const DRAW = { game: matchup, quote: stockCard, weather: weatherCard, clock: clockCard, flight: flightCard, bet: betCard, launch: launchCard };
 const draw32 = (fb, x, c) => DRAW[c.type](fb, x, c);
-const sideW = rows => (rows >= 32 ? 10 : 8);
 
-function buildTape(ch, rows, scenario) {
-  const fb = makeFb(3000, rows); let x = 0;
-  const items = ch.items(scenario);
-  items.forEach((c, i) => {
-    x += rows >= 32 ? draw32(fb, x, c) : compact(fb, x, c);
-    if (i < items.length - 1) { x += 4; setPx(fb, x, (rows >> 1) - 1, FAINT); setPx(fb, x, rows >> 1, FAINT); x += 5; }
+// ---------- looks ----------
+const $ = id => document.getElementById(id);
+const LOOK = () => $("look").value;
+const ROWS = () => LOOK() === "board" ? 64 : LOOK() === "cards" ? +$("rows").value : 32;
+const sideW = rows => (rows >= 64 ? 12 : rows >= 32 ? 10 : 8);
+const board = $("board");
+function viewCols() { return Math.max(80, Math.floor((board.parentElement.clientWidth - 18) / +$("pitch").value)); }
+function contentW() { return viewCols() - sideW(ROWS()) - 2; }
+function measureItem(draw, c, rows) { const fb = makeFb(900, rows); return { fb, w: draw(fb, 0, c) }; }
+/** Packs items into full-width pages and spreads the leftover space evenly: a page is never half empty. */
+function pack(items, draw, cw, rows, gap = 6) {
+  const m = items.map(c => measureItem(draw, c, rows)), pages = [];
+  let cur = [], used = 0;
+  for (const it of m) {
+    const need = (cur.length ? gap : 0) + it.w;
+    if (cur.length && used + need > cw) { pages.push(cur); cur = []; used = 0; }
+    used += (cur.length ? gap : 0) + it.w; cur.push(it);
+  }
+  if (cur.length) pages.push(cur);
+  return pages.map(list => {
+    const fb = makeFb(cw, rows), total = list.reduce((a, b) => a + b.w, 0);
+    const g = Math.max(gap, Math.floor((cw - total) / (list.length + 1)));   // space evenly: no half-empty page
+    let x = Math.max(0, Math.floor((cw - total - g * (list.length - 1)) / 2));
+    for (const it of list) { blit(fb, it.fb, x, 0, it.w, rows); x += it.w + g; }
+    return fb;
   });
-  return { fb, width: x + 2 };
+}
+function blit(dst, src, dx, dy, w, h) { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = src.px[y * src.cols + x]; if (c) setPx(dst, dx + x, dy + y, c); } }
+function newsPages(ch, cw, rows) {
+  return ch.items().map(s => { const fb = makeFb(cw, rows); newsPage(fb, 0, cw, s, rows); return fb; });
+}
+/** Sportsbook odds board (64 rows): two rows per game, rotation numbers, columns for each market. */
+function oddsBoard(ch, cw, scenario) {
+  const games = ch.items(scenario), colW = 196, cols = Math.max(1, Math.floor(cw / colW)), perCol = 2, per = cols * perCol, pages = [];
+  for (let i = 0; i < games.length; i += per) {
+    const fb = makeFb(cw, 64), xs = [...Array(cols).keys()].map(c => c * Math.floor(cw / cols));
+    xs.forEach(x0 => {
+      const H = [["ROT", 0], ["TEAM", 16], ["SCR", 58], ["STATUS", 76], ["SPRD", 112], ["TOTAL", 138], ["WIN", 168]];
+      H.forEach(([h, dx]) => text(fb, x0 + dx, 1, h, "4x6", YELLOW));
+      for (let x = 0; x < colW - 6; x++) setPx(fb, x0 + x, 8, FRAME);
+    });
+    games.slice(i, i + per).forEach((g, j) => {
+      const x0 = xs[Math.floor(j / perCol)], y0 = 11 + (j % perCol) * 27, S = stateView(g);
+      const rot = 451 + 2 * (i + j) + (ch.id.length * 20);
+      [[S.away, S.as], [S.home, S.hs]].forEach(([k, sc], r) => {
+        const y = y0 + r * 12, L = teamLine(S, k);
+        text(fb, x0, y + 2, String(rot + r), "5x7", DIM);
+        logo(fb, x0 + 16, y, 11, k);
+        text(fb, x0 + 29, y + 2, E[k].abbr, "5x7", ledSafe(E[k].c1), TITLE);
+        if (S.state !== "pre") text(fb, x0 + 58, y + 2, String(sc), "5x7", S.state === "final" && sc < (r ? S.as : S.hs) ? DIM : WHITE, TITLE);
+        text(fb, x0 + 112, y + 2, L.spread, "5x7", YELLOW);
+        text(fb, x0 + 138, y + 2, (r === 0 ? "O" : "U") + S.total, "5x7", WHITE);
+        text(fb, x0 + 168, y + 2, L.win, "5x7", CYAN);
+      });
+      if (S.state === "live") { fillRect(fb, x0 + 76, y0 + 4, 2, 2, RED); text(fb, x0 + 80, y0 + 3, [S.period, S.clock].filter(Boolean).join(" "), "4x6", RED); }
+      else if (S.state === "final") text(fb, x0 + 76, y0 + 3, S.ot ? "F/OT" : "FINAL", "4x6", DIM);
+      else { text(fb, x0 + 76, y0 + 3, S.time, "4x6", WHITE); text(fb, x0 + 76, y0 + 15, S.day, "4x6", DIM); }
+      for (let x = 0; x < colW - 6; x += 2) setPx(fb, x0 + x, y0 + 25, FRAME);
+    });
+    pages.push(fb);
+  }
+  return pages;
+}
+/** Two shelves of 32-row cards on the 64-row board. */
+function shelves(items, draw, cw) {
+  const top = pack(items, draw, cw, 32);
+  const pages = [];
+  for (let i = 0; i < top.length; i += 2) { const fb = makeFb(cw, 64); blit(fb, top[i], 0, 0, cw, 32); if (top[i + 1]) blit(fb, top[i + 1], 0, 32, cw, 32); pages.push(fb); }
+  return pages;
+}
+/** What a channel plays in the current look: a scroll tape, or pages. */
+function program(ch) {
+  const rows = ROWS(), cw = contentW(), sc = $("scenario").value, look = LOOK();
+  if (ch.kind === "news") {
+    if (look === "board") { const p = newsPages(ch, cw, 32), out = []; for (let i = 0; i < p.length; i += 2) { const fb = makeFb(cw, 64); blit(fb, p[i], 0, 0, cw, 32); if (p[i + 1]) blit(fb, p[i + 1], 0, 32, cw, 32); out.push(fb); } return { pages: out, fade: true }; }
+    return { pages: newsPages(ch, cw, rows), fade: true };
+  }
+  const items = ch.items(sc);
+  if (look === "board") return { pages: ch.kind === "games" ? oddsBoard(ch, cw, sc) : shelves(items, draw32, cw) };
+  if (look === "broadcast") return { pages: pack(items, draw32, cw, 32) };
+  // cards: one scroll, ending with the last card at the right edge (never a blank board)
+  const fb = makeFb(3000, rows); let x = 0;
+  items.forEach((c, i) => { x += rows >= 32 ? draw32(fb, x, c) : inlineItem(fb, x, 0, c); if (i < items.length - 1) x += 7; });
+  return { tape: fb, width: x };
 }
 
 // ---------- player ----------
-const $ = id => document.getElementById(id);
-const board = $("board");
-let P = null, last = performance.now(), paused = false, tapes = new Map(), pages = new Map();
-const R = () => +$("rows").value;
+let P = null, last = performance.now(), paused = false, progs = new Map();
 const live = () => CHANNELS.filter(c => on[c.id]);
-function viewCols() { return Math.max(60, Math.floor((board.parentElement.clientWidth - 18) / +$("pitch").value)); }
-function contentW() { return viewCols() - sideW(R()) - 2; }
-function tapeOf(ch) { const k = ch.id + R() + $("scenario").value; if (!tapes.has(k)) tapes.set(k, buildTape(ch, R(), $("scenario").value)); return tapes.get(k); }
-function pageOf(ch, i) { const k = ch.id + i + R() + contentW(); if (!pages.has(k)) { const fb = makeFb(contentW(), R()); newsPage(fb, 0, contentW(), ch.items()[i], R()); pages.set(k, fb); } return pages.get(k); }
-function start(i) { const L = live(); P = { i: (i + L.length) % L.length, off: 0, acc: 0, page: 0, phase: "hold", t: 0, slide: 0, level: 1 }; }
-function cur() { return live()[P.i]; }
-function nextCh() { return live()[(P.i + 1) % live().length]; }
-
-/** Draws one channel: its colored side label, then its content, `dy` rows down (for the slide-up). */
-function drawChannel(fb, ch, st, dy) {
-  const rows = R(), sw = sideW(rows), cw = contentW();
-  for (let y = 0; y < rows; y++) for (let x = 0; x < sw; x++) setPx(fb, x, y + dy, ch.color);
-  const lab = rows >= 32 ? ch.label : ch.short;
-  const tmp = makeFb(sw, rows); vtext(tmp, Math.floor((sw - 6) / 2), rows, lab, "4x6", BLACK);
-  for (let y = 0; y < rows; y++) for (let x = 0; x < sw; x++) { const c = tmp.px[y * sw + x]; if (c) setPx(fb, x, y + dy, c); }
-  const x0 = sw + 2;
-  if (ch.kind === "scroll") {
-    const t = tapeOf(ch);
-    for (let y = 0; y < rows; y++) for (let x = 0; x < cw; x++) { const sx = x + st.off; if (sx < 0 || sx >= t.width) continue; const c = t.fb.px[y * t.fb.cols + sx]; if (c) setPx(fb, x0 + x, y + dy, c); }
-  } else {
-    const pg = pageOf(ch, st.page), mode = $("trans").value, lv = st.level;
-    for (let y = 0; y < rows; y++) for (let x = 0; x < cw; x++) {
-      let c = pg.px[y * pg.cols + x]; if (!c) continue;
-      if (lv < 1) {
-        if (mode === "fade") c = c.map(v => v * lv);
-        else if (mode === "dissolve") { const h = ((x * 73856093) ^ (y * 19349663)) >>> 0; if ((h % 1000) / 1000 > lv) continue; }
-        else if (mode === "wipe") { if (y < Math.round((1 - lv) * rows)) continue; }
-      }
-      setPx(fb, x0 + x, y + dy, c);
-    }
+function progOf(ch) { const k = [ch.id, LOOK(), ROWS(), contentW(), $("scenario").value].join("|"); if (!progs.has(k)) progs.set(k, program(ch)); return progs.get(k); }
+function start(i) { const L = live(); P = { i: ((i % L.length) + L.length) % L.length, off: 0, acc: 0, page: 0, phase: "show", t: 0, slide: 0, level: 1, flip: 0 }; }
+const cur = () => live()[P.i], nextCh = () => live()[(P.i + 1) % live().length];
+function content(ch, st) {   // this channel's content as a cw × rows framebuffer
+  const rows = ROWS(), cw = contentW(), pr = progOf(ch), fb = makeFb(cw, rows);
+  if (pr.tape) {
+    const off = Math.max(0, Math.min(st.off, pr.width - cw));
+    const x0 = pr.width < cw ? Math.floor((cw - pr.width) / 2) : 0;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cw; x++) { const sx = x + off - x0; if (sx >= 0 && sx < pr.width) { const c = pr.tape.px[y * pr.tape.cols + sx]; if (c) fb.px[y * cw + x] = c; } }
+    return fb;
   }
+  const pg = pr.pages[Math.min(st.page, pr.pages.length - 1)], nx = pr.pages[st.page + 1];
+  if (st.flip && nx) { blit(fb, pg, 0, -st.flip, cw, rows); blit(fb, nx, 0, rows - st.flip, cw, rows); return fb; }
+  const mode = $("trans").value, lv = st.level;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cw; x++) {
+    let c = pg.px[y * cw + x]; if (!c) continue;
+    if (lv < 1) {
+      if (mode === "fade") c = c.map(v => v * lv);
+      else if (mode === "dissolve") { const h = ((x * 73856093) ^ (y * 19349663)) >>> 0; if ((h % 1000) / 1000 > lv) continue; }
+      else if (mode === "wipe" && y < Math.round((1 - lv) * rows)) continue;
+    }
+    fb.px[y * cw + x] = c;
+  }
+  return fb;
+}
+function drawChannel(fb, ch, st, dy) {
+  const rows = ROWS(), sw = sideW(rows);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < sw; x++) setPx(fb, x, y + dy, ch.color);
+  const tmp = makeFb(sw, rows), font = rows >= 64 ? "5x7" : "4x6";
+  vtext(tmp, Math.floor((sw - (rows >= 64 ? 7 : 6)) / 2), rows, rows >= 32 ? ch.label : ch.short, font, BLACK);
+  blit(fb, { cols: sw, px: tmp.px }, 0, dy, sw, rows);
+  const c = content(ch, st); blit(fb, { cols: c.cols, px: c.px }, sw + 2, dy, c.cols, rows);
+}
+/** Two-band tape: headlines on top, everything else below, both looping forever with no gap. */
+let tapeA = null, tapeB = null, offA = 0, offB = 0, accA = 0, accB = 0;
+function buildBands() {
+  const mk = list => { const fb = makeFb(6000, 16); let x = 0; for (const c of list) { if (c.chip) { const w = measure(c.chip.label, "5x7", TITLE) + 6; fillRect(fb, x, 2, w, 12, c.chip.color); text(fb, x + 3, 4, c.chip.label, "5x7", BLACK, TITLE); x += w + 6; } else { x += inlineItem(fb, x, 0, c) + 10; } } return { fb, width: x }; };
+  const sc = $("scenario").value, news = on.news ? [{ chip: CHANNELS[0] }, ...CHANNELS[0].items()] : [];
+  const rest = [];
+  for (const ch of live().filter(c => c.id !== "news")) { rest.push({ chip: ch }); rest.push(...ch.items(sc)); }
+  tapeA = mk(news.length ? news : [{ chip: { label: "NO NEWS", color: DIM } }]); tapeB = mk(rest);
+}
+function drawBands(fb) {
+  const cols = fb.cols;
+  [[tapeA, offA, 0], [tapeB, offB, 16]].forEach(([t, off, y0]) => {
+    for (let y = 0; y < 16; y++) for (let x = 0; x < cols; x++) { const sx = (x + off) % t.width; const c = t.fb.px[y * t.fb.cols + sx]; if (c) setPx(fb, x, y0 + y, c); }
+  });
 }
 function frame() {
-  const rows = R(), fb = makeFb(viewCols(), rows);
-  if (P.phase === "slide") { drawChannel(fb, cur(), P, -P.slide); drawChannel(fb, nextCh(), { off: 0, page: 0, level: 1 }, rows - P.slide); }
+  const rows = ROWS(), fb = makeFb(viewCols(), rows);
+  if (LOOK() === "tape") { if (!tapeA) buildBands(); drawBands(fb); }
+  else if (P.phase === "slide") { drawChannel(fb, cur(), P, -P.slide); drawChannel(fb, nextCh(), { off: 0, page: 0, level: 1, flip: 0 }, rows - P.slide); }
   else drawChannel(fb, cur(), P, 0);
   paint(board, fb, 1);
 }
-const HOLD = 5, FADE = 0.45, SLIDE = 0.55, LEVELS = 6;
+const HOLD = 5, PAGE_HOLD = 4.5, END_HOLD = 1.6, FADE = 0.45, SLIDE = 0.55, LEVELS = 6;
+function beginSlide() { P.phase = "slide"; P.slide = 0; P.acc = 0; P.level = 1; P.flip = 0; }
 function tick(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (!paused && P) {
-    const ch = cur(), rows = R();
-    if (P.phase === "slide") {
+    const rows = ROWS(), speed = +$("speed").value;
+    if (LOOK() === "tape") {
+      if (!tapeA) buildBands();
+      accA += dt * speed * 0.6; accB += dt * speed;
+      const a = Math.floor(accA), b = Math.floor(accB);
+      accA -= a; accB -= b; offA = (offA + a) % tapeA.width; offB = (offB + b) % tapeB.width;
+    } else if (P.phase === "slide") {
       P.acc += dt * rows / SLIDE; const s = Math.floor(P.acc); if (s) { P.acc -= s; P.slide += s; }
       if (P.slide >= rows) start(P.i + 1);
-    } else if (ch.kind === "scroll") {
-      P.acc += dt * +$("speed").value; const s = Math.floor(P.acc);     // whole LEDs only
-      if (s) { P.acc -= s; P.off += s; }
-      if (P.off >= tapeOf(ch).width) { P.phase = "slide"; P.slide = 0; P.acc = 0; }
     } else {
-      P.t += dt;
-      if (P.phase === "hold" && P.t >= HOLD) { P.phase = "out"; P.t = 0; }
-      else if (P.phase === "out") { P.level = Math.max(0, 1 - Math.ceil(P.t / FADE * LEVELS) / LEVELS); if (P.t >= FADE) { if (P.page + 1 >= ch.items().length) { P.phase = "slide"; P.slide = 0; P.acc = 0; P.level = 1; } else { P.page++; P.phase = "in"; P.t = 0; } } }
-      else if (P.phase === "in") { P.level = Math.min(1, Math.ceil(P.t / FADE * LEVELS) / LEVELS); if (P.t >= FADE) { P.phase = "hold"; P.t = 0; P.level = 1; } }
+      const pr = progOf(cur());
+      if (pr.tape) {
+        const end = Math.max(0, pr.width - contentW());
+        if (P.phase === "show") {
+          if (end === 0) { P.t += dt; if (P.t > PAGE_HOLD) beginSlide(); }
+          else if (P.t < 1.2) P.t += dt;                                           // let the first card sit a moment
+          else { P.acc += dt * speed; const s = Math.floor(P.acc); if (s) { P.acc -= s; P.off += s; } if (P.off >= end) { P.off = end; P.phase = "end"; P.t = 0; } }
+        } else if (P.phase === "end") { P.t += dt; if (P.t > END_HOLD) beginSlide(); }  // last card parked at the right edge
+      } else if (pr.fade) {
+        P.t += dt;
+        if (P.phase === "show" && P.t >= HOLD) { P.phase = "out"; P.t = 0; }
+        else if (P.phase === "out") { P.level = Math.max(0, 1 - Math.ceil(P.t / FADE * LEVELS) / LEVELS); if (P.t >= FADE) { if (P.page + 1 >= pr.pages.length) beginSlide(); else { P.page++; P.phase = "in"; P.t = 0; } } }
+        else if (P.phase === "in") { P.level = Math.min(1, Math.ceil(P.t / FADE * LEVELS) / LEVELS); if (P.t >= FADE) { P.phase = "show"; P.t = 0; P.level = 1; } }
+      } else {
+        P.t += dt;
+        if (P.phase === "show" && P.t >= PAGE_HOLD) { if (P.page + 1 >= pr.pages.length) beginSlide(); else { P.phase = "flip"; P.flip = 0; P.acc = 0; } }
+        else if (P.phase === "flip") { P.acc += dt * rows / SLIDE; const s = Math.floor(P.acc); if (s) { P.acc -= s; P.flip += s; } if (P.flip >= rows) { P.page++; P.flip = 0; P.phase = "show"; P.t = 0; } }
+      }
     }
     frame();
   }
@@ -623,7 +819,7 @@ function setSource(key, img) {
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
   SRC[key] = c; [...LED.keys()].filter(id => id.startsWith(key + "@")).forEach(id => LED.delete(id));
   try { localStorage.setItem("ot-logo-" + key, c.toDataURL("image/png")); } catch (e) {}
-  tapes.clear(); pages.clear(); slots(); gallery();
+  reset(); slots(); gallery();
 }
 function loadFile(key, file) {
   const url = URL.createObjectURL(file), img = new Image();
@@ -668,12 +864,14 @@ function gallery() {
   const el = $("gallery"); el.innerHTML = "";
   const nfl = SLATES.nfl[0], cf = SLATES.ncaaf[0], nba = SLATES.nba[0], nhl = SLATES.nhl[0];
   const items = [
-    ["Pre-game with odds", "Logos with rank and record, start time, day, network; spread, total and win probability (Kalshi / Polymarket).", fb => preCard(fb, 0, { ...nfl, state: "pre" })],
-    ["Live football", "Big scores beside each logo, possession ball, live dot, quarter and clock, down and distance, field position.", fb => liveCard(fb, 0, { ...nfl, state: "live" })],
-    ["Live basketball", "Quarter and clock, run or bonus note.", fb => liveCard(fb, 0, { ...nba, state: "live" })],
-    ["Live hockey", "Period and clock, power play.", fb => liveCard(fb, 0, { ...nhl, state: "live" })],
-    ["Final", "The loser's score dims; F/OT when it went to overtime.", fb => finalCard(fb, 0, { ...nfl, state: "final" })],
-    ["Final, your team won", "Followed teams get a winner banner in team color.", fb => finalCard(fb, 0, { ...cf, state: "final" })],
+    ["Matchup: pre-game", "Away over home in one frame. Each team's row carries its own spread and win %, like a sportsbook line; time, day, network and total on the right.", fb => matchup(fb, 0, { ...nfl, state: "pre" })],
+    ["Matchup: live football", "Scores stacked, the ball beside the team that has it; quarter and clock, down and distance, field position.", fb => matchup(fb, 0, { ...nfl, state: "live" })],
+    ["Matchup: live basketball", "Quarter and clock, run or bonus note.", fb => matchup(fb, 0, { ...nba, state: "live" })],
+    ["Matchup: live hockey", "Period and clock, power play.", fb => matchup(fb, 0, { ...nhl, state: "live" })],
+    ["Matchup: final", "Winner marked with an arrow, the loser's score dimmed; F/OT for overtime.", fb => matchup(fb, 0, { ...nfl, state: "final" })],
+    ["Matchup: college final", "Ranks in yellow on college games.", fb => matchup(fb, 0, { ...cf, state: "final" })],
+    ["One-line matchup (16-row bands)", "Away logo, score - score, home logo: reads as one result even in a thin strip.", fb => inlineGame(fb, 0, 8, { ...nfl, state: "final" })],
+    ["One-line matchup, live", "Live dot and clock after the home logo.", fb => inlineGame(fb, 0, 8, { ...nba, state: "live" })],
     ["Stock", "Rank, logo, $SYMBOL and market cap, change with arrow, price with a small top-aligned $.", fb => stockCard(fb, 0, STOCKS[0])],
     ["Crypto", "Logo, symbol and name, 24-hour change, price.", fb => stockCard(fb, 0, COINS[0])],
     ["Weather", "Icon, place, big temperature, high and low.", fb => weatherCard(fb, 0, WEATHER[0])],
@@ -698,22 +896,34 @@ function gallery() {
 }
 
 // ---------- wiring ----------
+function reset() { progs.clear(); tapeA = tapeB = null; offA = offB = 0; }
 function chips() {
   const el = $("chips"); el.innerHTML = "";
   for (const c of CHANNELS) {
     const l = document.createElement("label"), i = document.createElement("input");
     i.type = "checkbox"; i.checked = on[c.id];
-    i.addEventListener("change", () => { on[c.id] = i.checked || live().length === 1 && live()[0].id === c.id; i.checked = on[c.id]; start(0); });
+    i.addEventListener("change", () => { on[c.id] = i.checked || (live().length === 1 && live()[0].id === c.id); i.checked = on[c.id]; reset(); start(0); });
     l.append(i, document.createTextNode(c.label)); el.appendChild(l);
   }
 }
-["scenario", "rows"].forEach(id => $(id).addEventListener("change", () => { tapes.clear(); pages.clear(); start(id === "scenario" ? live().findIndex(c => c.id === "nfl") : 0); }));
-["pitch", "dot", "color"].forEach(id => $(id).addEventListener("input", () => { pages.clear(); frame(); gallery(); }));
+function describe() {
+  const d = {
+    cards: "Cards: each channel scrolls once and stops with its last card at the right edge, holds, then the board slides up. Games are framed matchups: away over home.",
+    broadcast: "Broadcast flips (ESPN BottomLine style): each channel is cut into full-width pages that hold, then flip up. Nothing crawls into empty space.",
+    tape: "Two-band tape (CNBC / Times Square): headlines on top, every other channel below behind its own chip, both looping forever. Never empty.",
+    board: "Sportsbook board (Vegas odds board, 64 rows: best for a square or tall window): rotation numbers, team rows, score, spread, total, win %, paged.",
+  };
+  $("lookNote").textContent = d[LOOK()];
+  $("rowsWrap").style.display = LOOK() === "cards" ? "" : "none";
+}
+["scenario", "rows", "look"].forEach(id => $(id).addEventListener("change", () => { reset(); describe(); start(id === "scenario" ? Math.max(0, live().findIndex(c => c.kind === "games")) : 0); frame(); }));
+["pitch", "dot", "color"].forEach(id => $(id).addEventListener("input", () => { reset(); frame(); gallery(); }));
 $("pause").addEventListener("click", () => { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; });
-$("next").addEventListener("click", () => { P.phase = "slide"; P.slide = 0; P.acc = 0; P.level = 1; });
-const ro = new ResizeObserver(() => { pages.clear(); if (P) frame(); }); ro.observe(board.parentElement);
+$("next").addEventListener("click", () => { if (LOOK() !== "tape") beginSlide(); });
+let lastW = 0;
+const ro = new ResizeObserver(() => { const w = board.parentElement.clientWidth; if (w !== lastW) { lastW = w; reset(); if (P) frame(); } }); ro.observe(board.parentElement);
 if (matchMedia("(prefers-reduced-motion: reduce)").matches) $("trans").value = "fade";
-chips(); slots(); start(0); frame(); gallery();
+chips(); slots(); describe(); start(0); frame(); gallery();
 requestAnimationFrame(tick);
 }
 </script>
