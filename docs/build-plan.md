@@ -63,7 +63,7 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 2. HTTP client: `reqwest` with timeouts, `ETag` / `If-Modified-Since`, gzip, and a per-host rate limiter (`governor`).
 3. Disk cache: SQLite via `rusqlite` or one JSON file per source in the app data folder, storing the response and fetch time.
 4. Scheduler: one async task per enabled source on `tokio`; each source returns its next refresh interval, so live games can speed up and idle sources slow down.
-5. Secrets: API keys stored in the OS keychain with the `keyring` crate, never in the config file.
+5. Secrets: API keys stored in the OS keychain with `keyring-core` and the native macOS / Windows stores (the pieces of the `keyring` crate), never in the config file.
 6. Event bus: the core emits `items:updated` with the source id and its items; the ticker window subscribes with `listen()`.
 7. Config: one `config.json` in the app config folder, validated on load, watched for changes and re-applied live.
 8. Fixture recorder: `pnpm fixtures:record <plugin>` saves real responses through the core's HTTP client into `fixtures/<plugin>/`, for adapter tests. Run by hand only, never in CI.
