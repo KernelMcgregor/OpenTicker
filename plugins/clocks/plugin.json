@@ -15,8 +15,16 @@
         "items": {
           "type": "object",
           "properties": {
-            "label": { "type": "string", "maxLength": 16 },
-            "tz": { "type": "string" }
+            "label": {
+              "type": "string",
+              "maxLength": 16
+            },
+            "tz": {
+              "type": "string"
+            },
+            "hour12": {
+              "type": "boolean"
+            }
           },
           "required": ["label", "tz"]
         }
