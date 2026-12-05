@@ -8,7 +8,7 @@ A real LED sign on your desktop: the sportsbook board, the stock-exchange crawl,
 
 ## The target
 
-`docs/design-refs/reference-led-bars.png` is the look we're building: a full-color LED bar made of **cards**. Each card is a logo, a stack of short lines, and one big number. `docs/design-refs/board-mockup.html` is a working mockup of it with the repo's real fonts. Open it in a browser and play with the settings.
+`docs/design-refs/reference-led-bars.png` is the look we're building: a full-color LED bar made of **cards**. Each card is a logo, a stack of short lines, and one big number. `docs/design-refs/board-mockup.html` is a working mockup with the repo's real fonts: channels, every game state (pre-game, mixed, all live, all final), news pages, and a logo drop-in that runs the LED logo pipeline on real logo files. Open it in a browser.
 
 What makes the reference work, and what we copy:
 
@@ -73,33 +73,53 @@ Every size comes from the bundled public-domain bitmap fonts (`assets/fonts`), u
 
 **LED-safe team colors.** Dark brand colors (navy, maroon, forest green) vanish on a black board. Lift them by scaling all three channels until the brightest is at least 200; if a team's two colors end up too close to black or to each other, use the secondary color or white. The source of team colors is ESPN's `color` / `alternateColor` per team (see `docs/logos.md`).
 
+## Channels
+
+The board plays **channels**, one at a time (ADR 0016). A channel is one module or league: NEWS, NFL, NCAAF, NBA, NCAAB, NHL, MLB, STOCKS, CRYPTO, WEATHER, TIMES, OVERHEAD, MY BETS. The user picks which channels play and in what order.
+
+- **Side label:** the left 10 columns (8 on the compact board) are a solid block in the channel's color with its name in black, set vertically in the 4×6 font, reading bottom to top. On the compact board it uses a short name (`CFB`, `CBB`, `MKT`, `WX`).
+- **Content:** to the right of the label, 2 columns in. Score and market channels scroll their cards across once; news shows one story at a time.
+- **Change of channel:** when the last card has left the board (or the last story has faded), the whole board, label included, **slides up** one row at a time over about 0.55 s, and the next channel rises in with its first card already in place.
+- Empty channels are skipped (no games today, markets closed with nothing configured). A channel with live games can be set to repeat until nothing is live.
+
 ## Cards (standard board, 32 rows)
 
-Row numbers are from the top. Each card has 1 LED of padding left and right. Widths are whatever the content needs; a card never wraps.
+Row numbers are from the top. Each card has 1 LED of padding left and right. Widths are whatever the content needs; a card never wraps. **A logo always stands alone:** no team name or abbreviation next to it. Under a team logo goes only the rank (yellow, colleges) and record in Small. Abbreviations appear only inside odds text (`BUF -2.5`) and on placeholders.
 
-**Stock** — `$AAPL  $3.61T / ▲1.73% / $232.63`
-1. Rank box (optional, watchlist position): 12×15 white outline at row 9, the digit in Title.
-2. Logo: 24×24 at row 4 (see Logos).
-3. Line 1, row 1: `$SYMBOL` in Title white, then market cap in Body yellow, 3 LEDs after.
-4. Line 2, row 10: ▲ / ▼ 5×3 arrow and change % in Body, green or red.
-5. Line 3, row 18: price in Big cyan.
+**Pre-game (with odds)**
+1. Away logo 22×22 at row 1, rank and record under it at row 26; `@` in Body muted; home logo the same.
+2. Start column: time in Title white (row 2), day in Body muted (row 15, `TODAY`, `SAT`), network in Small muted (row 25).
+3. Odds column: three rows at 2 / 12 / 22, each a Small muted label and a Body value: `SPR BUF -2.5` (yellow), `O/U 48.5` (white), `WIN BUF 57%` (cyan, from Kalshi or Polymarket). Moneyline can replace the total in settings.
 
-**Upcoming game** — `[logo] vs [logo]  KNICKS / HEAT   DEC 18 / 8:00P / NY -1.5 / O/U 208.5`
-1. Away logo, `vs` in Small muted, home logo: 22×22 each, centered vertically.
-2. Team names stacked at rows 3 and 18 in Title, each in its LED-safe team color.
-3. Info column, Body, rows 1 / 9 / 17 / 25: date, local start time, line (yellow), total or win probability (muted). The line comes from ESPN; the probability from Kalshi / Polymarket (`KC 64%`).
+**Live**
+1. Away logo, then its score in Big beside it (rows 5–18, right-aligned); home logo and score the same. Records under the logos.
+2. Possession: a small orange ball sprite after the score of the team with the ball (football); bases diamond and outs for baseball.
+3. Status column: red live dot + period and clock (Body, row 1), situation in Title yellow (row 11: `2ND & 5`, `POWER PLAY`, `NYK 10-2 RUN`, `HALFTIME`), detail in Small muted (row 25: `AT KC 34`, `MIA BONUS`, `NYR 5-ON-4`).
 
-**Live game** — logos, then the score column, then status
-1. Score column: away abbreviation (Title, team color) row 1 with record (Small) row 11; home at rows 17 / 27. Scores in Big at rows 1 and 17, right-aligned, the leader in team color.
-2. Status column: red live dot + `Q3 4:12` (Body) at row 1; situation (`2ND & 5`, Title yellow) at row 12; possession or bases / outs (Small, orange or a sprite) at row 25.
+**Final**: the same logos and scores, the loser's score muted; `FINAL` or `F/OT` in Title. When a followed team wins, a two-line banner in Big and team color (`GEORGIA / WINS`).
 
-**Final** — same score column; the loser's score muted; then a two-line winner banner in Big and the winner's team color (`GEORGIA / WINS`), centered. `F/OT` in Small under the scores when it went to overtime.
+**Stock**: rank box (optional) 12×15; logo 24×24; `$SYMBOL` in Title white + market cap in Body yellow (row 1); arrow and change % in Body green / red (row 10); price at row 17 as a small Body `$` top-aligned, then the digits in Big cyan. Never scale the `$` itself; doubled, it turns into a smudge.
 
-**Headline** — orange source tag block (Body bold, black) at row 3, age in Small muted at row 18; headline in the Headline font at row 9, one line, scrolling with the tape.
+**Crypto**: the stock card without the rank box; the coin's name in Small muted after the symbol, and `24H` after the change.
 
-**Weather** — 11×11 pixel icon centered vertically; place (Body muted) row 1; temperature in Big row 10 with a 3×3 degree ring; `H45 L32` in Small row 26.
+**Weather**: 11×11 pixel icon; place (Body muted) row 1; temperature in Big row 10 with a 3×3 degree ring; `H45 L32` in Small row 26.
 
-**World clock** — city (Body muted) row 1; time in Big row 11.
+**World clock**: city (Body muted) row 1; time in Big row 10, live; day in Small row 26.
+
+**Flight overhead** (see `docs/ideas.md`): plane sprite and a direction arrow (from you to the plane) with its compass point; `JFK → ATL` in Title; airline and flight number in Body cyan; altitude and distance in Body muted; aircraft type in Small.
+
+**My bet** (later, see `docs/ideas.md`): team logo; pick in Title (`BUF -2.5`); odds and stake in Body muted; game state in Body muted; status in Title: `COVERING` green, `NEEDS 14` yellow, `LOSING` red, `WON +$28.75` green.
+
+## News pages
+
+News never scrolls a long headline past the reader. Each story is a **page** that fills the visible width, is held whole, then changes.
+
+- **Left block:** a source tag (orange is the default; red for breaking) in Body bold black on the category color, with the category in Small (row 17) and the age in Small muted (row 25).
+- **Headline:** uppercase, in the largest type in which the whole headline fits the width left: 1 line of Headline (15 rows), else 2 lines of Title (rows 4 / 18), else 3 lines of Body (rows 2 / 12 / 22), else 4 lines of Small, with `...` only as a last resort. The width depends on the window, so this is decided at draw time.
+- **Timing:** hold 5 s (longer for longer headlines: +1 s per 40 characters, up to 9 s), then change.
+- **Change:** a fade in 6 brightness steps out and in (0.45 s each), the default. Settings offer pixel dissolve and wipe-up. Reduced motion: cut, no animation.
+- **Category colors:** BREAKING red, US white, POLITICS lavender (deliberately neither party color), WORLD teal, BUSINESS green, TECH blue, SPORTS orange.
+- Clicking the board while a story is shown opens it.
 
 **Data the cards need that the item model doesn't have yet** (a Rust model change, ADR 0010; non-breaking, all optional):
 
