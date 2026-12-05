@@ -10,7 +10,8 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "gen:types": "node -e \"require('fs').rmSync('packages/core/src/generated',{recursive:true,force:true})\" && cargo test -p open-ticker export_bindings --quiet"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

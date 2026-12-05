@@ -121,6 +121,7 @@ pnpm --dir apps/desktop build     # needed once on a fresh clone before cargo: T
 cargo fmt --all -- --check        # Rust format check
 cargo clippy --all-targets -- -D warnings
 cargo test                        # Rust tests
+pnpm gen:types                    # regenerate TS types from the Rust model (ts-rs; cargo test also does it)
 pnpm tauri build --bundles app,dmg   # a local Mac build, unsigned (first checked in #15; Phase 10 adds signing)
 ```
 
@@ -128,7 +129,6 @@ Not built yet; each arrives with the issue in brackets:
 
 ```bash
 pnpm playground                   # the renderer playground in a browser: every layout × style × size (#24)
-pnpm gen:types                    # regenerate TS types from the Rust model with ts-rs (#26)
 pnpm fixtures:record <plugin>     # save fresh real responses into fixtures/ (by hand, never in CI) (#33)
 ```
 

@@ -220,6 +220,18 @@ type TickerItem = {
 );
 ```
 
+```ts
+type Team = {
+  id: string;            // stable within its league
+  abbreviation: string;  // "NYG"
+  name: string;          // "Giants"
+  score?: number;
+  color?: string;        // "#rrggbb", accent in the clean style
+};
+```
+
+`updatedAt` is milliseconds since the Unix epoch. These types are defined once in Rust (`apps/desktop/src-tauri/src/model/`) and generated into `packages/core/src/generated/` (ADR 0010); the shapes above are what they generate.
+
 New kinds can be added later; unknown kinds fall back to a `text` rendering so old versions never crash.
 
 ### The plugin contract
