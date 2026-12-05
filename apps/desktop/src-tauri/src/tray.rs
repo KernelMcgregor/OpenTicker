@@ -245,6 +245,7 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, checks: &Checks<R>) {
             Some(ticker) => snap::apply(&ticker, preset).map(|()| {
                 // Save right away, so a crash or a forced quit still keeps the new placement.
                 app.state::<Store>().save(app, &[TICKER_WINDOW]);
+                save_window(app, |w| w.preset = preset.to_config());
             }),
             None => Ok(()),
         },

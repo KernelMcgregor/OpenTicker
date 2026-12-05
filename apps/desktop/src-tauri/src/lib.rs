@@ -175,6 +175,9 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
                 }
             })
         };
+        // Snapped before the store is managed, so a settling move can't be judged against the
+        // restored placement first.
+        window::apply_preset(&app, store.current().window.preset);
         app.manage(std::sync::Arc::clone(&store));
         let core = runtime::Core::new(cache, http, dispatch, sink);
         let config = store.current();
@@ -202,6 +205,9 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
                     // Always, not only when the window section changed: a tray toggle that couldn't
                     // be saved (the file was invalid) left the window ahead of the config.
                     tray::sync_window(&app, &config.window);
+                    // Always, like the toggles: re-snaps a window that drifted off its preset, and
+                    // does nothing for `custom` or a window already in place.
+                    window::apply_preset(&app, config.window.preset);
                     let display_changed = before.display != config.display;
                     let display = config.display.clone();
                     tauri::async_runtime::block_on(async { state.set_config(config) });
@@ -264,6 +270,14 @@ pub fn run() {
                 {
                     eprintln!("restoring {label}'s placement failed: {err}");
                 }
+            }
+            // A preset (not `custom`) wins over the restored placement: snapped before the ticker
+            // first shows, so it never appears elsewhere and jumps.
+            if let Ok(dir) = app.path().app_config_dir() {
+                window::apply_preset(
+                    app.handle(),
+                    window::preset_on_disk(&dir.join("config.json")),
+                );
             }
             if let Some(ticker) = app.get_webview_window(TICKER_WINDOW) {
                 ticker.show()?;
