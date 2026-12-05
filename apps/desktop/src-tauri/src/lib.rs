@@ -175,9 +175,11 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
                 }
             })
         };
+        app.manage(std::sync::Arc::clone(&store));
         let core = runtime::Core::new(cache, http, dispatch, sink);
         let config = store.current();
         let display = config.display.clone();
+        tray::sync_window(&app, &config.window);
         app.state::<runtime::CoreState>()
             .set_core(std::sync::Arc::new(core), config);
         // A page that asked before the config loaded got the defaults.
@@ -192,9 +194,15 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
         let apply_change = {
             let (app, store) = (app.clone(), std::sync::Arc::clone(&store));
             move || {
+                // Compared with the store's last config, which also has changes saved from the
+                // tray.
+                let before = store.current();
                 if let Some(config) = store.reload() {
                     let state = app.state::<runtime::CoreState>();
-                    let display_changed = state.config().display != config.display;
+                    // Always, not only when the window section changed: a tray toggle that couldn't
+                    // be saved (the file was invalid) left the window ahead of the config.
+                    tray::sync_window(&app, &config.window);
+                    let display_changed = before.display != config.display;
                     let display = config.display.clone();
                     tauri::async_runtime::block_on(async { state.set_config(config) });
                     if display_changed
@@ -245,6 +253,8 @@ pub fn run() {
             app.manage(PauseState::default());
             app.manage(runtime::CoreState::default());
             app.manage(runtime::Board::default());
+            // Before the core, which applies config.json's window toggles to the tray's checkmarks.
+            tray::build(app.handle())?;
             start_core(app.handle())?;
             let store = app.state::<Store>();
             // The ticker starts hidden (tauri.conf.json) so it never flashes in the wrong place.
@@ -259,7 +269,6 @@ pub fn run() {
                 ticker.show()?;
             }
             refresh_login_item(app.handle());
-            tray::build(app.handle())?;
             hotkey::register(app.handle());
             Ok(())
         })

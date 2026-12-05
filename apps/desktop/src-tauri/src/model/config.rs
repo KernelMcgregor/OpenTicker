@@ -33,8 +33,10 @@ pub struct WindowConfig {
     pub preset: Preset,
     pub layout: Layout,
     pub always_on_top: bool,
-    /// Visible on every Space / virtual desktop (macOS; ignored on Windows).
+    /// Visible on every Space / virtual desktop (macOS; ignored on Windows). On by default, as
+    /// the ticker window is in tauri.conf.json.
     pub all_spaces: bool,
+    /// The ticker ignores the mouse. It persists: the tray is always there to turn it off.
     pub click_through: bool,
 }
 
@@ -44,7 +46,7 @@ impl Default for WindowConfig {
             preset: Preset::Top,
             layout: Layout::Auto,
             always_on_top: true,
-            all_spaces: false,
+            all_spaces: true,
             click_through: false,
         }
     }

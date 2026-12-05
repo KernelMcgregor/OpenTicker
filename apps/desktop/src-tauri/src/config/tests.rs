@@ -93,3 +93,70 @@ fn changes_to_the_file_are_seen_once_it_settles() {
     std::fs::write(dir.path().join("other.json"), "{}").unwrap();
     assert!(rx.recv_timeout(DEBOUNCE * 3).is_err());
 }
+
+#[test]
+fn update_saves_a_change_and_the_watcher_sees_nothing_new() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    let store = ConfigStore::load(path.clone(), defaults_now());
+    let saved = store
+        .update(|c| c.window.always_on_top = false)
+        .expect("saved");
+    assert!(!saved.window.always_on_top);
+    let on_disk = Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(!on_disk.window.always_on_top);
+    // The watcher's reload finds the file matching what the app already has.
+    assert_eq!(store.reload(), None);
+    // No change, no write.
+    assert_eq!(store.update(|c| c.window.always_on_top = false), None);
+    assert!(!dir.path().join("config.json.tmp").exists());
+}
+
+#[test]
+fn update_never_overwrites_an_invalid_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    std::fs::write(&path, r#"{ "dispaly": {} }"#).unwrap();
+    let store = ConfigStore::load(path.clone(), defaults_now());
+    assert_eq!(store.update(|c| c.window.click_through = true), None);
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        r#"{ "dispaly": {} }"#
+    );
+
+    // Fixed by hand: saving works again. Broken again later: saving stops again.
+    std::fs::write(&path, "{}").unwrap();
+    store.reload().expect("valid again");
+    assert!(store.update(|c| c.window.click_through = true).is_some());
+    std::fs::write(&path, "{ broken").unwrap();
+    assert_eq!(store.reload(), None);
+    assert_eq!(store.update(|c| c.window.click_through = false), None);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ broken");
+}
+
+#[test]
+fn update_refuses_an_invalid_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = ConfigStore::load(dir.path().join("config.json"), defaults_now());
+    assert_eq!(store.update(|c| c.display.speed = 0), None);
+    assert_eq!(store.current().display.speed, 40);
+}
+
+#[test]
+fn update_builds_on_the_file_as_it_is_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    let store = ConfigStore::load(path.clone(), defaults_now());
+    // The user saves an edit; the watcher hasn't reloaded yet.
+    std::fs::write(&path, r#"{ "display": { "speed": 90 } }"#).unwrap();
+    let saved = store.update(|c| c.window.click_through = true).unwrap();
+    assert_eq!(saved.display.speed, 90, "the user's edit is kept");
+    assert!(saved.window.click_through);
+    // The watcher's reload still applies the edit (and the toggle) to the running app.
+    let applied = store.reload().expect("the pending edit is applied");
+    assert_eq!(applied.display.speed, 90);
+    // And a mistake saved just before a tray click is never overwritten.
+    std::fs::write(&path, "{ oops").unwrap();
+    assert_eq!(store.update(|c| c.window.click_through = false), None);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ oops");
+}
