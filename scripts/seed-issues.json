@@ -185,6 +185,14 @@
       "body": "Epic for **Phase 2 — LED renderer** (1–2 weeks) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** a hard-coded list of fake items scrolls smoothly as an amber LED strip and as a clean strip, at sizes from 24 px tall to full screen.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
       "issues": [
         {
+          "title": "Item model in Rust with generated TypeScript types",
+          "labels": [
+            "area: data core",
+            "enhancement"
+          ],
+          "body": "Phase 2, step 0 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nDefine the shared item model (see `docs/spec.md`, Architecture) in Rust with `serde` and generate TypeScript types from it with `ts-rs` (ADR 0010). Add a CI check that the generated files are current (`pnpm gen:types && git diff --exit-code`).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
+        },
+        {
           "title": "LED framebuffer",
           "labels": [
             "area: renderer",
@@ -260,14 +268,6 @@
       ],
       "body": "Epic for **Phase 3 — Data core in Rust** (1 week) in `docs/build-plan.md`. Work its sub-issues in order, one PR each; never work on this issue directly.\n\n**Done when:** a fake source updates on a timer and the ticker redraws with new items, and the last items reappear instantly after a restart with Wi-Fi off.\n\nClose this epic with the PR that finishes its last sub-issue (`Closes #<this>`).",
       "issues": [
-        {
-          "title": "Item model in Rust with generated TypeScript types",
-          "labels": [
-            "area: data core",
-            "enhancement"
-          ],
-          "body": "Phase 3, step 1 in `docs/build-plan.md`. Read `CLAUDE.md`, the spec sections this touches and the relevant skill before planning.\n\n**Build:**\n\nDefine the shared item model (see `docs/spec.md`, Architecture) in Rust with `serde` and generate TypeScript types from it with `ts-rs` (ADR 0010). Add a CI check that the generated files are current (`pnpm gen:types && git diff --exit-code`).\n\n**Done when:** the step above works, with tests (fixtures for any source, golden images or screenshots for anything visual), lint and types green on TS and Rust, and the spec or an ADR updated if behaviour changed. The phase's own done-when is on the epic."
-        },
         {
           "title": "HTTP client with ETag, gzip and per-host rate limits",
           "labels": [
