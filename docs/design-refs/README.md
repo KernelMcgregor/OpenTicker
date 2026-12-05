@@ -5,3 +5,4 @@ Visual targets for the ticker and the settings window: mockups, screenshots and 
 | File | What it is |
 | --- | --- |
 | `compositor-v1.png` | The first Canvas 2D compositor (#21), headless Chrome at 2×: a 16-row amber strip in 9x15, an 8-row strip in 5x7, RGB mode with arrows and a weather sprite, single-color green, and square dots. Default style: round dots, 20% gap, glow 0.6, unlit 8%. |
+| `clean-v1.png` | The clean style (#22) under the LED style, from the same layout calls (headless Chrome at 2×): the same cells, so each item starts at the same x; system UI font, left-aligned in its cell, tabular digits. |

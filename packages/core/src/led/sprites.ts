@@ -50,6 +50,16 @@ export interface DrawSpriteOptions {
 
 const WHITE: Rgb = [255, 255, 255];
 
+/** The color a sprite pixel with palette `key` is drawn in, under `options`. */
+export function pixelColor(key: string, options: DrawSpriteOptions = {}): Rgb {
+  const entry = PALETTE[key];
+  // sprite() only accepts palette keys, so `entry` is always defined; the check is for the types.
+  return (
+    options.color ??
+    (entry === "board" || entry === undefined ? (options.boardColor ?? WHITE) : entry)
+  );
+}
+
 /** Draws `s` with its top-left at (`x`, `y`), on whole LEDs, clipped to the board. */
 export function drawSprite(
   fb: Framebuffer,
@@ -61,11 +71,7 @@ export function drawSprite(
   const left = Math.floor(x);
   const top = Math.floor(y);
   for (const p of s.pixels) {
-    const entry = PALETTE[p.key];
-    // sprite() only accepts palette keys, so `entry` is always defined; the check is for the types.
-    const color =
-      options.color ??
-      (entry === "board" || entry === undefined ? (options.boardColor ?? WHITE) : entry);
+    const color = pixelColor(p.key, options);
     fb.set(left + p.x, top + p.y, color);
   }
 }
