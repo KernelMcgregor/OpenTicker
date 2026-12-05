@@ -18,13 +18,16 @@ pub enum TrayAction {
     ToggleTicker,
     TogglePause,
     Snap(Preset),
+    ToggleOnTop,
+    ToggleAllSpaces,
+    ToggleClickThrough,
     OpenSettings,
     Quit,
 }
 
 impl TrayAction {
     /// Every action, in menu order.
-    pub const ALL: [TrayAction; 10] = [
+    pub const ALL: [TrayAction; 13] = [
         TrayAction::ToggleTicker,
         TrayAction::TogglePause,
         TrayAction::Snap(Preset::Top),
@@ -33,6 +36,9 @@ impl TrayAction {
         TrayAction::Snap(Preset::Right),
         TrayAction::Snap(Preset::Square),
         TrayAction::Snap(Preset::FullScreen),
+        TrayAction::ToggleOnTop,
+        TrayAction::ToggleAllSpaces,
+        TrayAction::ToggleClickThrough,
         TrayAction::OpenSettings,
         TrayAction::Quit,
     ];
@@ -48,6 +54,9 @@ impl TrayAction {
             TrayAction::Snap(Preset::Right) => "snap:right",
             TrayAction::Snap(Preset::Square) => "snap:square",
             TrayAction::Snap(Preset::FullScreen) => "snap:full-screen",
+            TrayAction::ToggleOnTop => "toggle-on-top",
+            TrayAction::ToggleAllSpaces => "toggle-all-spaces",
+            TrayAction::ToggleClickThrough => "toggle-click-through",
             TrayAction::OpenSettings => "open-settings",
             TrayAction::Quit => "quit",
         }
@@ -59,8 +68,21 @@ impl TrayAction {
     }
 }
 
-/// Builds the tray icon and its menu: Show / Hide ticker, Pause, Snap to ▸, Settings…, Quit.
+/// The menu's check items. Each checkmark is the source of truth for its setting.
+struct Checks<R: Runtime> {
+    pause: CheckMenuItem<R>,
+    on_top: CheckMenuItem<R>,
+    /// `None` on Windows, where tao can't put a window on every virtual desktop.
+    all_spaces: Option<CheckMenuItem<R>>,
+    click_through: CheckMenuItem<R>,
+}
+
+/// Builds the tray icon and its menu: Show / Hide ticker, Pause, Snap to ▸, the window toggles,
+/// Settings…, Quit.
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let check = |action: TrayAction, label: &str, checked: bool| {
+        CheckMenuItem::with_id(app, action.id(), label, true, checked, None::<&str>)
+    };
     let toggle = MenuItem::with_id(
         app,
         TrayAction::ToggleTicker.id(),
@@ -68,14 +90,21 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
-    let pause = CheckMenuItem::with_id(
-        app,
-        TrayAction::TogglePause.id(),
-        "Pause",
-        true,
-        false,
-        None::<&str>,
-    )?;
+    // Initial checkmarks match the ticker window in tauri.conf.json.
+    let checks = Checks {
+        pause: check(TrayAction::TogglePause, "Pause", false)?,
+        on_top: check(TrayAction::ToggleOnTop, "Always on top", true)?,
+        all_spaces: if cfg!(target_os = "windows") {
+            None
+        } else {
+            Some(check(
+                TrayAction::ToggleAllSpaces,
+                "Show on all Spaces",
+                true,
+            )?)
+        },
+        click_through: check(TrayAction::ToggleClickThrough, "Click-through", false)?,
+    };
     let snap_item = |preset: Preset, label: &str| {
         MenuItem::with_id(
             app,
@@ -112,18 +141,27 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    let separator = || PredefinedMenuItem::separator(app);
     let menu = Menu::with_items(
         app,
         &[
             &toggle,
-            &pause,
+            &checks.pause,
+            &separator()?,
             &snap_menu,
-            &PredefinedMenuItem::separator(app)?,
-            &settings,
-            &PredefinedMenuItem::separator(app)?,
-            &quit,
+            &checks.on_top,
         ],
     )?;
+    if let Some(all_spaces) = &checks.all_spaces {
+        menu.append(all_spaces)?;
+    }
+    menu.append_items(&[
+        &checks.click_through,
+        &separator()?,
+        &settings,
+        &separator()?,
+        &quit,
+    ])?;
 
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("Open Ticker")
@@ -131,7 +169,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .show_menu_on_left_click(true)
         .on_menu_event(move |app, event| {
             if let Some(action) = TrayAction::from_id(event.id.as_ref()) {
-                run(app, action, &pause);
+                run(app, action, &checks);
             }
         });
     // Placeholder until the menu-bar template icon exists (#89).
@@ -142,13 +180,28 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, pause: &CheckMenuItem<R>) {
+fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, checks: &Checks<R>) {
+    let ticker = || app.get_webview_window(TICKER_WINDOW);
     let result = match action {
         TrayAction::ToggleTicker => toggle_ticker(app),
-        TrayAction::TogglePause => pause
+        TrayAction::TogglePause => checks
+            .pause
             .is_checked()
             .and_then(|paused| app.emit_to(TICKER_WINDOW, PAUSED_EVENT, paused)),
-        TrayAction::Snap(preset) => match app.get_webview_window(TICKER_WINDOW) {
+        TrayAction::ToggleOnTop => match ticker() {
+            Some(t) => apply_check(&checks.on_top, |on| t.set_always_on_top(on)),
+            None => Ok(()),
+        },
+        TrayAction::ToggleAllSpaces => match (ticker(), &checks.all_spaces) {
+            (Some(t), Some(item)) => apply_check(item, |on| t.set_visible_on_all_workspaces(on)),
+            _ => Ok(()),
+        },
+        // A click-through ticker can't be clicked, so this menu item is the way back.
+        TrayAction::ToggleClickThrough => match ticker() {
+            Some(t) => apply_check(&checks.click_through, |on| t.set_ignore_cursor_events(on)),
+            None => Ok(()),
+        },
+        TrayAction::Snap(preset) => match ticker() {
             Some(ticker) => snap::apply(&ticker, preset).map(|()| {
                 // Save right away, so a crash or a forced quit still keeps the new placement.
                 if let Err(err) = app.save_window_state(crate::persisted_window_state()) {
@@ -166,6 +219,20 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, pause: &CheckMenuItem
     if let Err(err) = result {
         eprintln!("tray action {action:?} failed: {err}");
     }
+}
+
+/// Applies a check item's new state with `set`; if that fails, puts the checkmark back so the
+/// menu never shows a setting the window doesn't have.
+fn apply_check<R: Runtime>(
+    item: &CheckMenuItem<R>,
+    set: impl FnOnce(bool) -> tauri::Result<()>,
+) -> tauri::Result<()> {
+    let on = item.is_checked()?;
+    set(on).inspect_err(|_| {
+        if let Err(err) = item.set_checked(!on) {
+            eprintln!("restoring checkmark failed: {err}");
+        }
+    })
 }
 
 fn toggle_ticker<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {

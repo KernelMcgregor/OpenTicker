@@ -90,6 +90,8 @@ mod tests {
             ("skipTaskbar", true),
             ("resizable", true),
             ("shadow", false),
+            // The tray's "Show on all Spaces" starts checked to match.
+            ("visibleOnAllWorkspaces", true),
         ] {
             assert_eq!(ticker[key], want, "ticker window `{key}`");
         }

@@ -26,7 +26,8 @@
         "skipTaskbar": true,
         "resizable": true,
         "shadow": false,
-        "acceptFirstMouse": true
+        "acceptFirstMouse": true,
+        "visibleOnAllWorkspaces": true
       },
       {
         "label": "settings",
