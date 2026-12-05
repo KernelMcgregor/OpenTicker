@@ -45,7 +45,7 @@
     "window": {
       "$ref": "#/$defs/WindowConfig",
       "default": {
-        "allSpaces": false,
+        "allSpaces": true,
         "alwaysOnTop": true,
         "clickThrough": false,
         "layout": "auto",
@@ -263,15 +263,16 @@
       "type": "object",
       "properties": {
         "allSpaces": {
-          "description": "Visible on every Space / virtual desktop (macOS; ignored on Windows).",
+          "description": "Visible on every Space / virtual desktop (macOS; ignored on Windows). On by default, as\nthe ticker window is in tauri.conf.json.",
           "type": "boolean",
-          "default": false
+          "default": true
         },
         "alwaysOnTop": {
           "type": "boolean",
           "default": true
         },
         "clickThrough": {
+          "description": "The ticker ignores the mouse. It persists: the tray is always there to turn it off.",
           "type": "boolean",
           "default": false
         },

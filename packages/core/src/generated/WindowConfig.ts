@@ -7,6 +7,11 @@ import type { Preset } from "./Preset";
  */
 export type WindowConfig = { preset: Preset, layout: Layout, alwaysOnTop: boolean, 
 /**
- * Visible on every Space / virtual desktop (macOS; ignored on Windows).
+ * Visible on every Space / virtual desktop (macOS; ignored on Windows). On by default, as
+ * the ticker window is in tauri.conf.json.
  */
-allSpaces: boolean, clickThrough: boolean, };
+allSpaces: boolean, 
+/**
+ * The ticker ignores the mouse. It persists: the tray is always there to turn it off.
+ */
+clickThrough: boolean, };

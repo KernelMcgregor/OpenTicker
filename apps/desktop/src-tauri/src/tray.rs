@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_autostart::ManagerExt;
 
 use crate::hotkey;
+use crate::model::config::WindowConfig;
 use crate::window::placement::Store;
 use crate::window::snap::{self, Preset};
 use crate::{SETTINGS_WINDOW, TICKER_WINDOW};
@@ -74,8 +75,9 @@ impl TrayAction {
     }
 }
 
-/// The menu's check items. Each checkmark is the source of truth for its setting.
-struct Checks<R: Runtime> {
+/// The menu's check items. Each checkmark shows its setting; the window toggles are saved in
+/// config.json and follow it (`sync_window`).
+pub(crate) struct Checks<R: Runtime> {
     pause: CheckMenuItem<R>,
     on_top: CheckMenuItem<R>,
     /// `None` on Windows, where tao can't put a window on every virtual desktop.
@@ -97,8 +99,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         true,
         Some(hotkey::TOGGLE_TICKER),
     )?;
-    // Initial checkmarks match the ticker window in tauri.conf.json.
-    let checks = Checks {
+    // Initial checkmarks match the ticker window in tauri.conf.json, until config.json loads.
+    let checks = std::sync::Arc::new(Checks {
         pause: check(TrayAction::TogglePause, "Pause", false)?,
         on_top: check(TrayAction::ToggleOnTop, "Always on top", true)?,
         all_spaces: if cfg!(target_os = "windows") {
@@ -117,7 +119,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             "Launch at login",
             app.autolaunch().is_enabled().unwrap_or(false),
         )?,
-    };
+    });
+    app.manage(std::sync::Arc::clone(&checks));
     let snap_item = |preset: Preset, label: &str| {
         MenuItem::with_id(
             app,
@@ -205,11 +208,19 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, checks: &Checks<R>) {
             app.emit_to(TICKER_WINDOW, PAUSED_EVENT, paused)
         }),
         TrayAction::ToggleOnTop => match ticker() {
-            Some(t) => apply_check(&checks.on_top, |on| t.set_always_on_top(on)),
+            Some(t) => apply_check(&checks.on_top, |on| {
+                t.set_always_on_top(on)?;
+                save_window(app, |w| w.always_on_top = on);
+                Ok(())
+            }),
             None => Ok(()),
         },
         TrayAction::ToggleAllSpaces => match (ticker(), &checks.all_spaces) {
-            (Some(t), Some(item)) => apply_check(item, |on| t.set_visible_on_all_workspaces(on)),
+            (Some(t), Some(item)) => apply_check(item, |on| {
+                t.set_visible_on_all_workspaces(on)?;
+                save_window(app, |w| w.all_spaces = on);
+                Ok(())
+            }),
             _ => Ok(()),
         },
         TrayAction::ToggleLaunchAtLogin => apply_check(&checks.launch_at_login, |on| {
@@ -223,7 +234,11 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, checks: &Checks<R>) {
         }),
         // A click-through ticker can't be clicked, so this menu item is the way back.
         TrayAction::ToggleClickThrough => match ticker() {
-            Some(t) => apply_check(&checks.click_through, |on| t.set_ignore_cursor_events(on)),
+            Some(t) => apply_check(&checks.click_through, |on| {
+                t.set_ignore_cursor_events(on)?;
+                save_window(app, |w| w.click_through = on);
+                Ok(())
+            }),
             None => Ok(()),
         },
         TrayAction::Snap(preset) => match ticker() {
@@ -241,6 +256,39 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, checks: &Checks<R>) {
     };
     if let Err(err) = result {
         eprintln!("tray action {action:?} failed: {err}");
+    }
+}
+
+/// Saves a window setting changed from the tray in config.json, if it has loaded.
+fn save_window<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut WindowConfig)) {
+    if let Some(store) = app.try_state::<std::sync::Arc<crate::config::ConfigStore>>() {
+        store.update(|config| change(&mut config.window));
+    }
+}
+
+/// Applies config.json's window toggles to the ticker and the tray's checkmarks: at startup and
+/// whenever the file changes.
+pub(crate) fn sync_window<R: Runtime>(app: &AppHandle<R>, window: &WindowConfig) {
+    let Some(ticker) = app.get_webview_window(TICKER_WINDOW) else {
+        return;
+    };
+    let mut results = vec![
+        ticker.set_always_on_top(window.always_on_top),
+        ticker.set_ignore_cursor_events(window.click_through),
+    ];
+    if !cfg!(target_os = "windows") {
+        results.push(ticker.set_visible_on_all_workspaces(window.all_spaces));
+    }
+    // The window gets its settings even if the tray isn't there; the checkmarks follow it.
+    if let Some(checks) = app.try_state::<std::sync::Arc<Checks<R>>>() {
+        results.push(checks.on_top.set_checked(window.always_on_top));
+        results.push(checks.click_through.set_checked(window.click_through));
+        if let Some(all_spaces) = &checks.all_spaces {
+            results.push(all_spaces.set_checked(window.all_spaces));
+        }
+    }
+    for err in results.into_iter().filter_map(Result::err) {
+        eprintln!("applying window settings failed: {err}");
     }
 }
 

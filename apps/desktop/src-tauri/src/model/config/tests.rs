@@ -35,6 +35,9 @@ fn a_partial_or_empty_file_fills_in_defaults() {
     assert_eq!(config.display.speed, 80);
     assert_eq!(config.display.led_rows, 16);
     assert!(config.window.always_on_top);
+    // As the ticker window starts in tauri.conf.json.
+    assert!(config.window.all_spaces);
+    assert!(!config.window.click_through);
     let clocks = config.module("clocks").unwrap();
     assert!(
         clocks.enabled,

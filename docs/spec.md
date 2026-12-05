@@ -77,7 +77,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
    1. Drag anywhere on the ticker to move it; hold a modifier key (⌥ / Alt) to stop clicks going through to items.
    2. Snap presets from the tray menu: top edge, bottom edge, left edge, right edge, centered square, full screen. Anywhere else the user drags it is "custom".
    3. Always on top (toggle), visible on all Spaces / virtual desktops (toggle), multi-monitor aware.
-   4. Click-through mode: the ticker ignores the mouse, so it can sit over other apps.
+   4. Click-through mode: the ticker ignores the mouse, so it can sit over other apps. Like the other window toggles it's saved in `config.json` and survives a restart; the tray menu, always reachable, is the way back.
    5. Remembers size, position and monitor per profile, saved shortly after each move and kept on-screen when monitors change (ADR 0012).
    6. **Later:** on Windows, dock as a real AppBar so maximized windows stop at its edge.
 3. Appearance
@@ -277,7 +277,7 @@ One `config.json` in the app's config folder (on macOS `~/Library/Application Su
 
 ```json
 {
-  "window": { "preset": "top", "layout": "auto", "alwaysOnTop": true, "allSpaces": false, "clickThrough": false },
+  "window": { "preset": "top", "layout": "auto", "alwaysOnTop": true, "allSpaces": true, "clickThrough": false },
   "display": { "style": "led", "mode": "scroll", "speed": 40, "ledRows": 16,
                "led": { "color": "amber", "dot": "round", "glow": 0, "unlit": 0.08 } },
   "modules": [
