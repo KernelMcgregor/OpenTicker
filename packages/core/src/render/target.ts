@@ -15,6 +15,8 @@ import { drawText, measureText } from "../led/text";
 export interface Target {
   readonly cols: number;
   readonly rows: number;
+  /** Height of a line of text in LED units (the LED font's height, in both styles). */
+  readonly lineHeight: number;
   /** Width of `text` in LED units: the LED font's width, in both styles. */
   measureText(text: string): number;
   /** Draws `text` with its line's top at (`x`, `y`); returns its width in LED units. */
@@ -37,6 +39,10 @@ export class LedTarget implements Target {
 
   get rows(): number {
     return this.fb.rows;
+  }
+
+  get lineHeight(): number {
+    return this.font.height;
   }
 
   measureText(text: string): number {
@@ -111,6 +117,10 @@ export class CleanTarget implements Target {
     for (const digit of "0123456789") {
       this.digitInset.set(digit, (this.digitWidth - ctx.measureText(digit).width) / 2);
     }
+  }
+
+  get lineHeight(): number {
+    return this.font.height;
   }
 
   measureText(text: string): number {

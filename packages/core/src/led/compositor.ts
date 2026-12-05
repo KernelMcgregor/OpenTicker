@@ -30,12 +30,12 @@ export interface LedStyle {
   readonly brightness: number;
 }
 
-/** design.md defaults: amber, round dots, 20% gap, subtle glow, unlit at 8%. */
+/** design.md defaults: amber, flat round dots (no glow, ADR 0013), 20% gap, unlit at 8%. */
 export const DEFAULT_LED_STYLE: LedStyle = {
   color: LED_COLORS.amber,
   dot: "round",
   gap: 0.2,
-  glow: 0.6,
+  glow: 0,
   unlit: 0.08,
   brightness: 1,
 };
@@ -44,8 +44,9 @@ export const DEFAULT_LED_STYLE: LedStyle = {
 export type Canvas2D = Pick<
   CanvasRenderingContext2D,
   | "fillStyle"
-  | "shadowBlur"
-  | "shadowColor"
+  | "globalAlpha"
+  | "globalCompositeOperation"
+  | "imageSmoothingEnabled"
   | "clearRect"
   | "fill"
   | "drawImage"
@@ -56,10 +57,13 @@ export type Canvas2D = Pick<
 /** The parts of a `Path2D` the compositor uses. */
 export type DotPath = Pick<Path2D, "arc" | "rect" | "moveTo">;
 
-/** An offscreen layer the compositor draws the unlit grid into once, then reuses. */
+/** An offscreen layer: the unlit grid (drawn once, reused) and the glow (one pixel per LED). */
 export interface Layer {
   readonly image: CanvasImageSource;
-  readonly ctx: Pick<CanvasRenderingContext2D, "fillStyle" | "clearRect" | "fill">;
+  readonly ctx: Pick<
+    CanvasRenderingContext2D,
+    "fillStyle" | "clearRect" | "fill" | "createImageData" | "putImageData"
+  >;
 }
 
 /** Where the grid sits in a canvas: the LED pitch and the top-left of the (centred) grid. */
@@ -83,9 +87,9 @@ export function ledGeometry(
 
 const clamp01 = (n: number) => Math.min(Math.max(n, 0), 1);
 
-function css(r: number, g: number, b: number, alpha = 1): string {
-  const rgb = `${Math.round(r)} ${Math.round(g)} ${Math.round(b)}`;
-  return alpha >= 1 ? `rgb(${rgb})` : `rgb(${rgb} / ${alpha.toFixed(3)})`;
+/** A CSS color in the comma syntax every canvas parses. */
+function css(r: number, g: number, b: number): string {
+  return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
 }
 
 /** What a framebuffer LED shows under `style`, as a packed 0xRRGGBB number. */
@@ -101,12 +105,19 @@ export function ledColor(r: number, g: number, b: number, style: LedStyle): numb
 
 /**
  * Draws framebuffers as LEDs. Keeps the unlit grid in an offscreen layer, redrawn only when the
- * size or style changes; each frame then draws that layer plus one fill per lit color, with the
- * glow as a canvas shadow on the same fill (works in every webview, unlike `ctx.filter`).
+ * size or style changes. Each frame draws that layer, then the glow, then one fill per lit color.
+ *
+ * The glow is the lit LEDs as one pixel each in a tiny layer, drawn under the dots scaled up to the
+ * board with image smoothing, so each LED's light spreads softly into its neighbours. It uses only
+ * putImageData and drawImage, which every webview draws the same (canvas `filter` and shadows
+ * didn't show in macOS's WKWebView).
  */
 export class Compositor {
   private unlitKey = "";
   private layer: Layer | undefined;
+  private glowLayer: Layer | undefined;
+  private glowPixels: ImageData | undefined;
+  private glowSize = "";
 
   constructor(
     /** Makes an offscreen layer `width` x `height` (an OffscreenCanvas in the app). */
@@ -143,8 +154,9 @@ export class Compositor {
       if (key !== this.unlitKey || !this.layer) {
         this.layer = this.makeLayer(width, height);
         const all = this.makePath();
-        for (let row = 0; row < fb.rows; row++)
+        for (let row = 0; row < fb.rows; row++) {
           for (let col = 0; col < fb.cols; col++) dot(all, col, row);
+        }
         this.layer.ctx.clearRect(0, 0, width, height);
         this.layer.ctx.fillStyle = css(off[0] * unlit, off[1] * unlit, off[2] * unlit);
         this.layer.ctx.fill(all as Path2D);
@@ -153,9 +165,21 @@ export class Compositor {
       ctx.drawImage(this.layer.image, 0, 0);
     }
 
-    // Lit LEDs, one path per color (keyed by number: no strings in the per-LED loop).
-    const lit = new Map<number, DotPath>();
+    // Lit LEDs, one path per color (keyed by number: no strings in the per-LED loop), and the
+    // same colors into the glow layer, one pixel per LED.
+    const glow = clamp01(style.glow);
     const { data, cols, rows } = fb;
+    let glowPixels: ImageData | undefined;
+    if (glow > 0) {
+      if (!this.glowLayer || !this.glowPixels || this.glowSize !== `${cols}x${rows}`) {
+        this.glowLayer = this.makeLayer(cols, rows);
+        this.glowPixels = this.glowLayer.ctx.createImageData(cols, rows);
+        this.glowSize = `${cols}x${rows}`;
+      }
+      glowPixels = this.glowPixels;
+      glowPixels.data.fill(0);
+    }
+    const lit = new Map<number, DotPath>();
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         const i = (row * cols + col) * 3;
@@ -170,20 +194,36 @@ export class Compositor {
           lit.set(color, path);
         }
         dot(path, col, row);
+        if (glowPixels) {
+          const o = (row * cols + col) * 4;
+          glowPixels.data[o] = (color >> 16) & 0xff;
+          glowPixels.data[o + 1] = (color >> 8) & 0xff;
+          glowPixels.data[o + 2] = color & 0xff;
+          glowPixels.data[o + 3] = 255;
+        }
       }
     }
-    const glow = clamp01(style.glow);
-    ctx.save();
-    // Glow: a soft shadow in each dot's own color, capped so full-screen boards stay cheap.
-    ctx.shadowBlur = glow > 0 ? Math.min(Math.max(1, pitch * 0.6), 12) : 0;
+
+    if (glowPixels && this.glowLayer && lit.size > 0) {
+      this.glowLayer.ctx.putImageData(glowPixels, 0, 0);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = glow;
+      // Stretched half a cell past the grid each way, so light spills softly into neighbours.
+      const spread = pitch / 2;
+      ctx.drawImage(
+        this.glowLayer.image,
+        left - spread,
+        top - spread,
+        cols * pitch + 2 * spread,
+        rows * pitch + 2 * spread,
+      );
+      ctx.restore();
+    }
     for (const [color, path] of lit) {
-      const r = (color >> 16) & 0xff;
-      const g = (color >> 8) & 0xff;
-      const b = color & 0xff;
-      ctx.fillStyle = css(r, g, b);
-      ctx.shadowColor = glow > 0 ? css(r, g, b, glow * 0.8) : "transparent";
+      ctx.fillStyle = css((color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff);
       ctx.fill(path as Path2D);
     }
-    ctx.restore();
   }
 }
