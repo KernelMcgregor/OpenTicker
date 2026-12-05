@@ -8,9 +8,14 @@
 // The item contract and the API version come from the Rust model via @openticker/core (ADR 0010).
 // Only the contract (`@openticker/core/types`), never the renderer: plugins don't get the DOM.
 
-import type { TickerItem } from "@openticker/core/types";
+import type {
+  HttpErrorData,
+  HttpErrorKind,
+  TickerItem,
+  WireHttpAuth,
+} from "@openticker/core/types";
 
-export type { TickerItem } from "@openticker/core/types";
+export type { HttpErrorData, HttpErrorKind, TickerItem } from "@openticker/core/types";
 export { PLUGIN_API_VERSION } from "@openticker/core/types";
 
 /**
@@ -20,6 +25,11 @@ export { PLUGIN_API_VERSION } from "@openticker/core/types";
 export type HttpAuth =
   | { readonly secret: string; readonly header: string; readonly query?: never }
   | { readonly secret: string; readonly query: string; readonly header?: never };
+
+// Stricter than the generated wire type (it can't set both), but always sendable as one: this
+// fails to compile if the two drift apart.
+type Assert<T extends true> = T;
+type _AuthFitsTheWire = Assert<HttpAuth extends WireHttpAuth ? true : false>;
 
 export interface HttpOptions {
   readonly auth?: HttpAuth | undefined;
@@ -63,24 +73,6 @@ export interface SourceDefinition<Config = unknown> {
   fetch(ctx: SourceContext, config: Config): Promise<FetchResult>;
 }
 
-/** Why a `ctx.http` call failed. */
-export type HttpErrorKind =
-  | "rate-limited"
-  | "status"
-  | "network"
-  | "not-allowed"
-  | "too-large"
-  /** The body wasn't what was asked for, e.g. `getJson` on something that isn't JSON. */
-  | "invalid-response";
-
-/** An {@link HttpError} as plain data, which is how it crosses between the worker and the core. */
-export interface HttpErrorData {
-  readonly kind: HttpErrorKind;
-  readonly message: string;
-  readonly status?: number | undefined;
-  readonly retryAfterMs?: number | undefined;
-}
-
 export class HttpError extends Error {
   override readonly name = "HttpError";
 
@@ -102,11 +94,12 @@ export class HttpError extends Error {
 
   /** As plain data, for sending across a message boundary. */
   toData(): HttpErrorData {
+    // Absent fields are left out, as the core sends them.
     return {
       kind: this.kind,
       message: this.message,
-      status: this.status,
-      retryAfterMs: this.retryAfterMs,
+      ...(this.status === undefined ? {} : { status: this.status }),
+      ...(this.retryAfterMs === undefined ? {} : { retryAfterMs: this.retryAfterMs }),
     };
   }
 }
