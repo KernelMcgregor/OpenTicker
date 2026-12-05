@@ -10,7 +10,7 @@ The MVP is phase 4: a ticker you can leave across the top of your screen all day
 
 The framework is already in the repo: `CLAUDE.md`, `.claude/` skills and agents, docs, ADRs, CI, empty package folders with READMEs. This phase turns it into a running app.
 
-1. Push the repo to GitHub as `KernelMcgregor/OpenTicker`, then run `scripts/bootstrap-github.sh` once: it creates the labels, the milestones (one per phase) and the issues from `scripts/seed-issues.json`. Add the `CLAUDE_CODE_OAUTH_TOKEN` secret (README, "Set up the GitHub side").
+1. Push the repo to GitHub as `KernelMcgregor/OpenTicker`, then run `scripts/bootstrap-github.sh` once: it creates the labels, the milestones (one per phase) and the issues from `scripts/seed-issues.json`.
 2. Scaffold the Tauri app inside `apps/desktop` with `pnpm create tauri-app@latest` (Tauri v2, Vite, TypeScript, React; ADR 0002, 0009).
    1. The settings window uses React. The ticker renderer is plain TypeScript + Canvas, no framework.
    2. Two windows in `tauri.conf.json`: `ticker` and `settings`.

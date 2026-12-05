@@ -51,7 +51,6 @@ scripts/         GitHub bootstrap (labels, milestones, issues)
 
 2. Set up the GitHub side (once):
    - Run `scripts/bootstrap-github.sh`. It creates the labels, one milestone per phase, an epic per phase and one issue per build step.
-   - Add the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (for Claude's PR reviews; get it with `claude setup-token`).
 
 3. Open Claude Code in the folder and start Phase 0:
 
