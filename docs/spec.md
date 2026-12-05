@@ -237,11 +237,21 @@ New kinds can be added later; unknown kinds fall back to a `text` rendering so o
 ### The plugin contract
 
 ```ts
+// plugin.json: what the core trusts (ADR 0014)
+{
+  "id": "espn-scores",
+  "name": "Sports scores (ESPN)",
+  "module": "scores",
+  "hosts": ["site.api.espn.com"],
+  "needsKey": false,
+  "refreshMs": 120000,
+  "minRefreshMs": 10000,
+  "configSchema": { /* JSON Schema: leagues, teams, window, myTeamsOnly */ }
+}
+
+// index.ts: fetch and normalize, nothing else
 export default defineSource({
   id: "espn-scores",
-  name: "Sports scores (ESPN)",
-  permissions: { hosts: ["site.api.espn.com"] },
-  configSchema: { /* JSON Schema: leagues, teams, window, myTeamsOnly */ },
   async fetch(ctx, config) {
     const items = [];
     for (const league of config.leagues) {
