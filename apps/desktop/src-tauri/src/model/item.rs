@@ -171,12 +171,29 @@ pub struct WeatherItem {
     pub place: String,
     pub temp: f64,
     pub unit: TempUnit,
-    /// A sprite name, e.g. `"sun"`, `"rain"`.
-    pub icon: String,
+    pub icon: Icon,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hi: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lo: Option<f64>,
+}
+
+/// A pictogram the renderer draws (ADR 0016). A name it doesn't know reads as `unknown` and
+/// draws no icon, so older and newer plugins never fail an item over it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum Icon {
+    Sun,
+    Moon,
+    Cloud,
+    PartlyCloudy,
+    Rain,
+    Snow,
+    Storm,
+    Fog,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -245,7 +262,7 @@ impl TickerItem {
 pub struct TextItem {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
+    pub icon: Option<Icon>,
 }
 
 #[cfg(test)]
@@ -282,6 +299,30 @@ mod tests {
             panic!("text");
         };
         assert_eq!(text.text, "title");
+    }
+
+    #[test]
+    fn icons_round_trip_and_unknown_names_draw_none() {
+        for (icon, name) in [
+            (Icon::Sun, "sun"),
+            (Icon::PartlyCloudy, "partly-cloudy"),
+            (Icon::Fog, "fog"),
+        ] {
+            assert_eq!(serde_json::to_value(icon).unwrap(), json!(name));
+            assert_eq!(serde_json::from_value::<Icon>(json!(name)).unwrap(), icon);
+        }
+        assert_eq!(
+            serde_json::from_value::<Icon>(json!("tornado")).unwrap(),
+            Icon::Unknown
+        );
+        // A weather item with a made-up icon still parses.
+        let weather = json!({ "id": "w", "source": "s", "updatedAt": 1, "kind": "weather",
+                              "place": "ROME", "temp": 20.0, "unit": "C", "icon": "aurora" });
+        let item = TickerItem::from_untrusted(weather).unwrap();
+        let ItemContent::Weather(w) = item.content else {
+            panic!("weather")
+        };
+        assert_eq!(w.icon, Icon::Unknown);
     }
 
     #[test]
@@ -440,7 +481,7 @@ mod tests {
                 place: "Rome".into(),
                 temp: 14.0,
                 unit: TempUnit::C,
-                icon: "sun".into(),
+                icon: Icon::Sun,
                 hi: Some(17.0),
                 lo: None,
             })),
