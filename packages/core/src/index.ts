@@ -20,6 +20,14 @@ export type { WinProbSource } from "./generated/WinProbSource";
 export { type BitmapFont, type Glyph, parseBdf } from "./led/bdf";
 export { Framebuffer, type LedRows, type Rgb } from "./led/framebuffer";
 export {
+  downsample,
+  drawImage,
+  fitSize,
+  type LedImage,
+  MAX_SOURCE_PIXELS,
+  type RgbaImage,
+} from "./led/image";
+export {
   ARROWS,
   type DrawSpriteOptions,
   diamond,

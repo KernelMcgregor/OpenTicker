@@ -45,7 +45,7 @@ The framework is already in the repo: `CLAUDE.md`, `.claude/` skills and agents,
    2. Start with open fonts: the X11 misc-fixed sizes (4×6, 5×7, 6×10, public domain), [trip5/Matrix-Fonts](https://github.com/trip5/Matrix-Fonts) for 8-row signs, and an OFL 5×8 dot-matrix font. Check each license before bundling.
    3. `drawText(fb, x, y, text, font, color)` returns the width in LEDs, so layout can measure before drawing.
 3. Sprites: a tiny format for 8×8 / 16×16 icons (weather, arrows, possession ball, baseball diamond) defined as strings of pixels in code.
-4. Image down-sampling: draw a logo into an offscreen canvas at grid size, read pixels, then threshold or quantize for single-color mode.
+4. Image down-sampling: a pure, area-weighted down-sample of decoded RGBA pixels to the grid, thresholded into a shape for single-color mode. The loader decodes the image (the core fetches the bytes, ADR 0005; the ticker decodes them, e.g. with `createImageBitmap` at a capped size).
 5. Compositor (the "look"):
    1. **v1, Canvas 2D:** for each LED, draw a filled circle or square at its pitch; unlit LEDs get the dim color. Then draw the same layer again with a CSS `blur()` filter at low opacity for glow.
    2. **v2, WebGL fragment shader:** upload the framebuffer as a texture and draw dot shape, gap, glow and unlit brightness in one pass. This keeps full-screen boards smooth.
