@@ -93,14 +93,19 @@ pub trait Source: Send + Sync + 'static {
     fn refresh(&self) -> BoxFuture<'_, Result<Refreshed, SourceError>>;
 }
 
-/// A source's items, for the ticker.
-#[derive(Debug, Clone, PartialEq)]
+/// A source's items, for the ticker: the `items:updated` event's payload (generated to TS as
+/// `ItemsUpdate`, ADR 0010).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "ItemsUpdate")]
 pub struct Update {
     pub source: String,
     pub items: Vec<TickerItem>,
     /// When the items were fetched, in milliseconds since the Unix epoch.
+    #[ts(type = "number")]
     pub fetched_at: i64,
     /// When they turn stale (rule 1), in milliseconds since the Unix epoch.
+    #[ts(type = "number")]
     pub stale_after: i64,
     /// True for items from the disk cache at startup, before the first refresh.
     pub cached: bool,

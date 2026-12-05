@@ -60,6 +60,16 @@ fn ticker_paused(state: tauri::State<'_, PauseState>) -> bool {
     state.get()
 }
 
+/// The event that carries a source's items to the ticker (`scheduler::Update`, `ItemsUpdate` in
+/// TS). Keep in step with `ITEMS_EVENT` in src/ticker/main.ts.
+pub const ITEMS_EVENT: &str = "items:updated";
+
+/// The latest items of every source, for a ticker page that just loaded.
+#[tauri::command]
+fn items_snapshot(board: tauri::State<'_, runtime::Board>) -> Vec<scheduler::Update> {
+    board.snapshot()
+}
+
 /// `ctx.http` for the plugin worker (ADR 0014): the bridge checks the request id and the plugin's
 /// hosts.
 #[tauri::command]
@@ -127,11 +137,16 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
                 }
             })
         };
-        // Until the event bus (#31) sends items to the ticker.
-        let sink: scheduler::Sink = std::sync::Arc::new(|update| {
-            let cached = if update.cached { " (cached)" } else { "" };
-            eprintln!("{}: {} items{cached}", update.source, update.items.len());
-        });
+        // Runs under the scheduler's lock: record and emit, nothing else.
+        let sink: scheduler::Sink = {
+            let app = app.clone();
+            std::sync::Arc::new(move |update| {
+                app.state::<runtime::Board>().record(&update);
+                if let Err(err) = app.emit_to(TICKER_WINDOW, ITEMS_EVENT, update) {
+                    eprintln!("sending items to the ticker failed: {err}");
+                }
+            })
+        };
         let core = runtime::Core::new(cache, http, dispatch, sink);
         app.state::<runtime::CoreState>()
             .set_core(std::sync::Arc::new(core));
@@ -153,6 +168,7 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             ticker_paused,
+            items_snapshot,
             plugin_http,
             plugin_result,
             plugin_host_ready
@@ -166,6 +182,7 @@ pub fn run() {
             app.manage(Store::new(app.handle())?);
             app.manage(PauseState::default());
             app.manage(runtime::CoreState::default());
+            app.manage(runtime::Board::default());
             start_core(app.handle())?;
             let store = app.state::<Store>();
             // The ticker starts hidden (tauri.conf.json) so it never flashes in the wrong place.

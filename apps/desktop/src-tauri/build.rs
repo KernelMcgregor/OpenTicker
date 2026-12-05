@@ -4,6 +4,7 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "ticker_paused",
+            "items_snapshot",
             "plugin_http",
             "plugin_result",
             "plugin_host_ready",
