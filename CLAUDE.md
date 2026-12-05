@@ -125,12 +125,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test                        # Rust tests
 pnpm gen:types                    # regenerate TS types from the Rust model (ts-rs; cargo test also does it)
 pnpm tauri build --bundles app,dmg   # a local Mac build, unsigned (first checked in #15; Phase 10 adds signing)
-```
-
-Not built yet; each arrives with the issue in brackets:
-
-```bash
-pnpm fixtures:record <plugin>     # save fresh real responses into fixtures/ (by hand, never in CI) (#33)
+pnpm fixtures:record <plugin>     # save fresh real responses listed in fixtures/<plugin>/cases.json (by hand, never in CI)
 ```
 
 CI (`.github/workflows/ci.yml`) runs TS lint, types and tests on Ubuntu, renderer goldens on macOS, and Rust fmt, clippy and tests on macOS and Windows, each job only when a change can affect it. First time running goldens locally: `pnpm --filter @openticker/core exec playwright install chromium`.
