@@ -3,6 +3,7 @@ pub mod hotkey;
 pub mod model;
 pub mod net;
 pub mod scheduler;
+pub mod secrets;
 pub mod tray;
 pub mod window;
 

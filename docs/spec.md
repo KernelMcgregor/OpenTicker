@@ -190,7 +190,7 @@ Data flows one way: sources → core → plugin host → items → ticker. Setti
 
 1. **Tauri v2** (Rust + system webview): small installers, native tray, global shortcuts, window control on Mac and Windows. Linux comes almost free.
 2. **TypeScript** for the renderer, layout engine, settings UI and plugins.
-3. **Rust crates:** `reqwest` (HTTP), `tokio` (async), `governor` (rate limits), `rusqlite` (cache), `keyring` (secrets), `feed-rs` (RSS), `serde` + `ts-rs` (shared types).
+3. **Rust crates:** `reqwest` (HTTP), `tokio` (async), `governor` (rate limits), `rusqlite` (cache), `keyring-core` with the macOS and Windows native stores (secrets in the OS keychain), `feed-rs` (RSS), `serde` + `ts-rs` (shared types).
 4. **Tauri plugins:** global-shortcut, autostart, opener, updater. Window placement is saved by the core itself (ADR 0012).
 
 ### The item model
