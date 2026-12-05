@@ -1,5 +1,6 @@
 use super::*;
 use crate::model::item::{ClockItem, ItemContent};
+use rusqlite::params;
 
 fn clock(id: &str) -> TickerItem {
     TickerItem {
@@ -104,17 +105,47 @@ fn keeps_only_the_most_recent_responses() {
 }
 
 #[test]
-fn skips_cached_items_that_no_longer_parse() {
+fn reads_cached_items_one_by_one() {
     let cache = Cache::in_memory();
+    // Written by a newer version: a kind this one doesn't know, a broken item, and a good one.
+    let json = serde_json::json!([
+        { "id": "h", "source": "s", "updatedAt": 1, "kind": "hologram", "title": "Future" },
+        { "id": "b", "kind": "clock" },
+        { "id": "c", "source": "s", "updatedAt": 1, "kind": "clock", "label": "ROME",
+          "tz": "Europe/Rome", "hour12": false }
+    ]);
     cache
         .conn()
         .execute(
-            "INSERT INTO items (source, items, fetched_at) VALUES ('old', '[{\"kind\":\"hologram\"}]', 1)",
+            "INSERT INTO items (source, items, fetched_at) VALUES ('s', ?1, 1)",
+            params![json.to_string()],
+        )
+        .unwrap();
+    let items = cache.items("s").unwrap().items;
+    let ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["h", "c"]);
+    assert!(matches!(items[0].content, ItemContent::Text(_)));
+    assert_eq!(cache.all_items().len(), 1);
+    // Nothing readable: no cache (an empty list stays an empty list).
+    cache.put_items("empty", &[], 1);
+    assert_eq!(cache.items("empty").unwrap().items, []);
+    cache
+        .conn()
+        .execute(
+            "INSERT INTO items (source, items, fetched_at) VALUES ('broken', '[{\"id\":\"b\"}]', 1)",
             [],
         )
         .unwrap();
-    assert_eq!(cache.items("old"), None);
-    assert!(cache.all_items().is_empty());
+    assert_eq!(cache.items("broken"), None);
+    // Not JSON at all: nothing.
+    cache
+        .conn()
+        .execute(
+            "INSERT INTO items (source, items, fetched_at) VALUES ('x', 'nope', 1)",
+            [],
+        )
+        .unwrap();
+    assert_eq!(cache.items("x"), None);
 }
 
 #[test]

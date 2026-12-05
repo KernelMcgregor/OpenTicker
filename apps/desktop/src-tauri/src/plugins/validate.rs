@@ -31,8 +31,8 @@ pub const PRIORITY_RANGE: (i32, i32) = (-10, 10);
 /// - `group` capped and `priority` clamped;
 /// - items with an empty or repeated `id` dropped.
 ///
-/// An item that doesn't parse (a bad field, an unknown kind) is dropped on its own, never the
-/// whole batch.
+/// An item of a kind this version doesn't know becomes a `text` item; one that doesn't parse
+/// is dropped on its own, never the whole batch.
 pub fn items(plugin: &str, raw: Vec<Value>) -> Vec<TickerItem> {
     let total = raw.len();
     let mut dropped = 0;
@@ -52,7 +52,8 @@ pub fn items(plugin: &str, raw: Vec<Value>) -> Vec<TickerItem> {
             _ => None,
         };
         clean_strings(&mut value);
-        let Ok(mut item) = serde_json::from_value::<TickerItem>(value) else {
+        // An unknown kind becomes text; anything else that doesn't parse is dropped.
+        let Some(mut item) = TickerItem::from_untrusted(value) else {
             dropped += 1;
             continue;
         };

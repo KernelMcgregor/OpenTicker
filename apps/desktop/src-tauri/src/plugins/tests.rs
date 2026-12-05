@@ -533,3 +533,20 @@ async fn too_large_and_unreachable_map_to_their_kinds() {
     bridge.result(&id, items(vec![], None)).unwrap();
     refresh.await.unwrap().unwrap();
 }
+
+#[test]
+fn an_unknown_kind_from_a_plugin_becomes_text() {
+    let kept = validate::items(
+        "p",
+        vec![
+            clock("a"),
+            json!({ "id": "f", "updatedAt": 1, "kind": "hologram", "title": "From the future" }),
+        ],
+    );
+    assert_eq!(kept.len(), 2);
+    let crate::model::item::ItemContent::Text(text) = &kept[1].content else {
+        panic!("text");
+    };
+    assert_eq!(text.text, "From the future");
+    assert_eq!(kept[1].source, "p");
+}
