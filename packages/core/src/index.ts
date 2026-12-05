@@ -17,4 +17,6 @@ export type { TickerItem } from "./generated/TickerItem";
 export type { WeatherItem } from "./generated/WeatherItem";
 export type { WinProb } from "./generated/WinProb";
 export type { WinProbSource } from "./generated/WinProbSource";
+export { type BitmapFont, type Glyph, parseBdf } from "./led/bdf";
 export { Framebuffer, type LedRows, type Rgb } from "./led/framebuffer";
+export { drawText, measureText } from "./led/text";

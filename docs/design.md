@@ -13,7 +13,7 @@ A real LED sign on your desktop: the sportsbook board, the stock-exchange crawl,
 - **Unlit LEDs are visible.** Default unlit brightness 8%, so the board reads as hardware even when empty.
 - **Glow is subtle.** One soft bloom layer at low opacity. If the glow makes text harder to read, it's too strong.
 - **Color modes:** single color (amber `#FFB000` default, red, green, white) or full RGB. In single-color mode, meaning comes from shape and position, never from hue.
-- **Fonts:** bitmap fonts at fixed row heights: 5, 7, 8 and 16 rows. Use the tallest font that fits the window's LED rows. Numbers use a tabular (fixed-width) font so scores and prices don't jitter as they change.
+- **Fonts:** bitmap fonts at fixed row heights: about 5–6, 7, 8, 10 and 15–16 rows (the bundled X11 misc-fixed sizes are 4×6, 5×7, 5×8, 6×10 and 9×15). Use the tallest font that fits the window's LED rows. Numbers use a tabular (fixed-width) font so scores and prices don't jitter as they change.
 - **Icons:** hand-drawn pixel sprites (8×8, 16×16) for weather, possession, bases, arrows. Team logos are down-sampled at load time and only shown at 16 rows or more.
 - **Separators:** a 1-LED gap plus a dim dot or a group label (`NFL`, `MARKETS`, `NEWS`) between modules.
 
