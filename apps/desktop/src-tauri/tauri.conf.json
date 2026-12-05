@@ -27,7 +27,8 @@
         "resizable": true,
         "shadow": false,
         "acceptFirstMouse": true,
-        "visibleOnAllWorkspaces": true
+        "visibleOnAllWorkspaces": true,
+        "visible": false
       },
       {
         "label": "settings",

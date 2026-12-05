@@ -6,29 +6,47 @@ pub const TICKER_WINDOW: &str = "ticker";
 /// Label of the settings window, as declared in `tauri.conf.json`.
 pub const SETTINGS_WINDOW: &str = "settings";
 
-/// What survives a restart: where each window is and how big it is, never whether it's shown, so a
+/// Windows whose placement survives a restart. Only where and how big, never whether shown, so a
 /// ticker hidden at quit still opens visible.
-pub fn persisted_window_state() -> tauri_plugin_window_state::StateFlags {
-    use tauri_plugin_window_state::StateFlags;
-    StateFlags::SIZE | StateFlags::POSITION
-}
+pub const PLACED_WINDOWS: [&str; 2] = [TICKER_WINDOW, SETTINGS_WINDOW];
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    use tauri::Manager;
+    use window::placement::Store;
+
     tauri::Builder::default()
-        .plugin(
-            tauri_plugin_window_state::Builder::default()
-                .with_state_flags(persisted_window_state())
-                .build(),
-        )
         .setup(|app| {
             // Live in the menu bar only: no Dock icon, no app-switcher entry (spec, "How it runs").
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            // Managed before restoring, because restoring moves windows and their Moved events
+            // save through it.
+            app.manage(Store::new(app.handle())?);
+            let store = app.state::<Store>();
+            // The ticker starts hidden (tauri.conf.json) so it never flashes in the wrong place.
+            for label in PLACED_WINDOWS {
+                if let Some(window) = app.get_webview_window(label)
+                    && let Err(err) = store.restore(&window)
+                {
+                    eprintln!("restoring {label}'s placement failed: {err}");
+                }
+            }
+            if let Some(ticker) = app.get_webview_window(TICKER_WINDOW) {
+                ticker.show()?;
+            }
             tray::build(app.handle())?;
             Ok(())
         })
         .on_window_event(|window, event| {
+            if matches!(
+                event,
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+            ) && PLACED_WINDOWS.contains(&window.label())
+            {
+                let app = window.app_handle();
+                app.state::<Store>().save_soon(app, window.label());
+            }
             // Closing a window (Alt+F4, the red button) only hides it, so the tray can show it
             // again; quitting is in the tray.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
@@ -40,23 +58,18 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Open Ticker");
+        .build(tauri::generate_context!())
+        .expect("error while building Open Ticker")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<Store>().save(app, &PLACED_WINDOWS);
+            }
+        });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn restarts_keep_placement_but_not_visibility() {
-        use tauri_plugin_window_state::StateFlags;
-        let flags = persisted_window_state();
-        assert!(flags.contains(StateFlags::SIZE | StateFlags::POSITION));
-        assert!(!flags.contains(StateFlags::VISIBLE));
-        assert!(!flags.contains(StateFlags::MAXIMIZED));
-        assert!(!flags.contains(StateFlags::FULLSCREEN));
-    }
 
     #[test]
     fn config_declares_ticker_and_settings_windows() {
@@ -92,6 +105,8 @@ mod tests {
             ("shadow", false),
             // The tray's "Show on all Spaces" starts checked to match.
             ("visibleOnAllWorkspaces", true),
+            // Shown by setup once its saved placement is restored.
+            ("visible", false),
         ] {
             assert_eq!(ticker[key], want, "ticker window `{key}`");
         }

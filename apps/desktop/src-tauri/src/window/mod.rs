@@ -1,3 +1,4 @@
-//! The ticker window: snap presets now; toggles later (tauri-window skill).
+//! The ticker window: placement across restarts and snap presets (tauri-window skill).
 
+pub mod placement;
 pub mod snap;

@@ -3,8 +3,8 @@
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
-use tauri_plugin_window_state::AppHandleExt;
 
+use crate::window::placement::Store;
 use crate::window::snap::{self, Preset};
 use crate::{SETTINGS_WINDOW, TICKER_WINDOW};
 
@@ -204,9 +204,7 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, checks: &Checks<R>) {
         TrayAction::Snap(preset) => match ticker() {
             Some(ticker) => snap::apply(&ticker, preset).map(|()| {
                 // Save right away, so a crash or a forced quit still keeps the new placement.
-                if let Err(err) = app.save_window_state(crate::persisted_window_state()) {
-                    eprintln!("saving window state failed: {err}");
-                }
+                app.state::<Store>().save(app, &[TICKER_WINDOW]);
             }),
             None => Ok(()),
         },
