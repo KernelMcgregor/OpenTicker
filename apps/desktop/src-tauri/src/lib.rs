@@ -1,4 +1,5 @@
 pub mod tray;
+pub mod window;
 
 /// Label of the ticker window, as declared in `tauri.conf.json`.
 pub const TICKER_WINDOW: &str = "ticker";

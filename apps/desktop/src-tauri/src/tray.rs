@@ -1,9 +1,10 @@
 //! The menu-bar (macOS) / system-tray (Windows) icon and its menu (docs/spec.md, "How it runs").
 
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use crate::window::snap::{self, Preset};
 use crate::{SETTINGS_WINDOW, TICKER_WINDOW};
 
 /// Event sent to the ticker window when Pause is toggled; the payload is `true` while paused.
@@ -15,15 +16,22 @@ pub const PAUSED_EVENT: &str = "ticker:paused";
 pub enum TrayAction {
     ToggleTicker,
     TogglePause,
+    Snap(Preset),
     OpenSettings,
     Quit,
 }
 
 impl TrayAction {
     /// Every action, in menu order.
-    pub const ALL: [TrayAction; 4] = [
+    pub const ALL: [TrayAction; 10] = [
         TrayAction::ToggleTicker,
         TrayAction::TogglePause,
+        TrayAction::Snap(Preset::Top),
+        TrayAction::Snap(Preset::Bottom),
+        TrayAction::Snap(Preset::Left),
+        TrayAction::Snap(Preset::Right),
+        TrayAction::Snap(Preset::Square),
+        TrayAction::Snap(Preset::FullScreen),
         TrayAction::OpenSettings,
         TrayAction::Quit,
     ];
@@ -33,6 +41,12 @@ impl TrayAction {
         match self {
             TrayAction::ToggleTicker => "toggle-ticker",
             TrayAction::TogglePause => "toggle-pause",
+            TrayAction::Snap(Preset::Top) => "snap:top",
+            TrayAction::Snap(Preset::Bottom) => "snap:bottom",
+            TrayAction::Snap(Preset::Left) => "snap:left",
+            TrayAction::Snap(Preset::Right) => "snap:right",
+            TrayAction::Snap(Preset::Square) => "snap:square",
+            TrayAction::Snap(Preset::FullScreen) => "snap:full-screen",
             TrayAction::OpenSettings => "open-settings",
             TrayAction::Quit => "quit",
         }
@@ -44,7 +58,7 @@ impl TrayAction {
     }
 }
 
-/// Builds the tray icon and its menu: Show / Hide ticker, Pause, Settings…, Quit.
+/// Builds the tray icon and its menu: Show / Hide ticker, Pause, Snap to ▸, Settings…, Quit.
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let toggle = MenuItem::with_id(
         app,
@@ -60,6 +74,28 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         true,
         false,
         None::<&str>,
+    )?;
+    let snap_item = |preset: Preset, label: &str| {
+        MenuItem::with_id(
+            app,
+            TrayAction::Snap(preset).id(),
+            label,
+            true,
+            None::<&str>,
+        )
+    };
+    let snap_menu = Submenu::with_items(
+        app,
+        "Snap to",
+        true,
+        &[
+            &snap_item(Preset::Top, "Top edge")?,
+            &snap_item(Preset::Bottom, "Bottom edge")?,
+            &snap_item(Preset::Left, "Left edge")?,
+            &snap_item(Preset::Right, "Right edge")?,
+            &snap_item(Preset::Square, "Centered square")?,
+            &snap_item(Preset::FullScreen, "Full screen")?,
+        ],
     )?;
     let settings = MenuItem::with_id(
         app,
@@ -80,6 +116,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         &[
             &toggle,
             &pause,
+            &snap_menu,
             &PredefinedMenuItem::separator(app)?,
             &settings,
             &PredefinedMenuItem::separator(app)?,
@@ -110,6 +147,10 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, pause: &CheckMenuItem
         TrayAction::TogglePause => pause
             .is_checked()
             .and_then(|paused| app.emit_to(TICKER_WINDOW, PAUSED_EVENT, paused)),
+        TrayAction::Snap(preset) => match app.get_webview_window(TICKER_WINDOW) {
+            Some(ticker) => snap::apply(&ticker, preset),
+            None => Ok(()),
+        },
         TrayAction::OpenSettings => open_settings(app),
         TrayAction::Quit => {
             app.exit(0);
