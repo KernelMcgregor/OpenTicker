@@ -29,10 +29,18 @@ export {
   diamond,
   drawSprite,
   POSSESSION,
+  pixelColor,
   type Sprite,
   sprite,
   WEATHER,
   weatherIcon,
 } from "./led/sprites";
 export { drawText, measureText } from "./led/text";
+export {
+  CLEAN_FONT,
+  type CleanCanvas,
+  CleanTarget,
+  LedTarget,
+  type Target,
+} from "./render/target";
 export * from "./types";
