@@ -8,9 +8,10 @@ One repo holds the Rust core, the TypeScript renderer and settings UI, the plugi
 open-ticker/
 ├── apps/
 │   └── desktop/             # the Tauri app
-│       ├── src-tauri/       # Rust core: windows, tray, scheduler, HTTP, cache, keychain, plugin host
+│       ├── src-tauri/       # Rust core: windows, tray, scheduler, HTTP, cache, keychain, plugin bridge (ADR 0014)
 │       └── src/
 │           ├── ticker/      # the ticker window (canvas, no framework)
+│           ├── plugin-host/ # the Web Worker that runs built-in plugins (ADR 0014); the only code importing plugins
 │           └── settings/    # the settings window (React)
 ├── packages/
 │   ├── core/                # TS: item types (generated), layout engine, LED + clean renderers

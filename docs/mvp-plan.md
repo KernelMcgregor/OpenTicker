@@ -28,9 +28,11 @@ Each part is one build-plan phase, one GitHub milestone and one epic. Each step 
 
 ## Open decisions
 
-| Decision | Needed before | Issue |
+None right now. Decided:
+
+| Decision | Outcome | Issue |
 | --- | --- | --- |
-| Where built-in plugins run before the Phase 9 sandbox, and how `ctx.http` reaches the Rust core (proposal: a Web Worker plus Tauri commands, with RSS parsed by `feed-rs` in Rust) | Phase 3, before the event bus | #85 |
+| Where built-in plugins run before the Phase 9 sandbox, and how `ctx.http` reaches the Rust core | A Web Worker, with HTTP (and RSS parsing with `feed-rs`) in Rust: [ADR 0014](adr/0014-plugin-host-web-worker.md) | #85 |
 
 ## Living with the MVP
 

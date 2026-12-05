@@ -18,7 +18,7 @@ apps/desktop/
 │       ├── scheduler/  # adaptive refresh per source, refresh-speed setting
 │       ├── secrets/    # OS keychain (ADR 0008)
 │       ├── config/     # config.json load, validate, watch
-│       └── plugins/    # plugin host: loads plugins, gives them ctx.http / ctx.secrets
+│       └── plugins/    # plugin bridge: built-in registry, ctx.http checked per plugin (ADR 0014)
 └── src/
     ├── ticker/         # the ticker window: subscribes to items:updated, runs packages/core's renderer
     └── settings/       # the settings window (React; ui-screen skill)
