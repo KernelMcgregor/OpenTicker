@@ -110,7 +110,7 @@ Scheduler rules:
 
 1. Stale-while-revalidate: show cached data at once, refresh in the background, and mark items older than 3 intervals as stale.
 2. Add ±10% jitter so sources never fire in bursts.
-3. On HTTP 429 or 5xx, double the interval (up to 10 min); after 3 failures, move to the next provider in the chain.
+3. On HTTP 429 or 5xx (or no network), double the interval in use (up to 10 min, or the source's own interval if that is longer; never sooner than a `Retry-After`); after 3 failures, move to the next provider in the chain.
 4. Slow every interval 4× when the ticker is hidden, the screen is locked or the laptop is in low-power mode.
 5. Fetch only enabled modules, and only the leagues, symbols and feeds that are configured.
 6. Per-host budgets: ESPN at most 1 request a second, NWS 1 a second with a `User-Agent`, Open-Meteo under 10,000 a day, Kalshi and Polymarket far below their limits.
