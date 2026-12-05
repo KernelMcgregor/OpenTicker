@@ -10,7 +10,14 @@
         margin: 0;
         height: 100%;
         overflow: hidden;
-        background: #000;
+      }
+      /* The window is transparent; the page paints its own background. */
+      html {
+        background: transparent;
+      }
+      body {
+        /* Placeholder until the renderer and the background-opacity setting exist. */
+        background: rgb(0 0 0 / 0.85);
       }
       canvas {
         display: block;

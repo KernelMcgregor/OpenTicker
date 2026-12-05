@@ -4,7 +4,7 @@ Build in thin, working phases. Each phase ends with something you can run, a gre
 
 The MVP is phase 4: a ticker you can leave across the top of your screen all day, showing clocks, weather and headlines in the LED style. How we get there, and the open decisions on the way: [mvp-plan.md](mvp-plan.md).
 
-**Status (2026-12-04):** Phase 0 in progress: app scaffold, workspace packages, tooling and commands done, in review. Current phase: **Phase 0**.
+**Status (2026-12-04):** Phase 0 is done. Current phase: **Phase 1**.
 
 ## Phase 0 — Project setup (1–2 days)
 

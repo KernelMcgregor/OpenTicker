@@ -26,4 +26,28 @@ mod tests {
             .collect();
         assert_eq!(labels, [TICKER_WINDOW, SETTINGS_WINDOW]);
     }
+
+    #[test]
+    fn ticker_window_is_frameless_transparent_and_on_top() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        // Transparency on macOS needs the private API (no Mac App Store; ADR 0011).
+        assert_eq!(conf["app"]["macOSPrivateApi"], true);
+        let ticker = conf["app"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["label"] == TICKER_WINDOW)
+            .unwrap();
+        for (key, want) in [
+            ("decorations", false),
+            ("transparent", true),
+            ("alwaysOnTop", true),
+            ("skipTaskbar", true),
+            ("resizable", true),
+            ("shadow", false),
+        ] {
+            assert_eq!(ticker[key], want, "ticker window `{key}`");
+        }
+    }
 }
