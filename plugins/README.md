@@ -2,18 +2,18 @@
 
 Every content source, one folder each, written exactly like a third-party plugin (ADR 0004). Add one with the `add-source-plugin` skill; fix a broken one with `fix-source-adapter`.
 
-| Folder | Module | Default? | Source | Key |
-| --- | --- | --- | --- | --- |
-| `clocks` | clocks | yes | local `Intl.DateTimeFormat` | none |
-| `espn-scores` | scores, lines | yes | ESPN site API scoreboard | none |
-| `kalshi-odds` | odds | yes | Kalshi public market data | none |
-| `polymarket-odds` | odds | alternate | Polymarket Gamma + CLOB | none |
-| `yahoo-stocks` | stocks | yes | Yahoo Finance v8 chart endpoint | none |
-| `finnhub-stocks` | stocks | alternate | Finnhub | free key |
-| `open-meteo` | weather | yes | Open-Meteo forecast + geocoding | none |
-| `nws-weather` | weather | alternate (US) | api.weather.gov | none (User-Agent) |
-| `rss-headlines` | headlines | yes | Google News + outlet RSS feeds | none |
-| `hacker-news` | headlines | optional | Hacker News API | none |
+| Folder            | Module        | Default?       | Source                          | Key               |
+| ----------------- | ------------- | -------------- | ------------------------------- | ----------------- |
+| `clocks`          | clocks        | yes            | local `Intl.DateTimeFormat`     | none              |
+| `espn-scores`     | scores, lines | yes            | ESPN site API scoreboard        | none              |
+| `kalshi-odds`     | odds          | yes            | Kalshi public market data       | none              |
+| `polymarket-odds` | odds          | alternate      | Polymarket Gamma + CLOB         | none              |
+| `yahoo-stocks`    | stocks        | yes            | Yahoo Finance v8 chart endpoint | none              |
+| `finnhub-stocks`  | stocks        | alternate      | Finnhub                         | free key          |
+| `open-meteo`      | weather       | yes            | Open-Meteo forecast + geocoding | none              |
+| `nws-weather`     | weather       | alternate (US) | api.weather.gov                 | none (User-Agent) |
+| `rss-headlines`   | headlines     | yes            | Google News + outlet RSS feeds  | none              |
+| `hacker-news`     | headlines     | optional       | Hacker News API                 | none              |
 
 Details, endpoints and refresh rules: `docs/data-sources.md`.
 

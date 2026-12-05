@@ -1,3 +1,4 @@
 # Listed explicitly, not globbed. Phase 0 adds each TypeScript package here as it gets a
 # package.json: apps/desktop, packages/core, packages/plugin-sdk, then each plugins/<name>.
-packages: []
+packages:
+  - apps/desktop
