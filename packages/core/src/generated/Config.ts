@@ -2,12 +2,17 @@
 import type { DisplayConfig } from "./DisplayConfig";
 import type { ModuleConfig } from "./ModuleConfig";
 import type { ProfilesConfig } from "./ProfilesConfig";
+import type { RefreshSpeed } from "./RefreshSpeed";
 import type { WindowConfig } from "./WindowConfig";
 
 /**
  * The whole config file.
  */
 export type Config = { window: WindowConfig, display: DisplayConfig, 
+/**
+ * How often sources refresh, overall (docs/data-sources.md, "Refresh speed setting").
+ */
+refreshSpeed: RefreshSpeed, 
 /**
  * The modules, in the order they're shown.
  */

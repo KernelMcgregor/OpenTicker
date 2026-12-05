@@ -242,10 +242,14 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, checks: &Checks<R>) {
             None => Ok(()),
         },
         TrayAction::Snap(preset) => match ticker() {
-            Some(ticker) => snap::apply(&ticker, preset).map(|()| {
+            Some(ticker) => snap::apply(&ticker, preset).and_then(|()| {
                 // Save right away, so a crash or a forced quit still keeps the new placement.
                 app.state::<Store>().save(app, &[TICKER_WINDOW]);
                 save_window(app, |w| w.preset = preset.to_config());
+                // Snapping from the tray shows a hidden ticker.
+                ticker.show()?;
+                crate::ticker_visibility_changed(app, false);
+                Ok(())
             }),
             None => Ok(()),
         },
@@ -312,11 +316,14 @@ pub(crate) fn toggle_ticker<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()>
         eprintln!("no {TICKER_WINDOW} window to show or hide");
         return Ok(());
     };
-    if ticker.is_visible()? {
-        ticker.hide()
+    let hidden = ticker.is_visible()?;
+    if hidden {
+        ticker.hide()?;
     } else {
-        ticker.show()
+        ticker.show()?;
     }
+    crate::ticker_visibility_changed(app, hidden);
+    Ok(())
 }
 
 fn open_settings<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {

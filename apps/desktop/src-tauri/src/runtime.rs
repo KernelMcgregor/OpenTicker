@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use crate::cache::{Cache, now_ms};
-use crate::model::config::Config;
+use crate::model::config::{Config, RefreshSpeed};
 use crate::model::manifest::PluginManifest;
 use crate::net::HttpClient;
 use crate::plugins::{self, Bridge, Dispatch, WorkerSource};
@@ -44,6 +44,15 @@ impl Board {
     pub fn snapshot(&self) -> Vec<Update> {
         self.inner().latest.values().cloned().collect()
     }
+}
+
+/// How much slower everything refreshes while the ticker is hidden (refresh rule 4).
+pub const HIDDEN_SLOWDOWN: f64 = 4.0;
+
+/// The scheduler's pace: the refresh speed setting, and four times slower while the ticker is
+/// hidden (docs/data-sources.md, rule 4; locked screen and low power: #175).
+pub fn pace(speed: RefreshSpeed, hidden: bool) -> f64 {
+    speed.factor() * if hidden { HIDDEN_SLOWDOWN } else { 1.0 }
 }
 
 /// What a running source was started with; a change restarts it.
@@ -166,6 +175,17 @@ struct Inner {
     core: Option<Arc<Core>>,
     config: Config,
     host_ready: bool,
+    ticker_hidden: bool,
+}
+
+impl Inner {
+    /// Sets the scheduler's pace from the config and the ticker's visibility.
+    fn apply_pace(&self) {
+        if let Some(core) = &self.core {
+            core.scheduler
+                .set_pace(pace(self.config.refresh_speed, self.ticker_hidden));
+        }
+    }
 }
 
 impl CoreState {
@@ -194,6 +214,14 @@ impl CoreState {
         }
         inner.core = Some(core);
         inner.config = config;
+        inner.apply_pace();
+    }
+
+    /// The ticker was shown or hidden: hidden, everything refreshes four times slower.
+    pub fn set_ticker_hidden(&self, hidden: bool) {
+        let mut inner = self.inner();
+        inner.ticker_hidden = hidden;
+        inner.apply_pace();
     }
 
     /// The plugin host is listening (again, after a reload); starts every module.
@@ -215,6 +243,7 @@ impl CoreState {
             core.apply(&config, false);
         }
         inner.config = config;
+        inner.apply_pace();
     }
 }
 
@@ -427,5 +456,54 @@ mod tests {
         state.host_ready();
         tokio::task::yield_now().await;
         assert!(requests.try_recv().is_err());
+    }
+
+    #[test]
+    fn pace_follows_the_speed_setting_and_slows_while_hidden() {
+        assert_eq!(pace(RefreshSpeed::Normal, false), 1.0);
+        assert_eq!(pace(RefreshSpeed::Live, false), 0.5);
+        assert_eq!(pace(RefreshSpeed::Saver, false), 3.0);
+        assert_eq!(pace(RefreshSpeed::Normal, true), 4.0);
+        assert_eq!(pace(RefreshSpeed::Saver, true), 12.0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hidden_ticker_refreshes_four_times_slower() {
+        let state = CoreState::default();
+        let (core, mut requests) = core();
+        state.set_core(core, defaults());
+        state.host_ready();
+        requests.recv().await.unwrap();
+        state.set_ticker_hidden(true);
+        // Clocks refresh hourly: hidden, the wait is 4 h ±10% jitter, so at least 3.6 h.
+        tokio::time::sleep(Duration::from_secs(2 * 3600)).await;
+        assert!(requests.try_recv().is_err());
+        // Shown again: overdue, so at once.
+        state.set_ticker_hidden(false);
+        assert!(requests.recv().await.is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_changed_refresh_speed_reaches_the_scheduler() {
+        let state = CoreState::default();
+        let (core, mut requests) = core();
+        state.set_core(Arc::clone(&core), defaults());
+        state.host_ready();
+        // Answer the fetch, so the next wait is the plain interval, not a backoff.
+        let first = requests.recv().await.unwrap();
+        let answered = core.bridge().result(
+            &first.request_id,
+            crate::plugins::contract::PluginResult::Items(crate::plugins::contract::FetchedItems {
+                items: Vec::new(),
+                next_refresh_ms: None,
+            }),
+        );
+        assert!(answered.is_ok());
+        // Live: hourly clocks refresh within 33 minutes (30 min ±10%).
+        let mut live = defaults();
+        live.refresh_speed = RefreshSpeed::Live;
+        state.set_config(live);
+        tokio::time::sleep(Duration::from_secs(33 * 60)).await;
+        assert!(requests.try_recv().is_ok());
     }
 }

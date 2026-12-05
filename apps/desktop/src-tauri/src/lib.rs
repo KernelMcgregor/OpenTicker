@@ -118,6 +118,17 @@ async fn plugin_host_ready(core: tauri::State<'_, runtime::CoreState>) -> Result
     Ok(())
 }
 
+/// The ticker was shown or hidden: sources refresh four times slower while it's hidden.
+pub(crate) fn ticker_visibility_changed<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    hidden: bool,
+) {
+    use tauri::Manager;
+    if let Some(core) = app.try_state::<runtime::CoreState>() {
+        core.set_ticker_hidden(hidden);
+    }
+}
+
 /// Keeps the config watcher alive for the app's lifetime (dropping it stops watching).
 struct ConfigWatcher(
     #[expect(dead_code, reason = "held only to stay alive")] Option<notify::RecommendedWatcher>,
@@ -303,6 +314,8 @@ pub fn run() {
                 api.prevent_close();
                 if let Err(err) = window.hide() {
                     eprintln!("hiding {} failed: {err}", window.label());
+                } else if window.label() == TICKER_WINDOW {
+                    ticker_visibility_changed(window.app_handle(), true);
                 }
             }
         })

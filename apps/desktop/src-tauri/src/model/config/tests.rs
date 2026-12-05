@@ -133,6 +133,24 @@ fn round_trips_through_json() {
     assert_eq!(Config::parse(&json).unwrap(), config);
 }
 
+#[test]
+fn refresh_speed_defaults_to_normal_and_rejects_others() {
+    assert_eq!(
+        Config::parse("{}").unwrap().refresh_speed,
+        RefreshSpeed::Normal
+    );
+    for (name, speed) in [
+        ("live", RefreshSpeed::Live),
+        ("normal", RefreshSpeed::Normal),
+        ("saver", RefreshSpeed::Saver),
+    ] {
+        let config = Config::parse(&json!({ "refreshSpeed": name }).to_string()).unwrap();
+        assert_eq!(config.refresh_speed, speed);
+        assert_eq!(serde_json::to_value(speed).unwrap(), json!(name));
+    }
+    assert!(Config::parse(&json!({ "refreshSpeed": "fast" }).to_string()).is_err());
+}
+
 /// Writes the config's JSON Schema next to the ts-rs output, for editors.
 #[test]
 fn export_bindings_config_schema() {

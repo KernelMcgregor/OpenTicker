@@ -280,6 +280,7 @@ One `config.json` in the app's config folder (on macOS `~/Library/Application Su
   "window": { "preset": "top", "layout": "auto", "alwaysOnTop": true, "allSpaces": true, "clickThrough": false },
   "display": { "style": "led", "mode": "scroll", "speed": 40, "ledRows": 16,
                "led": { "color": "amber", "dot": "round", "glow": 0, "unlit": 0.08 } },
+  "refreshSpeed": "normal",
   "modules": [
     { "plugin": "clocks", "enabled": true, "config": { "zones": [
         { "label": "NYC", "tz": "America/New_York" },
