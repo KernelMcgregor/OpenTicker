@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Icon } from "../generated/Icon";
 import { Framebuffer } from "./framebuffer";
 import {
   ARROWS,
@@ -66,10 +67,21 @@ describe("drawSprite", () => {
 });
 
 describe("the sprite set", () => {
-  it("has every weather icon the weather plugin can name, at 8x8", () => {
-    expect(Object.keys(WEATHER).sort()).toEqual(
-      ["cloud", "fog", "moon", "partly-cloudy", "rain", "snow", "storm", "sun"].sort(),
-    );
+  it("has a sprite for every Icon in the item model, and nothing else, at 8x8", () => {
+    // A Record over the generated union: adding an Icon in Rust fails to compile here until it's
+    // listed (and WEATHER's `satisfies` fails until it has a sprite).
+    const icons: Record<Exclude<Icon, "unknown">, true> = {
+      sun: true,
+      moon: true,
+      cloud: true,
+      "partly-cloudy": true,
+      rain: true,
+      snow: true,
+      storm: true,
+      fog: true,
+    };
+    expect(Object.keys(WEATHER).sort()).toEqual(Object.keys(icons).sort());
+    expect(weatherIcon("unknown")).toBeUndefined();
     for (const icon of Object.values(WEATHER)) expect([icon.width, icon.height]).toEqual([8, 8]);
   });
 

@@ -1,3 +1,4 @@
+import type { Icon } from "../generated/Icon";
 import type { Framebuffer, Rgb } from "./framebuffer";
 
 /**
@@ -158,7 +159,7 @@ export const WEATHER = {
     "........",
     "..SSSSSS",
   ]),
-} as const satisfies Record<string, Sprite>;
+} as const satisfies Record<Exclude<Icon, "unknown">, Sprite>;
 
 /**
  * The weather icon named `name`, or `undefined` for a name it doesn't know (draw no icon then).
