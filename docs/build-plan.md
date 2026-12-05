@@ -47,7 +47,7 @@ The framework is already in the repo: `CLAUDE.md`, `.claude/` skills and agents,
 3. Sprites: a tiny format for 8×8 / 16×16 icons (weather, arrows, possession ball, baseball diamond) defined as strings of pixels in code.
 4. Image down-sampling: a pure, area-weighted down-sample of decoded RGBA pixels to the grid, thresholded into a shape for single-color mode. The loader decodes the image (the core fetches the bytes, ADR 0005; the ticker decodes them, e.g. with `createImageBitmap` at a capped size).
 5. Compositor (the "look"):
-   1. **v1, Canvas 2D:** for each LED, draw a filled circle or square at its pitch; unlit LEDs get the dim color. Then draw the same layer again with a CSS `blur()` filter at low opacity for glow.
+   1. **v1, Canvas 2D:** for each LED, draw a filled circle or square at its pitch; unlit LEDs get the dim color. Dots are flat by default (ADR 0013); the optional glow is drawn under them from a one-pixel-per-LED layer scaled up with smoothing (#133 makes it work in WKWebView).
    2. **v2, WebGL fragment shader:** upload the framebuffer as a texture and draw dot shape, gap, glow and unlit brightness in one pass. This keeps full-screen boards smooth.
 6. Clean mode: the same layout calls, routed to a vector backend that draws real text with `fillText` at full resolution.
 7. Frame loop: `requestAnimationFrame` with a fixed scroll speed in LEDs per second; only redraw when something moved or changed.
@@ -145,5 +145,5 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 - [ ] Scaffold Tauri v2 + Vite + TypeScript
 - [ ] Make the window frameless, transparent, always on top and draggable
 - [ ] Parse one BDF font and draw "HELLO WORLD" into an LED framebuffer
-- [ ] Render the framebuffer as amber dots with glow, and scroll it
+- [ ] Render the framebuffer as amber dots and scroll it
 - [ ] Replace the text with live clocks for New York, Rome and Tokyo

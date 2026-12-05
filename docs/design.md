@@ -4,14 +4,14 @@ How Open Ticker looks and moves. Required reading for any work in the renderer, 
 
 ## The idea in one line
 
-A real LED sign on your desktop: the sportsbook board, the stock-exchange crawl, the subway departure sign. Pixel-exact, glowing, calm.
+A real LED sign on your desktop: the sportsbook board, the stock-exchange crawl, the subway departure sign. Pixel-exact, bright, calm.
 
 ## LED style (default)
 
 - **Grid first.** Everything sits on whole LEDs. No anti-aliased text, no half-pixel offsets, no smooth gradients inside a glyph.
 - **Dots, not squares by default.** Round dots with a small gap (default gap = 20% of pitch). Square dots are a setting.
 - **Unlit LEDs are visible.** Default unlit brightness 8%, so the board reads as hardware even when empty.
-- **Glow is subtle.** One soft bloom layer at low opacity. If the glow makes text harder to read, it's too strong.
+- **Flat dots by default.** No glow unless the user turns it on (ADR 0013). When on, it is one soft bloom layer at low opacity; if it makes text harder to read, it's too strong.
 - **Color modes:** single color (amber `#FFB000` default, red, green, white) or full RGB. In single-color mode, meaning comes from shape and position, never from hue.
 - **Fonts:** bitmap fonts at fixed row heights: about 5–6, 7, 8, 10 and 15–16 rows (the bundled X11 misc-fixed sizes are 4×6, 5×7, 5×8, 6×10 and 9×15). Use the tallest font that fits the window's LED rows. Numbers use a tabular (fixed-width) font so scores and prices don't jitter as they change.
 - **Icons:** hand-drawn pixel sprites (8×8, 16×16) for weather, possession, bases, arrows. Team logos are down-sampled at load time and only shown at 16 rows or more.

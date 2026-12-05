@@ -36,6 +36,8 @@ export {
   weatherIcon,
 } from "./led/sprites";
 export { drawText, measureText } from "./led/text";
+export { Scroller } from "./render/scroller";
+export { paintStrip } from "./render/strip";
 export {
   CLEAN_FONT,
   type CleanCanvas,

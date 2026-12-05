@@ -9,7 +9,7 @@ Open Ticker is an open-source desktop app for Mac and Windows: a window you can 
 **Goals**
 
 - Any shape, any size: a thin strip across the top of the screen, a column down the side, a square on the desk, or the full screen.
-- Looks like a real LED board by default (pixelated dot-matrix glyphs, glow, dim unlit pixels), with a switch to a clean modern look.
+- Looks like a real LED board by default (pixelated dot-matrix glyphs, flat bright dots, dim unlit pixels; glow optional), with a switch to a clean modern look.
 - Three ways to show content: a smooth scroll, a static board, and paged cards with transitions.
 - Everything is chosen in a settings window: which modules are on, which leagues, teams, tickers, feeds and cities.
 - Adding a source takes one TypeScript file and no changes to the core.
@@ -96,7 +96,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
 
 1. **LED (default).**
    1. Everything is drawn on a virtual pixel grid, for example 8, 16 or 32 LED rows tall, then scaled to fill the window.
-   2. Each lit pixel is drawn as a round or square dot, with a soft glow (bloom). Unlit dots stay faintly visible.
+   2. Each lit pixel is drawn as a flat round or square dot; a soft glow (bloom) is optional and off by default (ADR 0013). Unlit dots stay faintly visible.
    3. Settings: dot shape (round / square), dot gap, glow strength, unlit brightness, color mode (single color amber / red / green, or full RGB), brightness.
    4. Bitmap fonts at fixed pixel heights (5, 7, 8 and 16 rows) so text looks like a real sign.
    5. Team logos and icons are down-sampled to the grid; weather icons are hand-drawn pixel sprites.
@@ -265,7 +265,7 @@ export default defineSource({
 {
   "window": { "preset": "top", "layout": "auto", "alwaysOnTop": true, "clickThrough": false },
   "display": { "style": "led", "mode": "scroll", "speed": 40, "ledRows": 16,
-               "led": { "color": "amber", "dot": "round", "glow": 0.6, "unlit": 0.08 } },
+               "led": { "color": "amber", "dot": "round", "glow": 0, "unlit": 0.08 } },
   "modules": [
     { "plugin": "clocks", "enabled": true, "config": { "zones": [
         { "label": "NYC", "tz": "America/New_York" },

@@ -30,49 +30,65 @@ class FakePath implements DotPath {
 
 interface Fill {
   color: string;
-  shadow: string;
-  blur: number;
   shapes: string[];
 }
 
-/** A context that records each fill and each layer drawn onto it. */
+interface Image {
+  image: unknown;
+  rect: number[];
+  alpha: number;
+  op: string;
+  smooth: boolean;
+}
+
+/** A context that records each fill, each image drawn onto it, and each putImageData. */
 function fakeContext() {
   const fills: Fill[] = [];
-  const images: unknown[] = [];
+  const images: Image[] = [];
+  const puts: Uint8ClampedArray[] = [];
   const ctx = {
     fillStyle: "",
-    shadowBlur: 0,
-    shadowColor: "transparent",
+    globalAlpha: 1,
+    globalCompositeOperation: "source-over",
+    imageSmoothingEnabled: false,
     clearRect() {},
     save() {},
     restore() {
-      ctx.shadowBlur = 0;
-      ctx.shadowColor = "transparent";
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+      ctx.imageSmoothingEnabled = false;
     },
-    drawImage(image: unknown) {
-      images.push(image);
-    },
-    fill(path: FakePath) {
-      fills.push({
-        color: ctx.fillStyle,
-        shadow: ctx.shadowColor,
-        blur: ctx.shadowBlur,
-        shapes: path.shapes,
+    drawImage(image: unknown, ...rect: number[]) {
+      images.push({
+        image,
+        rect,
+        alpha: ctx.globalAlpha,
+        op: ctx.globalCompositeOperation,
+        smooth: ctx.imageSmoothingEnabled,
       });
     },
+    fill(path: FakePath) {
+      fills.push({ color: ctx.fillStyle, shapes: path.shapes });
+    },
+    createImageData(w: number, h: number) {
+      return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
+    },
+    putImageData(img: { data: Uint8ClampedArray }) {
+      puts.push(img.data);
+    },
   };
-  return { ctx, fills, images };
+  return { ctx, fills, images, puts };
 }
 
-/** A compositor whose layers record their fills, counting how many layers it made. */
+/** A compositor whose layers record what's drawn into them. */
 function compositor() {
-  const layers: { fills: Fill[] }[] = [];
+  const layers: { size: number[]; fills: Fill[]; puts: Uint8ClampedArray[] }[] = [];
   const c = new Compositor(
-    (): Layer => {
-      const { ctx, fills } = fakeContext();
-      const layer = { image: { fills } as unknown as CanvasImageSource, ctx: ctx as never };
-      layers.push({ fills });
-      return layer;
+    (w, h): Layer => {
+      const { ctx, fills, puts } = fakeContext();
+      const record = { size: [w, h], fills, puts };
+      layers.push(record);
+      return { image: record as unknown as CanvasImageSource, ctx: ctx as never };
     },
     () => new FakePath(),
   );
@@ -113,49 +129,72 @@ describe("ledColor", () => {
 });
 
 describe("Compositor", () => {
+  const unlitLayers = (layers: { size: number[]; fills: Fill[] }[]) =>
+    layers.filter((l) => l.fills.length > 0);
+
   it("draws the unlit grid once into a layer, in the board color at 8%, and reuses it", () => {
     const { draw, layers } = compositor();
     const fb = new Framebuffer(3, 2);
     const first = draw(fb, 30, 20);
     draw(fb, 30, 20);
-    expect(layers).toHaveLength(1);
-    expect(layers[0]?.fills[0]?.color).toBe("rgb(20 14 0)");
-    expect(layers[0]?.fills[0]?.shapes).toHaveLength(6);
-    expect(first.images).toHaveLength(1);
+    expect(unlitLayers(layers)).toHaveLength(1);
+    expect(unlitLayers(layers)[0]?.fills[0]?.color).toBe("rgb(20, 14, 0)");
+    expect(unlitLayers(layers)[0]?.fills[0]?.shapes).toHaveLength(6);
+    expect(first.images).toHaveLength(1); // the unlit layer; nothing lit, so no glow
     // A new size or style redraws it.
     draw(fb, 60, 40);
     draw(fb, 60, 40, RGB);
-    expect(layers).toHaveLength(3);
-    expect(layers[2]?.fills[0]?.color).toBe("rgb(16 16 17)"); // neutral grey in RGB mode
+    expect(unlitLayers(layers)).toHaveLength(3);
+    expect(unlitLayers(layers)[2]?.fills[0]?.color).toBe("rgb(16, 16, 17)"); // grey in RGB mode
   });
 
-  it("fills lit LEDs once per color, with the glow as a shadow on the same fill", () => {
+  it("fills lit LEDs once per color, on top of the glow", () => {
     const fb = new Framebuffer(4, 1);
     fb.set(0, 0, AMBER);
     fb.set(1, 0, AMBER);
     fb.set(2, 0, RED);
     const { fills } = compositor().draw(fb, 40, 10, RGB);
     expect(fills.map((f) => [f.color, f.shapes.length])).toEqual([
-      ["rgb(255 176 0)", 2],
-      ["rgb(255 0 0)", 1],
+      ["rgb(255, 176, 0)", 2],
+      ["rgb(255, 0, 0)", 1],
     ]);
-    expect(fills[0]?.shadow).toBe("rgb(255 176 0 / 0.480)");
-    expect(fills[0]?.blur).toBe(6);
   });
 
-  it("turns the glow and the unlit grid off at 0", () => {
+  it("glows by drawing one pixel per lit LED, smoothed and stretched under the dots", () => {
+    const fb = new Framebuffer(4, 1);
+    fb.set(1, 0, AMBER);
+    const { draw, layers } = compositor();
+    const { images } = draw(fb, 40, 10, { ...RGB, unlit: 0, glow: 0.6 });
+    const glowLayer = layers.find((l) => l.size.join() === "4,1");
+    // The lit LED's color at its pixel; the others stay dark and transparent.
+    expect(Array.from(glowLayer?.puts[0]?.slice(4, 8) ?? [])).toEqual([255, 176, 0, 255]);
+    expect(Array.from(glowLayer?.puts[0]?.slice(0, 4) ?? [])).toEqual([0, 0, 0, 0]);
+    // Drawn smoothed, additive, at the glow strength, half a cell past the grid each way.
+    expect(images).toEqual([
+      { image: glowLayer, rect: [-5, -5, 50, 20], alpha: 0.6, op: "lighter", smooth: true },
+    ]);
+  });
+
+  it("glows in the board color in single-color mode", () => {
+    const fb = new Framebuffer(1, 1);
+    fb.set(0, 0, RED);
+    const { layers } = (() => {
+      const c = compositor();
+      c.draw(fb, 10, 10, { ...DEFAULT_LED_STYLE, unlit: 0, glow: 0.6 });
+      return c;
+    })();
+    expect(Array.from(layers[0]?.puts[0] ?? [])).toEqual([255, 176, 0, 255]);
+  });
+
+  it("is flat by default (ADR 0013), and turns the glow and the unlit grid off at 0", () => {
+    const flat = new Framebuffer(1, 1);
+    flat.set(0, 0, AMBER);
+    expect(compositor().draw(flat, 10, 10, { ...DEFAULT_LED_STYLE, unlit: 0 }).images).toEqual([]);
     const fb = new Framebuffer(2, 1);
     fb.set(0, 0, AMBER);
     const { draw, layers } = compositor();
-    const { fills, images } = draw(fb, 20, 10, { ...DEFAULT_LED_STYLE, glow: 0, unlit: 0 });
-    expect([fills[0]?.blur, fills[0]?.shadow]).toEqual([0, "transparent"]);
+    const { images } = draw(fb, 20, 10, { ...DEFAULT_LED_STYLE, glow: 0, unlit: 0 });
     expect([images.length, layers.length]).toEqual([0, 0]);
-  });
-
-  it("caps the glow radius so full-screen boards stay cheap", () => {
-    const fb = new Framebuffer(1, 1);
-    fb.set(0, 0, AMBER);
-    expect(compositor().draw(fb, 200, 200).fills[0]?.blur).toBe(12);
   });
 
   it("places round dots on the pitch with the gap", () => {
