@@ -85,17 +85,18 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 2. Save real responses from each league, in each state (pre, in, post), as test fixtures; unit-test the normalizer against them.
 3. Per-sport live details: football situation, basketball / hockey period and clock, baseball inning, outs, count and runners, soccer minute.
 4. Team picker in settings: load teams per league from the ESPN teams endpoint; store team ids.
-5. Game item layouts: compact (strip), stacked (column) and full card (board), each in LED and clean styles.
+5. Game cards (upcoming, live, final) for the 32-row board and the compact 16-row board, exactly as in `docs/design.md` Cards, each in LED and clean styles.
 6. Adaptive refresh: 15 s when any followed game is live, slower otherwise.
 7. Events: emit `score_changed` and `game_final` so the display can play an interruption.
-8. **Done when:** on an NFL Sunday the strip shows every game with live down and distance, and your team's touchdowns trigger a banner.
+8. Logos (ADR 0015, `docs/logos.md`): the `ledLogo()` pipeline in `packages/core` with synthetic-image tests, the on-disk logo cache in the core, ESPN `team.logo` / colors / record / rank added to the item model, team-color placeholders, and the playground logo page.
+9. **Done when:** on an NFL Sunday the strip shows every game with live down and distance, and your team's touchdowns trigger a banner.
 
 ## Phase 6 — Stocks and odds (1–2 weeks)
 
 1. Stocks provider interface, then the Yahoo Finance v8 chart provider: price, previous close, change and percent change from the `meta` block; one request per symbol, spread across the interval.
 2. Finnhub and Alpha Vantage as alternate providers, with key entry in settings saved to the keychain.
 3. Market-hours logic for the US exchange calendar, so polling slows outside trading hours.
-4. Quote items with change coloring and a flash when the price moves.
+4. Stock cards as in `docs/design.md` (rank box, logo, `$SYMBOL` + market cap, change, big price) with a flash when the price moves; stock and crypto logos from `us-stock-logos` / `nvstly/icons` with the lettermark fallback (`docs/logos.md`).
 5. Kalshi provider: daily series discovery for sports, `/markets` polling per series, midpoint probability.
 6. Polymarket provider: Gamma `/sports` + `/events` discovery, CLOB WebSocket for live prices.
 7. Team alias tables and the market-to-game matcher; unit-test it on a full week of games per league.
@@ -104,7 +105,7 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 
 ## Phase 7 — Display modes and animation polish (1–2 weeks)
 
-1. Layout engine: one function that takes items, window size and mode and returns positioned "cells" for strip, column and board.
+1. Layout engine: one function that takes items, window size and mode and returns positioned cards for the standard (32-row), compact (16-row) and later tall (64-row) boards, in strip, column and board shapes. Match `docs/design-refs/board-mockup.html`.
 2. Static board: grid cells that update in place; flash changed values.
 3. Paged cards: a dwell timer and transitions (slide, push, wipe, pixel-dissolve, flip-dot, typewriter).
 4. Number roll for scores and prices.

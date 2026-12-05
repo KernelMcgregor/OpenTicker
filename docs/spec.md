@@ -95,9 +95,9 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
 ### 3. Render styles
 
 1. **LED (default).**
-   1. Everything is drawn on a virtual pixel grid, for example 8, 16 or 32 LED rows tall, then scaled to fill the window.
+   1. Everything is drawn on a virtual pixel grid, 32 LED rows tall by default (16 for thin strips, 64 later), then scaled to fill the window. Items are drawn as cards: logo, stacked lines, one big number (`docs/design.md`, ADR 0014).
    2. Each lit pixel is drawn as a flat round or square dot; a soft glow (bloom) is optional and off by default (ADR 0013). Unlit dots stay faintly visible.
-   3. Settings: dot shape (round / square), dot gap, glow strength, unlit brightness, color mode (single color amber / red / green, or full RGB), brightness.
+   3. Settings: dot shape (round / square), dot gap, glow strength, unlit brightness, color mode (full RGB by default, or single color amber / red / green / white), brightness.
    4. Bitmap fonts at fixed pixel heights (5, 7, 8 and 16 rows) so text looks like a real sign.
    5. Team logos and icons are down-sampled to the grid; weather icons are hand-drawn pixel sprites.
    6. Optional effects: a slight flicker, a scan-line, column-by-column wipe-ons.

@@ -23,6 +23,7 @@ Every default source is free and needs no API key or account. Each module has a 
 | Weather | [Open-Meteo](https://open-meteo.com/) forecast + geocoding | [NWS api.weather.gov](https://www.weather.gov/documentation/services-web-api) (US only, adds official alerts) | weather.com has no free public API. NWS needs a `User-Agent` header and about 1 request a second at most. |
 | Headlines | [Google News](https://feeder.co/knowledge-base/rss-feed-creation/google-news-rss-feeds/) + major-outlet RSS feeds | ESPN news endpoints, any RSS / Atom feed, OPML import | Default feeds: Google News Top, AP, NPR, BBC, Politico. Full list in Headlines sources below. |
 | World clocks | Built in (`Intl.DateTimeFormat`) | — | No network. |
+| Logos | ESPN `team.logo` for teams and leagues; `us-stock-logos` (jsDelivr) for stocks and ETFs; `nvstly/icons` for crypto | Logo.dev, Brandfetch, LogoKit (free key); user logo packs | Fetched at runtime, never bundled; processed to LED art and cached 30 days. See `docs/logos.md`. |
 
 ## Free odds from Kalshi and Polymarket
 
