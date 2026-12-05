@@ -104,15 +104,23 @@ pub fn today() -> String {
     date(i64::try_from(secs / 86_400).unwrap_or(0))
 }
 
-/// Fetches every case for `plugin` and writes it into `out_dir`, dated `day`. Returns the files
-/// written. Stops at the first failure, before writing anything for that case.
+/// A file the recorder wrote, and the HTTP status of the response it holds.
+#[derive(Debug)]
+pub struct Recorded {
+    pub path: PathBuf,
+    pub status: u16,
+}
+
+/// Fetches every case for `plugin` and writes it into `out_dir`, dated `day`. Error responses
+/// (404, 500…) are saved too, so adapters can be tested on them (#178). Returns the files
+/// written. Stops at the first failure to fetch, before writing anything for that case.
 pub async fn record(
     plugin: &PluginManifest,
     cases: &[Case],
     out_dir: &Path,
     day: &str,
     http: &HttpClient,
-) -> Result<Vec<PathBuf>, RecordError> {
+) -> Result<Vec<Recorded>, RecordError> {
     if plugin.needs_key {
         return Err(RecordError(format!(
             "{} needs a key; recording with keys comes with #158",
@@ -128,15 +136,11 @@ pub async fn record(
     let hosts: Vec<&str> = plugin.hosts.iter().map(String::as_str).collect();
     let mut written = Vec::new();
     for case in cases {
-        let fetched = http
-            .get(&case.url, &hosts)
+        let (status, body) = http
+            .get_any(&case.url, &hosts)
             .await
             .map_err(|err| RecordError(format!("{}: {err}", case.name)))?;
-        let path = out_dir.join(format!(
-            "{}-{day}.{}",
-            case.name,
-            extension(case, &fetched.body)
-        ));
+        let path = out_dir.join(format!("{}-{day}.{}", case.name, extension(case, &body)));
         if path.exists() {
             return Err(RecordError(format!(
                 "{} already exists; delete it to record it again today",
@@ -144,8 +148,8 @@ pub async fn record(
             )));
         }
         std::fs::create_dir_all(out_dir).map_err(|err| RecordError(err.to_string()))?;
-        std::fs::write(&path, &fetched.body).map_err(|err| RecordError(err.to_string()))?;
-        written.push(path);
+        std::fs::write(&path, &body).map_err(|err| RecordError(err.to_string()))?;
+        written.push(Recorded { path, status });
     }
     Ok(written)
 }

@@ -229,12 +229,41 @@ impl HttpClient {
     /// Redirects are followed (up to [`MAX_REDIRECTS`]) only to allowed hosts, each hop waiting
     /// for its own host's budget.
     pub async fn get(&self, url: &str, allowed_hosts: &[&str]) -> Result<Fetched, NetError> {
+        let (response, key, remembered) = self.send(url, allowed_hosts, true).await?;
+        self.finish(response, key, remembered).await
+    }
+
+    /// Like [`get`](Self::get), but returns the final status and body whatever the status, so
+    /// the fixture recorder can save error responses (#178). Sends no validators and caches
+    /// nothing. For recording only: plugins never reach it.
+    pub(crate) async fn get_any(
+        &self,
+        url: &str,
+        allowed_hosts: &[&str],
+    ) -> Result<(u16, Vec<u8>), NetError> {
+        let (response, _, _) = self.send(url, allowed_hosts, false).await?;
+        let status = response.status().as_u16();
+        Ok((status, read_body(response).await?))
+    }
+
+    /// Sends the request, following redirects to allowed hosts, and returns the first response
+    /// that isn't a redirect, with its cache key and (when `conditional`) remembered validators.
+    async fn send(
+        &self,
+        url: &str,
+        allowed_hosts: &[&str],
+        conditional: bool,
+    ) -> Result<(reqwest::Response, String, Option<Validators>), NetError> {
         let mut current = checked(url, allowed_hosts)?;
         for _ in 0..=MAX_REDIRECTS {
             let host = current.host_str().unwrap_or_default().to_owned();
             self.limiter(&host).until_ready().await;
             let key = current.as_str().to_owned();
-            let remembered = self.remembered(&key).await;
+            let remembered = if conditional {
+                self.remembered(&key).await
+            } else {
+                None
+            };
             let mut headers = HeaderMap::new();
             if let Some(v) = &remembered {
                 if let Some(etag) = &v.etag {
@@ -264,7 +293,7 @@ impl HttpClient {
                 current = checked(next.as_str(), allowed_hosts)?;
                 continue;
             }
-            return self.finish(response, key, remembered).await;
+            return Ok((response, key, remembered));
         }
         Err(NetError::BadUrl(format!(
             "too many redirects from {}",
@@ -275,7 +304,7 @@ impl HttpClient {
     /// Turns a non-redirect response into a body or an error, remembering validators.
     async fn finish(
         &self,
-        mut response: reqwest::Response,
+        response: reqwest::Response,
         key: String,
         remembered: Option<Validators>,
     ) -> Result<Fetched, NetError> {
@@ -310,25 +339,7 @@ impl HttpClient {
 
         let etag = response.headers().get(ETAG).cloned();
         let last_modified = response.headers().get(LAST_MODIFIED).cloned();
-        if response
-            .content_length()
-            .is_some_and(|n| n > MAX_BODY_BYTES as u64)
-        {
-            return Err(NetError::TooLarge);
-        }
-        // Read in chunks (decoded), so a server that lies about or omits its length, or a small
-        // gzip body that inflates, still can't overrun the cap.
-        let mut body = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|err| NetError::Transport(err.without_url().to_string()))?
-        {
-            if body.len() + chunk.len() > MAX_BODY_BYTES {
-                return Err(NetError::TooLarge);
-            }
-            body.extend_from_slice(&chunk);
-        }
+        let body = read_body(response).await?;
 
         if etag.is_some() || last_modified.is_some() {
             let text = |v: &Option<HeaderValue>| {
@@ -363,6 +374,30 @@ impl HttpClient {
             not_modified: false,
         })
     }
+}
+
+/// Reads a response's body, at most [`MAX_BODY_BYTES`].
+async fn read_body(mut response: reqwest::Response) -> Result<Vec<u8>, NetError> {
+    if response
+        .content_length()
+        .is_some_and(|n| n > MAX_BODY_BYTES as u64)
+    {
+        return Err(NetError::TooLarge);
+    }
+    // Read in chunks (decoded), so a server that lies about or omits its length, or a small
+    // gzip body that inflates, still can't overrun the cap.
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|err| NetError::Transport(err.without_url().to_string()))?
+    {
+        if body.len() + chunk.len() > MAX_BODY_BYTES {
+            return Err(NetError::TooLarge);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 /// Parses `url` and checks it's http(s) on an allowed host.
