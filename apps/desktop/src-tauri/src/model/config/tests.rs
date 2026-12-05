@@ -1,0 +1,138 @@
+use serde_json::json;
+
+use super::*;
+
+/// The example under "The config file" in docs/spec.md, so the spec and the parser can't drift.
+fn spec_example() -> String {
+    let spec = include_str!("../../../../../../docs/spec.md");
+    let section = &spec[spec.find("### The config file").expect("the section")..];
+    // Line endings vary by checkout (CRLF on Windows): start after the fence's line, whatever ends it.
+    let fence = section.find("```json").expect("a json block");
+    let start = fence + section[fence..].find('\n').expect("a line after the fence") + 1;
+    let end = start + section[start..].find("```").expect("its end");
+    section[start..end].to_owned()
+}
+
+#[test]
+fn the_spec_example_parses() {
+    let config = Config::parse(&spec_example()).unwrap();
+    assert!(config.modules.len() >= 2);
+    assert_eq!(
+        config.module("clocks").unwrap().config["zones"][1]["label"],
+        "ROME"
+    );
+    let rss = config.module("rss").unwrap();
+    assert!(!rss.enabled);
+    assert!(config.modules.iter().any(|m| !m.fallback.is_empty()));
+}
+
+#[test]
+fn a_partial_or_empty_file_fills_in_defaults() {
+    assert_eq!(Config::parse("{}").unwrap(), Config::default());
+    let config =
+        Config::parse(r#"{ "display": { "speed": 80 }, "modules": [{ "plugin": "clocks" }] }"#)
+            .unwrap();
+    assert_eq!(config.display.speed, 80);
+    assert_eq!(config.display.led_rows, 16);
+    assert!(config.window.always_on_top);
+    let clocks = config.module("clocks").unwrap();
+    assert!(
+        clocks.enabled,
+        "a listed module is on unless it says otherwise"
+    );
+    assert_eq!(clocks.config, serde_json::Value::Null);
+}
+
+#[test]
+fn rejects_bad_configs_with_a_reason() {
+    let cases = [
+        ("a typo", json!({ "dispaly": {} }), "dispaly"),
+        ("a nested typo", json!({ "display": { "sped": 1 } }), "sped"),
+        (
+            "an unknown style",
+            json!({ "display": { "style": "neon" } }),
+            "neon",
+        ),
+        ("speed zero", json!({ "display": { "speed": 0 } }), "speed"),
+        (
+            "speed too high",
+            json!({ "display": { "speed": 401 } }),
+            "speed",
+        ),
+        (
+            "too few rows",
+            json!({ "display": { "ledRows": 4 } }),
+            "ledRows",
+        ),
+        (
+            "glow over 1",
+            json!({ "display": { "led": { "glow": 1.5 } } }),
+            "glow",
+        ),
+        (
+            "negative unlit",
+            json!({ "display": { "led": { "unlit": -0.1 } } }),
+            "unlit",
+        ),
+        (
+            "a bad preset",
+            json!({ "window": { "preset": "middle" } }),
+            "middle",
+        ),
+        (
+            "a bad plugin id",
+            json!({ "modules": [{ "plugin": "Clocks" }] }),
+            "Clocks",
+        ),
+        (
+            "a module without a plugin",
+            json!({ "modules": [{ "enabled": true }] }),
+            "plugin",
+        ),
+        (
+            "a duplicate module",
+            json!({ "modules": [{ "plugin": "clocks" }, { "plugin": "clocks" }] }),
+            "twice",
+        ),
+        (
+            "an empty profile",
+            json!({ "profiles": { "active": " " } }),
+            "profiles",
+        ),
+        (
+            "a key in the config",
+            json!({ "modules": [{ "plugin": "x", "apiKey": "s" }] }),
+            "apiKey",
+        ),
+    ];
+    for (what, json, mentions) in cases {
+        let err = Config::parse(&json.to_string()).expect_err(what);
+        assert!(err.to_string().contains(mentions), "{what}: {err}");
+    }
+}
+
+#[test]
+fn round_trips_through_json() {
+    let mut config = Config::default();
+    config.modules.push(ModuleConfig {
+        plugin: "clocks".into(),
+        enabled: false,
+        provider: None,
+        fallback: Vec::new(),
+        config: json!({ "zones": [] }),
+    });
+    let json = serde_json::to_string_pretty(&config).unwrap();
+    assert_eq!(Config::parse(&json).unwrap(), config);
+}
+
+/// Writes the config's JSON Schema next to the ts-rs output, for editors.
+#[test]
+fn export_bindings_config_schema() {
+    let dir = std::path::PathBuf::from(
+        std::env::var("TS_RS_EXPORT_DIR").expect("TS_RS_EXPORT_DIR is set in .cargo/config.toml"),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let schema = schemars::schema_for!(Config);
+    let json = serde_json::to_string_pretty(&schema).unwrap();
+    std::fs::write(dir.join("config.schema.json"), json + "\n").unwrap();
+}

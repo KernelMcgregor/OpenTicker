@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open Ticker config",
+  "description": "The whole config file.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The JSON Schema the file follows, for editors. Ignored by the app.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "display": {
+      "$ref": "#/$defs/DisplayConfig",
+      "default": {
+        "led": {
+          "brightness": 1.0,
+          "color": "amber",
+          "dot": "round",
+          "gap": 0.2,
+          "glow": 0.0,
+          "unlit": 0.08
+        },
+        "ledRows": 16,
+        "mode": "scroll",
+        "speed": 40,
+        "style": "led"
+      }
+    },
+    "modules": {
+      "description": "The modules, in the order they're shown.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ModuleConfig"
+      }
+    },
+    "profiles": {
+      "$ref": "#/$defs/ProfilesConfig",
+      "default": {
+        "active": "default"
+      }
+    },
+    "window": {
+      "$ref": "#/$defs/WindowConfig",
+      "default": {
+        "allSpaces": false,
+        "alwaysOnTop": true,
+        "clickThrough": false,
+        "layout": "auto",
+        "preset": "top"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "DisplayConfig": {
+      "description": "How items are drawn and moved (spec 2, 3).",
+      "type": "object",
+      "properties": {
+        "led": {
+          "$ref": "#/$defs/LedConfig",
+          "default": {
+            "brightness": 1.0,
+            "color": "amber",
+            "dot": "round",
+            "gap": 0.2,
+            "glow": 0.0,
+            "unlit": 0.08
+          }
+        },
+        "ledRows": {
+          "description": "The board's height in LEDs.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 16,
+          "maximum": 64,
+          "minimum": 8
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode",
+          "default": "scroll"
+        },
+        "speed": {
+          "description": "Scroll speed in LED pixels per second.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 40,
+          "maximum": 400,
+          "minimum": 1
+        },
+        "style": {
+          "$ref": "#/$defs/Style",
+          "default": "led"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Dot": {
+      "type": "string",
+      "enum": [
+        "round",
+        "square"
+      ]
+    },
+    "Layout": {
+      "description": "The layout, or `auto` to follow the window's shape (spec 1.1.2).",
+      "type": "string",
+      "enum": [
+        "auto",
+        "strip",
+        "column",
+        "board"
+      ]
+    },
+    "LedColor": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "amber",
+            "red",
+            "green",
+            "white"
+          ]
+        },
+        {
+          "description": "Full color: LEDs show the items' own colors.",
+          "type": "string",
+          "const": "rgb"
+        }
+      ]
+    },
+    "LedConfig": {
+      "description": "The LED look (spec 3.1.3; design.md; ADR 0013: flat by default).",
+      "type": "object",
+      "properties": {
+        "brightness": {
+          "type": "number",
+          "format": "double",
+          "default": 1.0,
+          "maximum": 1.0,
+          "minimum": 0.0
+        },
+        "color": {
+          "$ref": "#/$defs/LedColor",
+          "default": "amber"
+        },
+        "dot": {
+          "$ref": "#/$defs/Dot",
+          "default": "round"
+        },
+        "gap": {
+          "description": "Gap between dots, as a fraction of the pitch.",
+          "type": "number",
+          "format": "double",
+          "default": 0.2,
+          "maximum": 0.9,
+          "minimum": 0.0
+        },
+        "glow": {
+          "type": "number",
+          "format": "double",
+          "default": 0.0,
+          "maximum": 1.0,
+          "minimum": 0.0
+        },
+        "unlit": {
+          "description": "Brightness of unlit LEDs.",
+          "type": "number",
+          "format": "double",
+          "default": 0.08,
+          "maximum": 1.0,
+          "minimum": 0.0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Mode": {
+      "type": "string",
+      "enum": [
+        "scroll",
+        "board",
+        "paged"
+      ]
+    },
+    "ModuleConfig": {
+      "description": "One module: a plugin, whether it's on, and its own settings.",
+      "type": "object",
+      "properties": {
+        "config": {
+          "description": "The plugin's settings, checked by the plugin (untrusted, like everything it handles).",
+          "default": null
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "fallback": {
+          "description": "Providers to fall back to, in order (Phase 5 on).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "plugin": {
+          "description": "The plugin id, as in its `plugin.json`.",
+          "type": "string",
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "provider": {
+          "description": "The provider, for modules with several (Phase 5 on).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "plugin"
+      ]
+    },
+    "Preset": {
+      "description": "A snap preset (spec 1.2.2); `custom` is anywhere the user dragged it.",
+      "type": "string",
+      "enum": [
+        "top",
+        "bottom",
+        "left",
+        "right",
+        "center",
+        "full-screen",
+        "custom"
+      ]
+    },
+    "ProfilesConfig": {
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "string",
+          "default": "default"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Style": {
+      "type": "string",
+      "enum": [
+        "led",
+        "clean"
+      ]
+    },
+    "WindowConfig": {
+      "description": "Where the ticker sits and how it behaves (spec 1).",
+      "type": "object",
+      "properties": {
+        "allSpaces": {
+          "description": "Visible on every Space / virtual desktop (macOS; ignored on Windows).",
+          "type": "boolean",
+          "default": false
+        },
+        "alwaysOnTop": {
+          "type": "boolean",
+          "default": true
+        },
+        "clickThrough": {
+          "type": "boolean",
+          "default": false
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout",
+          "default": "auto"
+        },
+        "preset": {
+          "$ref": "#/$defs/Preset",
+          "default": "top"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

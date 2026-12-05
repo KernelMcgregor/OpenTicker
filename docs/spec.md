@@ -273,9 +273,11 @@ export default defineSource({
 
 ### The config file
 
+One `config.json` in the app's config folder (on macOS `~/Library/Application Support/dev.openticker.desktop/`, on Windows `%APPDATA%\dev.openticker.desktop\`). It's defined in Rust and has a generated JSON Schema (`packages/core/src/generated/config.schema.json`; point `"$schema"` at it for editor checks). Every field has a default, so a partial file works; unknown fields are rejected so typos are reported (ADR 0015). The app writes the defaults if the file is missing, watches it, and applies a valid change live (modules now; `display` with #166 and `window` with #102 / #110); an invalid file is reported and left alone while the app keeps the last good config. Keys never go in it, not even in a module's own settings (ADR 0008).
+
 ```json
 {
-  "window": { "preset": "top", "layout": "auto", "alwaysOnTop": true, "clickThrough": false },
+  "window": { "preset": "top", "layout": "auto", "alwaysOnTop": true, "allSpaces": false, "clickThrough": false },
   "display": { "style": "led", "mode": "scroll", "speed": 40, "ledRows": 16,
                "led": { "color": "amber", "dot": "round", "glow": 0, "unlit": 0.08 } },
   "modules": [

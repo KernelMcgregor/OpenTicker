@@ -109,6 +109,10 @@ pub struct Update {
     pub stale_after: i64,
     /// True for items from the disk cache at startup, before the first refresh.
     pub cached: bool,
+    /// The order updates were published in, stamped by the board (`runtime::Board`). Newer always
+    /// has a higher number, whatever the wall clock says (#164).
+    #[ts(type = "number")]
+    pub seq: u64,
 }
 
 /// Where updates go (the `items:updated` event, #31).
@@ -322,6 +326,7 @@ async fn run(task: Task, mut pace: watch::Receiver<f64>) {
             fetched_at: cached.fetched_at,
             stale_after: stale_after(cached.fetched_at, usual.mul_f64(*pace.borrow())),
             cached: true,
+            seq: 0,
         });
         if task.jitter {
             first += stagger(usual);
@@ -354,6 +359,7 @@ async fn run(task: Task, mut pace: watch::Receiver<f64>) {
                     fetched_at,
                     stale_after: stale_after(fetched_at, wait),
                     cached: false,
+                    seq: 0,
                 });
                 (current, min, false)
             }
