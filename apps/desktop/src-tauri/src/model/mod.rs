@@ -2,6 +2,7 @@
 //! `packages/core/src/generated/` by ts-rs on `cargo test` / `pnpm gen:types` (ADR 0010).
 
 pub mod item;
+pub mod manifest;
 
 /// Version of the plugin API. A breaking change to the item model or the plugin contract bumps
 /// it (ADR 0010). Exported to TypeScript as `PLUGIN_API_VERSION`.

@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open Ticker plugin manifest",
+  "description": "A plugin's `plugin.json`.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The JSON Schema the file follows, for editors. Ignored by the app.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "configSchema": {
+      "description": "A JSON Schema for its module config in `config.json`.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": true
+    },
+    "hosts": {
+      "description": "The exact hostnames `ctx.http` may reach (no scheme, port, path or wildcard). Empty for a\nplugin with no network, like clocks.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 253,
+        "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
+      },
+      "maxItems": 16
+    },
+    "id": {
+      "description": "Kebab-case, unique: the plugin's folder, every item's `source`, and its keychain namespace.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "minRefreshMs": {
+      "description": "The fastest it may ever be refreshed (docs/data-sources.md, \"Refresh policy\").",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 86400000,
+      "minimum": 1000
+    },
+    "module": {
+      "description": "The module it fills: `scores`, `lines`, `odds`, `stocks`, `weather`, `headlines`, `clocks`,\nor a new one. Kebab-case.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "name": {
+      "description": "Shown in settings, e.g. `\"Sports scores (ESPN)\"`.",
+      "type": "string",
+      "maxLength": 64,
+      "minLength": 1
+    },
+    "needsKey": {
+      "description": "Whether it needs an API key from the keychain. Default providers never do (ADR 0006).",
+      "type": "boolean"
+    },
+    "provider": {
+      "description": "The provider within its module, e.g. `\"yahoo\"`, when a module has several.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "refreshMs": {
+      "description": "The usual refresh interval, when `fetch` doesn't ask for another.",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 86400000,
+      "minimum": 1000
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "module",
+    "hosts",
+    "needsKey",
+    "refreshMs",
+    "minRefreshMs"
+  ]
+}

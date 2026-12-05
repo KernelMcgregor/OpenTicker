@@ -21,13 +21,15 @@ Details, endpoints and refresh rules: `docs/data-sources.md`.
 
 ```
 plugins/<id>/
-├── plugin.json     # id, name, module, provider, hosts, needsKey, minRefreshMs, configSchema
+├── plugin.json     # id, name, module, provider, hosts, needsKey, refreshMs, minRefreshMs, configSchema
 ├── index.ts        # defineSource({ fetch }) — fetch raw data with ctx.http, return { items, nextRefreshMs }
 ├── normalize.ts    # pure: raw response -> TickerItem[]; the only part the fixtures test
 ├── normalize.test.ts
 ├── package.json
 └── README.md       # source, endpoints, terms, limits, refresh, what it must not do
 ```
+
+`plugin.json` is defined in Rust (`apps/desktop/src-tauri/src/model/manifest.rs`, ADR 0010) and checked by a test for every plugin here. Point `"$schema"` at `../../packages/core/src/generated/plugin-manifest.schema.json` for editor checks. `hosts` is required (empty for no network): the core lets `ctx.http` reach those hosts only (ADR 0014). `refreshMs` is the usual interval when `fetch` doesn't return `nextRefreshMs`; neither may go below `minRefreshMs`.
 
 Fixtures live in `fixtures/<id>/`, not in the plugin folder, so the Rust tests can read them too.
 

@@ -1,0 +1,27 @@
+{
+  "$schema": "../../packages/core/src/generated/plugin-manifest.schema.json",
+  "id": "clocks",
+  "name": "World clocks",
+  "module": "clocks",
+  "hosts": [],
+  "needsKey": false,
+  "refreshMs": 3600000,
+  "minRefreshMs": 60000,
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "zones": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": { "type": "string", "maxLength": 16 },
+            "tz": { "type": "string" }
+          },
+          "required": ["label", "tz"]
+        }
+      }
+    },
+    "required": ["zones"]
+  }
+}

@@ -8,6 +8,7 @@ export type { HeadlineItem } from "./generated/HeadlineItem";
 export type { ItemContent } from "./generated/ItemContent";
 export type { Line } from "./generated/Line";
 export { PLUGIN_API_VERSION } from "./generated/PluginApiVersion";
+export type { PluginManifest } from "./generated/PluginManifest";
 export type { QuoteItem } from "./generated/QuoteItem";
 export type { Side } from "./generated/Side";
 export type { Team } from "./generated/Team";
