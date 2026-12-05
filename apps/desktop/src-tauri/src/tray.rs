@@ -199,10 +199,11 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, checks: &Checks<R>) {
     let ticker = || app.get_webview_window(TICKER_WINDOW);
     let result = match action {
         TrayAction::ToggleTicker => toggle_ticker(app),
-        TrayAction::TogglePause => checks
-            .pause
-            .is_checked()
-            .and_then(|paused| app.emit_to(TICKER_WINDOW, PAUSED_EVENT, paused)),
+        TrayAction::TogglePause => checks.pause.is_checked().and_then(|paused| {
+            // Kept in Rust too, so a reloaded ticker page asks and matches the checkmark.
+            app.state::<crate::PauseState>().set(paused);
+            app.emit_to(TICKER_WINDOW, PAUSED_EVENT, paused)
+        }),
         TrayAction::ToggleOnTop => match ticker() {
             Some(t) => apply_check(&checks.on_top, |on| t.set_always_on_top(on)),
             None => Ok(()),
