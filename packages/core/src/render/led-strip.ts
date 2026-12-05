@@ -1,0 +1,74 @@
+import type { BitmapFont } from "../led/bdf";
+import { Framebuffer, type LedRows } from "../led/framebuffer";
+import type { TickerItem } from "../types";
+import { paintStrip } from "./strip";
+import { LedTarget } from "./target";
+
+/**
+ * A scrolling LED strip's content as a "tape": the items painted once, repeated so that one loop
+ * (content plus gap) plus a full window is always there, at any scroll offset. `TapeView` shows
+ * and scrolls it. Repainted only for new items or when the minute changes (clocks).
+ */
+export class LedStrip {
+  private tape: Framebuffer;
+  private target: LedTarget;
+  private items: readonly TickerItem[] = [];
+  private viewCols = 1;
+  private width = 0;
+  private minute = -1;
+  /** One loop of the strip: content plus gap, in LEDs. */
+  period = 0;
+
+  constructor(
+    private readonly font: BitmapFont,
+    readonly rows: LedRows,
+    /** Blank LEDs between loops. */
+    private readonly gap = 24,
+  ) {
+    this.tape = new Framebuffer(1, rows);
+    this.target = new LedTarget(this.tape, font);
+  }
+
+  /** The tape as a board: `period + viewCols + 1` columns. */
+  get board(): Framebuffer {
+    return this.tape;
+  }
+
+  /** Paints `items` for a window `viewCols` LEDs wide; returns the content width in LEDs. */
+  layout(viewCols: number, items: readonly TickerItem[], now: Date): number {
+    this.items = items;
+    this.viewCols = Math.max(1, Math.ceil(viewCols));
+    this.build(now);
+    return this.width;
+  }
+
+  /**
+   * Repaints when the minute changes. Returns `"same"`, `"repaint"` (same size), or `"relayout"`
+   * when the content's width changed (a clock went 9:59 to 10:00), so the loop length changed.
+   */
+  tick(now: Date): "same" | "repaint" | "relayout" {
+    if (Math.floor(now.getTime() / 60_000) === this.minute) return "same";
+    const before = this.period;
+    this.build(now);
+    return this.period === before ? "repaint" : "relayout";
+  }
+
+  private build(now: Date): void {
+    const measure = new LedTarget(new Framebuffer(1, this.rows), this.font);
+    // Measured by painting just off a board, where nothing is drawn.
+    this.width = paintStrip(measure, this.items, 1, now);
+    this.period = this.width + this.gap;
+    // One extra column, so the window's partial right-hand LED is there at every offset.
+    const cols = this.period + this.viewCols + 1;
+    if (this.tape.cols !== cols) {
+      this.tape = new Framebuffer(cols, this.rows);
+      this.target = new LedTarget(this.tape, this.font);
+    }
+    this.tape.clear();
+    // Repeat the content so even a short strip fills the window at any offset.
+    for (let x = 0; this.period > 0 && x < this.tape.cols; x += this.period) {
+      paintStrip(this.target, this.items, x, now);
+    }
+    this.minute = Math.floor(now.getTime() / 60_000);
+  }
+}

@@ -125,11 +125,8 @@ export class Compositor {
     private readonly makePath: () => DotPath = () => new Path2D(),
   ) {}
 
-  /** Draws `fb` onto `ctx`, a canvas `width` x `height` device pixels, cleared to transparent. */
-  draw(ctx: Canvas2D, fb: Framebuffer, style: LedStyle, width: number, height: number): void {
-    ctx.clearRect(0, 0, width, height);
-    const { pitch, left, top } = ledGeometry(fb.cols, fb.rows, width, height);
-    if (pitch <= 0) return;
+  /** Dot geometry for a style at a pitch, and a function that adds LED (col, row)'s dot to a path. */
+  private dots(pitch: number, left: number, top: number, style: LedStyle) {
     const size = pitch * (1 - Math.min(Math.max(style.gap, 0), 0.9));
     // Below 2 device pixels a circle is a smudge; a square reads better.
     const round = style.dot === "round" && size >= 2;
@@ -145,41 +142,50 @@ export class Compositor {
         path.rect(cx - size / 2, cy - size / 2, size, size);
       }
     };
+    return { size, round, dot };
+  }
 
-    // The unlit grid: drawn once per size and style, then reused every frame.
+  /** Draws the unlit grid for `cols` x `rows` from its cached layer, re-rendering it on a change. */
+  private drawUnlit(
+    ctx: Canvas2D,
+    cols: number,
+    rows: number,
+    width: number,
+    height: number,
+    style: LedStyle,
+  ): void {
     const unlit = clamp01(style.unlit);
-    if (unlit > 0) {
-      const off = style.color === "rgb" ? RGB_OFF : style.color;
-      const key = [fb.cols, fb.rows, width, height, round, size, unlit, off.join()].join("|");
-      if (key !== this.unlitKey || !this.layer) {
-        this.layer = this.makeLayer(width, height);
-        const all = this.makePath();
-        for (let row = 0; row < fb.rows; row++) {
-          for (let col = 0; col < fb.cols; col++) dot(all, col, row);
-        }
-        this.layer.ctx.clearRect(0, 0, width, height);
-        this.layer.ctx.fillStyle = css(off[0] * unlit, off[1] * unlit, off[2] * unlit);
-        this.layer.ctx.fill(all as Path2D);
-        this.unlitKey = key;
+    if (unlit <= 0) return;
+    const { pitch, left, top } = ledGeometry(cols, rows, width, height);
+    const { size, round, dot } = this.dots(pitch, left, top, style);
+    const off = style.color === "rgb" ? RGB_OFF : style.color;
+    const key = [cols, rows, width, height, round, size, unlit, off.join()].join("|");
+    if (key !== this.unlitKey || !this.layer) {
+      this.layer = this.makeLayer(width, height);
+      const all = this.makePath();
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) dot(all, col, row);
       }
-      ctx.drawImage(this.layer.image, 0, 0);
+      this.layer.ctx.clearRect(0, 0, width, height);
+      this.layer.ctx.fillStyle = css(off[0] * unlit, off[1] * unlit, off[2] * unlit);
+      this.layer.ctx.fill(all as Path2D);
+      this.unlitKey = key;
     }
+    ctx.drawImage(this.layer.image, 0, 0);
+  }
 
-    // Lit LEDs, one path per color (keyed by number: no strings in the per-LED loop), and the
-    // same colors into the glow layer, one pixel per LED.
-    const glow = clamp01(style.glow);
-    const { data, cols, rows } = fb;
-    let glowPixels: ImageData | undefined;
-    if (glow > 0) {
-      if (!this.glowLayer || !this.glowPixels || this.glowSize !== `${cols}x${rows}`) {
-        this.glowLayer = this.makeLayer(cols, rows);
-        this.glowPixels = this.glowLayer.ctx.createImageData(cols, rows);
-        this.glowSize = `${cols}x${rows}`;
-      }
-      glowPixels = this.glowPixels;
-      glowPixels.data.fill(0);
-    }
+  /**
+   * Builds `fb`'s lit LEDs into one path per color (keyed by number: no strings in the per-LED
+   * loop). `glowPixels`, if given, gets each lit LED's color as one pixel.
+   */
+  private litPaths(
+    fb: Framebuffer,
+    style: LedStyle,
+    dot: (path: DotPath, col: number, row: number) => void,
+    glowPixels?: ImageData,
+  ): Map<number, DotPath> {
     const lit = new Map<number, DotPath>();
+    const { data, cols, rows } = fb;
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         const i = (row * cols + col) * 3;
@@ -203,7 +209,43 @@ export class Compositor {
         }
       }
     }
+    return lit;
+  }
 
+  /** Fills paths built by {@link litPaths}, each in its color. */
+  private fillPaths(
+    target: Pick<CanvasRenderingContext2D, "fillStyle" | "fill">,
+    paths: Map<number, DotPath>,
+  ): void {
+    for (const [color, path] of paths) {
+      target.fillStyle = css((color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff);
+      target.fill(path as Path2D);
+    }
+  }
+
+  /** Draws `fb` onto `ctx`, a canvas `width` x `height` device pixels, cleared to transparent. */
+  draw(ctx: Canvas2D, fb: Framebuffer, style: LedStyle, width: number, height: number): void {
+    ctx.clearRect(0, 0, width, height);
+    const { pitch, left, top } = ledGeometry(fb.cols, fb.rows, width, height);
+    if (pitch <= 0) return;
+    this.drawUnlit(ctx, fb.cols, fb.rows, width, height, style);
+    const { dot } = this.dots(pitch, left, top, style);
+
+    const glow = clamp01(style.glow);
+    const { cols, rows } = fb;
+    let glowPixels: ImageData | undefined;
+    if (glow > 0) {
+      if (!this.glowLayer || !this.glowPixels || this.glowSize !== `${cols}x${rows}`) {
+        this.glowLayer = this.makeLayer(cols, rows);
+        this.glowPixels = this.glowLayer.ctx.createImageData(cols, rows);
+        this.glowSize = `${cols}x${rows}`;
+      }
+      glowPixels = this.glowPixels;
+      glowPixels.data.fill(0);
+    }
+    const lit = this.litPaths(fb, style, dot, glowPixels);
+
+    // The glow goes under the dots.
     if (glowPixels && this.glowLayer && lit.size > 0) {
       this.glowLayer.ctx.putImageData(glowPixels, 0, 0);
       ctx.save();
@@ -221,9 +263,6 @@ export class Compositor {
       );
       ctx.restore();
     }
-    for (const [color, path] of lit) {
-      ctx.fillStyle = css((color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff);
-      ctx.fill(path as Path2D);
-    }
+    this.fillPaths(ctx, lit);
   }
 }

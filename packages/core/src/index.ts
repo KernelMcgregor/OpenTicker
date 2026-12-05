@@ -36,8 +36,19 @@ export {
   weatherIcon,
 } from "./led/sprites";
 export { drawText, measureText } from "./led/text";
+export { LedStrip } from "./render/led-strip";
 export { Scroller } from "./render/scroller";
 export { paintStrip } from "./render/strip";
+export {
+  MAX_TAPE_BYTES,
+  MAX_TILE_PX,
+  renderPitch,
+  scrollAnimation,
+  type TapeGeometry,
+  TapeView,
+  tapeGeometry,
+  tiles,
+} from "./render/tape-view";
 export {
   CLEAN_FONT,
   type CleanCanvas,
