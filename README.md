@@ -51,8 +51,7 @@ scripts/         GitHub bootstrap (labels, milestones, issues)
 
 2. Set up the GitHub side (once):
    - Run `scripts/bootstrap-github.sh`. It creates the labels, one milestone per phase, an epic per phase and one issue per build step.
-   - Create a GitHub Projects board named **Open Ticker** with columns Backlog, Todo, In Progress, In Review, Done, and add the repo's issues to it.
-   - Add repository secrets: `PROJECT_TOKEN` (a classic token with `repo` and `project` scopes, so the board moves by itself) and `CLAUDE_CODE_OAUTH_TOKEN` (for Claude's PR reviews; get it with `claude setup-token`).
+   - Add the repository secret `CLAUDE_CODE_OAUTH_TOKEN` (for Claude's PR reviews; get it with `claude setup-token`).
 
 3. Open Claude Code in the folder and start Phase 0:
 

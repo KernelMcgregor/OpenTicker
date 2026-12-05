@@ -1,11 +1,11 @@
 ---
 name: work-an-issue
-description: Use whenever you pick up, work on, stop, or open a PR for a GitHub issue, and whenever you find a bug, follow-up or blocker outside your task. Moves the card on the project board and keeps the issue's comments as the owner's record.
+description: Use whenever you pick up, work on, stop, or open a PR for a GitHub issue, and whenever you find a bug, follow-up or blocker outside your task. Keeps the issue's labels and comments as the owner's record.
 ---
 
 # Work an issue
 
-The owner watches the **Open Ticker** board to see what agents are doing, and reads the issue's comments to see how it went. You can't touch the board directly; `.github/workflows/project-board.yml` moves cards when you do the steps below. Do every step, in order.
+The owner watches the issue list to see what agents are doing (the `status: agent working` label), and reads the issue's comments to see how it went. Do every step, in order.
 
 Write the full path, `repos/KernelMcgregor/OpenTicker`, in every command: shell variables don't carry from one command to the next.
 
@@ -22,7 +22,7 @@ gh api repos/KernelMcgregor/OpenTicker/issues/<N>/dependencies/blocked_by --jq '
 
 Stop and tell the owner if the issue is an `epic` (work its sub-issues instead), is blocked by an open issue, or has `needs owner`.
 
-## 2. Start: card to In Progress
+## 2. Start: label it
 
 ```bash
 gh api repos/KernelMcgregor/OpenTicker/issues/<N>/labels -f 'labels[]=status: agent working'
@@ -69,9 +69,13 @@ gh api -X POST repos/KernelMcgregor/OpenTicker/issues/<N>/dependencies/blocked_b
 
 A decision only the owner can make gets `needs owner` on the new issue, with the question in its body.
 
-## 5. Open the PR: card to In Review
+## 5. Open the PR
 
-The PR body has one closing keyword per finished issue: `Closes #<N>, closes #<M>`, plus `Part of #<epic>` (or `Closes #<epic>` if this finishes its last sub-issue). Don't open it as a draft unless you mean to; a draft moves nothing. The workflow takes `status: agent working` off.
+The PR body has one closing keyword per finished issue: `Closes #<N>, closes #<M>`, plus `Part of #<epic>` (or `Closes #<epic>` if this finishes its last sub-issue). Don't open it as a draft unless you mean to. Then take `status: agent working` off each issue it closes:
+
+```bash
+gh api -X DELETE "repos/KernelMcgregor/OpenTicker/issues/<N>/labels/status:%20agent%20working"
+```
 
 Then report on each issue it closes:
 
@@ -88,7 +92,7 @@ MD
 )"
 ```
 
-## 6. Stop or blocked: card back to Todo
+## 6. Stop or blocked
 
 ```bash
 gh api repos/KernelMcgregor/OpenTicker/issues/<N>/comments -f body="**Stopped.** Done: <what>. Left: <what>. Blocked by: #<X> / <reason>. Branch \`<branch>\` <pushed or not>."
@@ -97,7 +101,7 @@ gh api -X DELETE "repos/KernelMcgregor/OpenTicker/issues/<N>/labels/status:%20ag
 
 ## After merge (or close)
 
-The card moves to Done and the issue closes. The remote branch is deleted by `.github/workflows/branch-cleanup.yml` when the PR closes; Claude Code can't delete remote branches, so don't try. Clean up locally:
+The issue closes when the PR merges into `main`. The remote branch is deleted by `.github/workflows/branch-cleanup.yml` when the PR closes; Claude Code can't delete remote branches, so don't try. Clean up locally:
 
 ```bash
 git checkout main && git pull origin main
