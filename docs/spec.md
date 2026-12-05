@@ -230,7 +230,7 @@ type Team = {
 };
 ```
 
-`updatedAt` is milliseconds since the Unix epoch. These types are defined once in Rust (`apps/desktop/src-tauri/src/model/`) and generated into `packages/core/src/generated/` (ADR 0010); the shapes above are what they generate.
+`updatedAt` is milliseconds since the Unix epoch. A weather item's `icon` is one of `sun`, `moon`, `cloud`, `partly-cloudy`, `rain`, `snow`, `storm`, `fog` (the renderer's pixel sprites); any other name draws no icon. These types are defined once in Rust (`apps/desktop/src-tauri/src/model/`) and generated into `packages/core/src/generated/` (ADR 0010); the shapes above are what they generate.
 
 New kinds can be added later; unknown kinds fall back to a `text` rendering so old versions never crash.
 

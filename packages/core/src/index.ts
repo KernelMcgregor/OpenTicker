@@ -19,4 +19,15 @@ export type { WinProb } from "./generated/WinProb";
 export type { WinProbSource } from "./generated/WinProbSource";
 export { type BitmapFont, type Glyph, parseBdf } from "./led/bdf";
 export { Framebuffer, type LedRows, type Rgb } from "./led/framebuffer";
+export {
+  ARROWS,
+  type DrawSpriteOptions,
+  diamond,
+  drawSprite,
+  POSSESSION,
+  type Sprite,
+  sprite,
+  WEATHER,
+  weatherIcon,
+} from "./led/sprites";
 export { drawText, measureText } from "./led/text";

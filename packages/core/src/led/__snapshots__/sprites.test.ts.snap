@@ -1,0 +1,166 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the sprite set > draws arrow down pixel for pixel 1`] = `
+"
+..#..
+..#..
+#####
+.###.
+..#..
+"
+`;
+
+exports[`the sprite set > draws arrow up pixel for pixel 1`] = `
+"
+..#..
+.###.
+#####
+..#..
+..#..
+"
+`;
+
+exports[`the sprite set > draws possession pixel for pixel 1`] = `
+"
+.###.
+##.##
+.###.
+"
+`;
+
+exports[`the sprite set > draws weather cloud pixel for pixel 1`] = `
+"
+........
+...##...
+..####..
+.######.
+########
+########
+........
+........
+"
+`;
+
+exports[`the sprite set > draws weather fog pixel for pixel 1`] = `
+"
+........
+######..
+........
+..######
+........
+######..
+........
+..######
+"
+`;
+
+exports[`the sprite set > draws weather moon pixel for pixel 1`] = `
+"
+..###...
+.##.....
+##......
+##......
+##......
+.##.....
+..###...
+........
+"
+`;
+
+exports[`the sprite set > draws weather partly-cloudy pixel for pixel 1`] = `
+"
+.#.#....
+..##....
+######..
+..#####.
+.#######
+.#######
+........
+........
+"
+`;
+
+exports[`the sprite set > draws weather rain pixel for pixel 1`] = `
+"
+...##...
+..####..
+.######.
+########
+........
+.#..#..#
+#..#..#.
+........
+"
+`;
+
+exports[`the sprite set > draws weather snow pixel for pixel 1`] = `
+"
+...##...
+..####..
+.######.
+########
+........
+.#...#..
+...#...#
+.#...#..
+"
+`;
+
+exports[`the sprite set > draws weather storm pixel for pixel 1`] = `
+"
+...##...
+..####..
+.######.
+########
+...##...
+..##....
+..####..
+....#...
+"
+`;
+
+exports[`the sprite set > draws weather sun pixel for pixel 1`] = `
+"
+...#....
+.#.#.#..
+..###...
+#######.
+..###...
+.#.#.#..
+...#....
+........
+"
+`;
+
+exports[`the sprite set > lights exactly the occupied bases on the diamond > empty 1`] = `
+"
+...#...
+..#.#..
+...#...
+.#...#.
+#.#.#.#
+.#...#.
+"
+`;
+
+exports[`the sprite set > lights exactly the occupied bases on the diamond > first and third 1`] = `
+"
+...#...
+..#.#..
+...#...
+.#...#.
+###.###
+.#...#.
+"
+`;
+
+exports[`the sprite set > lights exactly the occupied bases on the diamond > loaded 1`] = `
+"
+...#...
+..###..
+...#...
+.#...#.
+###.###
+.#...#.
+"
+`;
