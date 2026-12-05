@@ -4,7 +4,7 @@ Build in thin, working phases. Each phase ends with something you can run, a gre
 
 The MVP is the end of phase 7: a full-color LED board you can leave on your screen all day, playing **times, headlines, sports, stocks and crypto** as channels of cards, the look in [design.md](design.md) and [design-refs/board-mockup.html](design-refs/board-mockup.html). Weather, prediction-market odds, Hacker News and every other source come after the MVP (phase 10). How we get there, and the open decisions on the way: [mvp-plan.md](mvp-plan.md).
 
-**Re-planned 2026-12-05** around the card board (ADRs 0017–0020): phases 4–12 below replace the old phases 4–10. The GitHub milestones still have the old names and numbers until they are re-sorted (the table in mvp-plan.md says which issue goes where); until then, this file wins.
+**Re-planned 2026-12-05** around the card board (ADRs 0017–0020): phases 4–12 below replace the old phases 4–10. The GitHub milestones were re-sorted to match the same day.
 
 **Status (2026-12-05):** Phases 0–3 are done. Current phase: **Phase 4**.
 
