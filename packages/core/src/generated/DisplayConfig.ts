@@ -12,6 +12,6 @@ export type DisplayConfig = { style: Style, mode: Mode,
  */
 speed: number, 
 /**
- * The board's height in LEDs.
+ * The board's height in LEDs: 8, 16 or 32 (the renderer's sizes).
  */
 ledRows: number, led: LedConfig, };

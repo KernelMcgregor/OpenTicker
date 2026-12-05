@@ -71,12 +71,16 @@
           }
         },
         "ledRows": {
-          "description": "The board's height in LEDs.",
+          "description": "The board's height in LEDs: 8, 16 or 32 (the renderer's sizes).",
           "type": "integer",
           "format": "uint32",
           "default": 16,
-          "maximum": 64,
-          "minimum": 8
+          "enum": [
+            8,
+            16,
+            32
+          ],
+          "minimum": 0
         },
         "mode": {
           "$ref": "#/$defs/Mode",

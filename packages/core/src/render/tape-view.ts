@@ -175,6 +175,14 @@ export class TapeView {
     else this.animation?.play();
   }
 
+  /** Stops scrolling and removes the tape, so a replaced view frees its canvases. */
+  dispose(): void {
+    this.animation?.cancel();
+    this.animation = undefined;
+    this.wrapper.remove();
+    this.canvases = [];
+  }
+
   setStyle(style: LedStyle): void {
     this.style = style;
     this.paint();

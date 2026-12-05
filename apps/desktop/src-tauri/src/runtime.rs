@@ -173,6 +173,11 @@ impl CoreState {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The config the core runs with (the defaults until it's loaded).
+    pub fn config(&self) -> Config {
+        self.inner().config.clone()
+    }
+
     /// The bridge, once the core is built.
     pub fn bridge(&self) -> Option<Arc<Bridge>> {
         self.inner()
