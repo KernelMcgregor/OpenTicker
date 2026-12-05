@@ -106,25 +106,32 @@ Open an issue for any outstanding work, out-of-scope bug, follow-up, review find
 
 ## Commands
 
-Planned commands; Phase 0 makes them real and updates this section.
+Needs Node 22+, pnpm (the version in `package.json`'s `packageManager`), and Rust stable via rustup (`rust-toolchain.toml` adds rustfmt and clippy).
 
 ```bash
 pnpm install                      # install the TS workspace
-pnpm tauri dev                    # run the app with hot reload (from apps/desktop, or the root script)
-pnpm playground                   # the renderer playground in a browser: every layout × style × size
-pnpm lint                         # Biome
-pnpm format                       # Biome, writes changes
-pnpm typecheck                    # tsc across the workspace (Turborepo)
-pnpm test                         # Vitest across the workspace (Turborepo)
-pnpm gen:types                    # regenerate TS types from the Rust model (ts-rs)
-pnpm fixtures:record <plugin>     # save fresh real responses for a source into fixtures/ (by hand, never in CI)
+pnpm tauri dev                    # run the app with hot reload (root script; runs in apps/desktop)
+pnpm lint                         # Biome check: lint + format, no writes
+pnpm format                       # Biome, formats only (lint fixes: pnpm exec biome check --write .)
+pnpm typecheck                    # tsc in every package (Turborepo)
+pnpm test                         # Vitest in every package (Turborepo)
+pnpm --filter @openticker/core test   # one package only
+pnpm --dir apps/desktop build     # needed once on a fresh clone before cargo: Tauri checks apps/desktop/dist exists
 cargo fmt --all -- --check        # Rust format check
 cargo clippy --all-targets -- -D warnings
 cargo test                        # Rust tests
-pnpm tauri build --bundles app,dmg   # a local Mac build (Phase 10 adds signing)
+pnpm tauri build --bundles app,dmg   # a local Mac build, unsigned (first checked in #15; Phase 10 adds signing)
 ```
 
-CI (`.github/workflows/ci.yml`) runs lint, types and tests on macOS and Windows, each job only when a change can affect it.
+Not built yet; each arrives with the issue in brackets:
+
+```bash
+pnpm playground                   # the renderer playground in a browser: every layout × style × size (#24)
+pnpm gen:types                    # regenerate TS types from the Rust model with ts-rs (#26)
+pnpm fixtures:record <plugin>     # save fresh real responses into fixtures/ (by hand, never in CI) (#33)
+```
+
+CI (`.github/workflows/ci.yml`) runs TS lint, types and tests on Ubuntu, and Rust fmt, clippy and tests on macOS and Windows, each job only when a change can affect it.
 
 ## Conventions
 
