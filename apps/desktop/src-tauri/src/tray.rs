@@ -3,6 +3,7 @@
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tauri_plugin_window_state::AppHandleExt;
 
 use crate::window::snap::{self, Preset};
 use crate::{SETTINGS_WINDOW, TICKER_WINDOW};
@@ -148,7 +149,12 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, pause: &CheckMenuItem
             .is_checked()
             .and_then(|paused| app.emit_to(TICKER_WINDOW, PAUSED_EVENT, paused)),
         TrayAction::Snap(preset) => match app.get_webview_window(TICKER_WINDOW) {
-            Some(ticker) => snap::apply(&ticker, preset),
+            Some(ticker) => snap::apply(&ticker, preset).map(|()| {
+                // Save right away, so a crash or a forced quit still keeps the new placement.
+                if let Err(err) = app.save_window_state(crate::persisted_window_state()) {
+                    eprintln!("saving window state failed: {err}");
+                }
+            }),
             None => Ok(()),
         },
         TrayAction::OpenSettings => open_settings(app),
