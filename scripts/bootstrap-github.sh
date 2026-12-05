@@ -81,6 +81,5 @@ done
 
 cat <<MSG
 
-Done. One thing the script can't do: add the repository secret CLAUDE_CODE_OAUTH_TOKEN
-(from "claude setup-token") so Claude can review PRs.
+Done. Labels, milestones and issues created.
 MSG

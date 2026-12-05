@@ -35,7 +35,7 @@ If a request conflicts with the spec, stop and ask. If a decision changes the sp
 4. **Verify before claiming.** Run lint, types and tests (TS and Rust), and show the output. For renderer and UI work, take screenshots.
 5. **No new dependencies** (npm or crates) without saying why in the PR description.
 6. **Branch and PR.** `git pull origin main` first, work on a short-lived branch, open a PR into `main`. Never push to `main` directly. Every branch you push gets a PR, and is cleaned up when that PR closes.
-7. **Review before opening the PR.** Run the `spec-reviewer` agent on the diff. Resolve blockers first; CI and the Claude review on the PR come after.
+7. **Review before opening the PR.** Run the `spec-reviewer` agent on the diff. Resolve blockers first; CI comes after.
 8. **Check both platforms** for anything native (windows, tray, transparency, paths, keychain): CI runs macOS and Windows; say in the PR what you could and couldn't test by hand.
 
 ## Issues
