@@ -164,8 +164,9 @@ export function weatherIcon(name: string): Sprite | undefined {
 
 /** Price arrows, 5 x 5: 4x6 has no ▲ / ▼ glyphs. */
 export const ARROWS = {
-  up: sprite(["..G..", ".GGG.", "GGGGG", "..G..", "..G.."]),
-  down: sprite(["..R..", "..R..", "RRRRR", ".RRR.", "..R.."]),
+  // Solid triangles: at real sizes an arrow with a stem reads as a plus sign.
+  up: sprite(["..G..", "..G..", ".GGG.", ".GGG.", "GGGGG"]),
+  down: sprite(["RRRRR", ".RRR.", ".RRR.", "..R..", "..R.."]),
 } as const;
 
 /** The football possession marker, 5 x 3. */
