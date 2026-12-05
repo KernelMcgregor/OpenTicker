@@ -15,6 +15,8 @@ Open Ticker is an open-source desktop app for Mac and Windows: a window you can 
 - Adding a source takes one TypeScript file and no changes to the core.
 - Runs entirely on free, no-key sources by default; every source can be swapped for another provider in settings.
 
+**MVP scope** (the end of build-plan phase 7; [mvp-plan.md](mvp-plan.md)): times, headlines, sports (with ESPN's line), stocks and crypto, played as channels of cards on a full-color 32-row board in the Cards look, set up through `config.json`. Everything else in this spec (weather, prediction-market odds, Hacker News, the other three looks, the settings window, profiles, third-party plugins) comes after it, in the build plan's order.
+
 **Non-goals for v1**
 
 - Placing bets or linking to sportsbooks.
@@ -84,20 +86,24 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
    1. Background opacity 0–100%, and an optional frame / bezel that looks like an LED sign housing.
    2. Dark by default; LED color palette per theme.
 
-### 2. Display modes
+### 2. Channels and looks
 
-1. **Scroll (marquee).** Items flow continuously. Speed is set in LED pixels per second (default 40). Pauses on hover. Direction: left, right, up, down.
-2. **Static board.** Items laid out in a fixed grid and updated in place, like a sportsbook board. Changed numbers flash briefly.
-3. **Paged cards.** One card or one screen of cards at a time, with a dwell time per card (default 6 s) and a transition between them.
-4. **Mixed playlist (later).** A sequence such as "scroll headlines for 60 s, then show the live games board for 30 s", like LEDMatrix's rotating displays.
-5. Interruptions: score changes, final scores and big stock moves can briefly take over with a highlight animation. Each can be turned off.
+1. **Channels** (ADR 0019). Content plays as channels, one at a time: TIMES, NEWS, one per league (NFL, NCAAF, NBA, NCAAB, NHL, MLB…), STOCKS, CRYPTO, and later WEATHER, ODDS and others. A vertical label in the channel's color sits at the left edge. Channel order and on / off are set in config; an empty channel is skipped.
+2. **Looks** (ADR 0020). The same channels can be shown four ways:
+   1. **Cards** (default, MVP). A channel's cards hold, scroll left (speed in LEDs per second, default 32), stop with the last card at the right edge, hold, then the next channel slides up. The board never runs out into black.
+   2. **Broadcast** (later). Pages of cards that fill the board flip in place, like a TV bottom line.
+   3. **Tape** (later). Two bands scroll continuously and seamlessly, like an exchange crawl.
+   4. **Sportsbook board** (later). Static columns updated in place, with rotation numbers; changed values flash.
+3. **News pages.** Headlines don't scroll: each shows whole, in the largest font that fits, holds for 5 s plus 1 s per 40 characters (9 s at most), then fades (`docs/design.md`).
+4. Pauses on hover. Reduce motion (later) swaps scrolling and slides for cuts.
+5. Interruptions (later): score changes, final scores and big stock moves can briefly take over with a highlight animation. Each can be turned off.
 
 ### 3. Render styles
 
 1. **LED (default).**
-   1. Everything is drawn on a virtual pixel grid, for example 8, 16 or 32 LED rows tall, then scaled to fill the window.
+   1. Everything is drawn on a virtual pixel grid, 32 LED rows tall by default (16 for thin strips, 64 later), then scaled to fill the window. Items are drawn as cards: logo, stacked lines, one big number (`docs/design.md`, ADR 0017).
    2. Each lit pixel is drawn as a flat round or square dot; a soft glow (bloom) is optional and off by default (ADR 0013). Unlit dots stay faintly visible.
-   3. Settings: dot shape (round / square), dot gap, glow strength, unlit brightness, color mode (single color amber / red / green, or full RGB), brightness.
+   3. Settings: dot shape (round / square), dot gap, glow strength, unlit brightness, color mode (full RGB by default, or single color amber / red / green / white), brightness.
    4. Bitmap fonts at fixed pixel heights (5, 7, 8 and 16 rows) so text looks like a real sign.
    5. Team logos and icons are down-sampled to the grid; weather icons are hand-drawn pixel sprites.
    6. Optional effects: a slight flicker, a scan-line, column-by-column wipe-ons.
@@ -129,18 +135,18 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
       3. Final: score with winner highlighted, "F" or "F/OT".
    4. Time window: last night's results, today's games, and the next N days.
 2. **Betting lines**
-   1. Sportsbook line per game from ESPN (spread, total, moneyline), plus prediction-market win probabilities from Kalshi or Polymarket, shown as a percentage or as American odds.
+   1. Sportsbook line per game from ESPN (spread, total, moneyline), plus prediction-market win probabilities from Kalshi or Polymarket (**later**: after the MVP), shown as a percentage or as American odds.
    2. Shown on upcoming game items, or as a separate "lines" ticker.
    3. Optional line-movement arrow since open (**later**).
 3. **Stocks and crypto**
-   1. Watchlist of symbols plus indexes; price, change and percent change, colored green / red.
+   1. Watchlist of symbols plus indexes, and a separate list of coins (one source: Yahoo, `BTC-USD`); price, change and percent change, colored green / red, with the company or coin logo.
    2. Market status: pre-market, open, after-hours, closed.
    3. Optional sparkline in board mode.
 4. **Headlines**
-   1. Hacker News (top, best, Show HN), any RSS / Atom feed, OPML import.
+   1. Any RSS / Atom feed (default feeds in `docs/data-sources.md`), OPML import; Hacker News (top, best, Show HN) **later**.
    2. Per-feed label and color; click a headline to open it in the browser.
    3. Dedupe across feeds, and keep only items newer than N hours.
-5. **Weather**
+5. **Weather** (**later**: after the MVP)
    1. One or more places: current temperature, condition icon, high / low, precipitation chance.
    2. °F / °C setting; optional short forecast card.
 6. **World clocks**
@@ -322,7 +328,7 @@ The biggest risk is relying on ESPN's undocumented API. The adapter design and t
 
 **Open questions**
 
-- Settings UI framework: React, chosen for now (ADR 0009). Revisit only before Phase 8 starts.
+- Settings UI framework: React, chosen for now (ADR 0009). Revisit only before Phase 9 (settings window) starts.
 - Does the name "Open Ticker" clash with TICKR (open-tickr.net) or an existing repo or domain?
 - Should Linux be supported from day one? Tauri makes it cheap, but transparency differs by desktop environment.
 - Should a physical LED panel (Raspberry Pi) output be on the roadmap, sharing the same renderer?

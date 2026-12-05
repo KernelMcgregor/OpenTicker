@@ -2,7 +2,9 @@
 
 Build in thin, working phases. Each phase ends with something you can run, a green test suite and a merged PR. Don't start a phase until the previous one meets its **Done when**. Each phase is one GitHub milestone, and each numbered step under it is one issue (see `scripts/seed-issues.json`), so one step is roughly one PR.
 
-The MVP is phase 4: a ticker you can leave across the top of your screen all day, showing clocks, weather and headlines in the LED style. How we get there, and the open decisions on the way: [mvp-plan.md](mvp-plan.md).
+The MVP is the end of phase 7: a full-color LED board you can leave on your screen all day, playing **times, headlines, sports, stocks and crypto** as channels of cards, the look in [design.md](design.md) and [design-refs/board-mockup.html](design-refs/board-mockup.html). Weather, prediction-market odds, Hacker News and every other source come after the MVP (phase 10). How we get there, and the open decisions on the way: [mvp-plan.md](mvp-plan.md).
+
+**Re-planned 2026-12-05** around the card board (ADRs 0017–0020): phases 4–12 below replace the old phases 4–10. The GitHub milestones still have the old names and numbers until they are re-sorted (the table in mvp-plan.md says which issue goes where); until then, this file wins.
 
 **Status (2026-12-05):** Phases 0–3 are done. Current phase: **Phase 4**.
 
@@ -70,59 +72,81 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 8. Fixture recorder: `pnpm fixtures:record <plugin>` saves real responses through the core's HTTP client into `fixtures/<plugin>/`, for adapter tests. Run by hand only, never in CI.
 9. **Done when:** a fake source updates on a timer and the ticker redraws with new items, and the last items reappear instantly after a restart with Wi-Fi off.
 
-## Phase 4 — First real modules (1 week)
+## Phase 4 — Times and headlines (1 week)
 
-1. **Clocks:** a list of `{label, tz}` entries, formatted with `Intl.DateTimeFormat`; ticks locally every second.
-2. **Headlines (RSS / Atom):** parsed by `feed-rs` in the Rust core behind `ctx.http.getFeed` (ADR 0014); the default feeds from `docs/data-sources.md` (Google News Top, AP, NPR, BBC, Politico); per-feed source tag and color; dedupe near-identical titles; round-robin mix; age filter.
-3. **Hacker News:** an optional feed via the official API: top story ids, then the first 25 items in parallel.
-4. **Weather:** look up a city with Open-Meteo geocoding once, store lat / lon, then fetch current and daily forecast; map weather codes to pixel icons.
-5. Click handling: clicking a headline opens its URL with `tauri-plugin-opener`.
-6. **Done when:** you can leave a ticker across the top of your screen all day showing clocks, weather and headlines. This is the first version worth using.
+The first two real sources, drawn by the strip renderer we already have. The board look comes next, in phase 5; the data work here doesn't wait for it.
 
-## Phase 5 — Sports (1–2 weeks)
+1. **Clocks (#35):** a list of `{label, tz}` entries, formatted with `Intl.DateTimeFormat`; ticks locally every second. Default zones: New York, London, Tokyo (spec, Content modules).
+2. **Headlines, RSS / Atom (#36):** parsed by `feed-rs` in the Rust core behind `ctx.http.getFeed` (ADR 0014); the default feeds from `docs/data-sources.md` (Google News Top, AP, NPR, BBC, Politico); per-feed source tag; a category per item (top, world, US, politics, business, tech, sports) for the news colors in `docs/design.md`; dedupe near-identical titles; round-robin mix; age filter.
+3. **Clicks reach items (#97), then open a headline's link (#39)** with `tauri-plugin-opener`, `http(s)` only.
+4. Record error responses as fixtures (#178), so adapters are tested on failures too.
+5. **Done when:** clocks and headlines run all day across the top of the screen, survive a restart and show the last items offline.
 
-1. ESPN adapter: one function per endpoint, returning raw JSON; one normalizer that turns an ESPN event into a `game` item.
-2. Save real responses from each league, in each state (pre, in, post), as test fixtures; unit-test the normalizer against them.
-3. Per-sport live details: football situation, basketball / hockey period and clock, baseball inning, outs, count and runners, soccer minute.
-4. Team picker in settings: load teams per league from the ESPN teams endpoint; store team ids.
-5. Game item layouts: compact (strip), stacked (column) and full card (board), each in LED and clean styles.
-6. Adaptive refresh: 15 s when any followed game is live, slower otherwise.
-7. Events: emit `score_changed` and `game_final` so the display can play an interruption.
-8. **Done when:** on an NFL Sunday the strip shows every game with live down and distance, and your team's touchdowns trigger a banner.
+## Phase 5 — The board: cards, channels and logos (1–2 weeks)
 
-## Phase 6 — Stocks and odds (1–2 weeks)
+Turns the strip into the board in `docs/design.md`: full color, 32 rows, cards, channels with a side label (ADRs 0017, 0019, 0020). Only the **Cards** look is built here; the other looks are phase 8. Use the `renderer-change` skill; every step adds golden images and stays inside the performance budget.
 
-1. Stocks provider interface, then the Yahoo Finance v8 chart provider: price, previous close, change and percent change from the `meta` block; one request per symbol, spread across the interval.
-2. Finnhub and Alpha Vantage as alternate providers, with key entry in settings saved to the keychain.
-3. Market-hours logic for the US exchange calendar, so polling slows outside trading hours.
-4. Quote items with change coloring and a flash when the price moves.
-5. Kalshi provider: daily series discovery for sports, `/markets` polling per series, midpoint probability.
-6. Polymarket provider: Gamma `/sports` + `/events` discovery, CLOB WebSocket for live prices.
-7. Team alias tables and the market-to-game matcher; unit-test it on a full week of games per league.
-8. Show probabilities (or American odds) on game cards next to ESPN's sportsbook line, and as an optional standalone "Odds" ticker.
-9. **Done when:** a watchlist and an odds ticker run a full NFL Sunday without errors, and switching a module's provider in settings takes effect within one refresh.
+1. **New display defaults** (Rust config, ADR 0010 / 0015): 32 rows by default and 64 allowed; full RGB; square dots with a `gap` setting (0.22); unlit 0.05; speed 32. Update the spec's config example in the same PR (its test reads it).
+2. **Item model for cards** (ADR 0010, non-breaking, optional fields): team logo URL, colors, record and rank; overtime; quote name, logo URL and market cap; headline category. The full list is in `docs/design.md`, "Data the cards need".
+3. **Type ladder and color:** the 4×6, 5×7, 6×10 and 9×15 fonts; Big (5×7 doubled vertically, bold) and faux bold; the LED-safe palette (brightest channel at least 200). Evaluate the sign fonts in #120 against these.
+4. **Card layout** (#58): a layout function per item kind (never per source) that returns a card's width and draws it, for the 32-row board and the one-line 16-row board: clock and headline cards first, then game and quote cards in phases 6–7.
+5. **Channels** (#63): modules play as channels (TIMES, NEWS…), one at a time, with the vertical side label in the channel's color; a channel's cards hold, scroll, stop with the last card at the right edge, hold, then the next channel slides up. The board never runs out into black (ADR 0020). Channel order and on / off in `config.json`.
+6. **News pages:** one headline at a time, whole, in the largest font that fits; held 5 s plus 1 s per 40 characters (9 s at most); a 6-step fade; source tag and category color.
+7. **Logos** (ADR 0018, `docs/logos.md`): the core fetches logo bytes for the hosts allowed (at most 2 requests a second per host) and caches them 30 days; bytes and dimensions capped before decoding (#126); `ledLogo()` in `packages/core` (trim, area-average, alpha threshold, lift near-black, +15% saturation, 12 colors) with synthetic-image tests; a lettermark placeholder in the item's color until the logo arrives.
+8. Snap the window size to whole LEDs while resizing (#98).
+9. **Done when:** times and headlines play as channels on a 32-row full-color board with side labels, matching the mockup, and a thin 16-row strip still works; CPU stays inside the budget on a release build.
 
-## Phase 7 — Display modes and animation polish (1–2 weeks)
+## Phase 6 — Sports (1–2 weeks)
 
-1. Layout engine: one function that takes items, window size and mode and returns positioned "cells" for strip, column and board.
-2. Static board: grid cells that update in place; flash changed values.
-3. Paged cards: a dwell timer and transitions (slide, push, wipe, pixel-dissolve, flip-dot, typewriter).
-4. Number roll for scores and prices.
-5. Interruption queue: priority events take over for N seconds, then the ticker resumes where it left off.
-6. Grouping: module separators ("NFL", "MARKETS") and an order set in settings.
-7. Reduce-motion support.
-8. **Done when:** the same content looks right as a strip, a side column and a full-screen board, in both styles.
+1. ESPN adapter (#41): one function per endpoint, returning raw JSON; one normalizer that turns an ESPN event into a `game` item, with team logos, colors, records and ranks.
+2. Fixtures (#42) from each league (NFL, NCAAF, NBA, NCAAB, NHL, MLB, MLS, Premier League) in each state (pre, in, post), and unit tests of the normalizer against them.
+3. Per-sport live details (#43): football down, distance and possession; basketball and hockey period and clock; baseball inning, outs, count and runners; soccer minute.
+4. **Matchup cards** (#45) as in `docs/design.md`: the two teams in one frame, away over home; pre-game with ESPN's spread and total from the scoreboard `odds` field (no extra request); live with score, clock and situation; final with the winner marked. And the one-line framed matchup for 16-row boards.
+5. One channel per league, followed teams first. Teams are set in `config.json` until the settings window (the picker, #44, moves to phase 9).
+6. Adaptive refresh (#46): 15 s when a followed game is live, slower otherwise, never faster than `docs/data-sources.md` allows.
+7. Events (#47): `score_changed` and `game_final`, used by the interruption queue in phase 8.
+8. **Done when:** on an NFL Sunday every game shows as a framed matchup in its state with real logos, and each league is its own channel.
 
-## Phase 8 — Settings window and profiles (1 week)
+## Phase 7 — Stocks and crypto (1 week) · **MVP**
 
-1. Settings window with the six tabs from the spec.
+1. Stocks provider interface and the Yahoo Finance v8 chart provider (#49): price, previous close, change and percent from the `meta` block; one request per symbol, spread across the interval. Crypto through the same provider (`BTC-USD`, `ETH-USD`…), so no new source.
+2. US market hours (#51): pre-market, open, after-hours, closed; slow polling when closed (crypto never closes).
+3. **Stock and crypto cards** (#52): rank box, logo, `$SYMBOL` and market cap, arrow and change, price in Big with the small top-aligned `$`; a flash when the price moves. Crypto: no rank box, coin name, `24H`.
+4. Stock and ETF logos from `us-stock-logos`, coins from `nvstly/icons`, with the lettermark fallback.
+5. STOCKS and CRYPTO channels; default watchlists from the spec.
+6. **Done when:** times, headlines, sports, stocks and crypto run all day as channels, with real logos, from free, no-key sources, set up through `config.json`. **This is the MVP.**
+
+## Phase 8 — More looks, sizes and motion (1–2 weeks)
+
+1. The other three looks (ADR 0020): **Broadcast** (pages flip in place), **Tape** (two bands, scrolling continuously and seamlessly), **Sportsbook board** (#59: static columns updated in place, changed values flash, rotation numbers).
+2. Layout by shape: the 64-row tall board, the column (side of the screen) layout, and the look that follows the window's shape by default.
+3. Transitions between channels and pages (slide, push, wipe, dissolve, fade) (#60); number roll for scores and prices (#61).
+4. Interruption queue (#62): a followed team's score or final, a big move, briefly take over, then the board resumes where it was.
+5. Reduce motion (#64); the clean style's theming (#130), logos and icons (#131); text items' icons (#173).
+6. WebGL compositor (#128) if full-screen boards miss the budget.
+7. **Done when:** the same channels look right in every look, as a strip, a column and a full-screen board, in both styles.
+
+## Phase 9 — Settings window and profiles (1 week)
+
+1. Settings window with the tabs from the spec.
 2. Forms built automatically from each plugin's JSON Schema (`@rjsf/core` for React or a small custom renderer).
-3. Drag-to-reorder modules; live preview into the ticker.
-4. Profiles: named copies of the config, switched from the tray.
-5. Import / export config; reset to defaults.
-6. **Done when:** someone who has never seen the code can set up their teams, stocks, feeds and cities without editing a file.
+3. Pickers: teams per league (#44, from the ESPN teams endpoint), symbols, coins, feeds, cities; channel order and on / off by drag.
+4. Look, size, colors and speed, with a live preview in the ticker.
+5. Profiles: named copies of the config, switched from the tray. Import / export; reset to defaults.
+6. **Done when:** someone who has never seen the code can set up their teams, stocks, coins, feeds and cities without editing a file.
 
-## Phase 9 — Plugin SDK and third-party plugins (1–2 weeks)
+## Phase 10 — More sources (ongoing)
+
+Each is one plugin, one issue and one PR, with fixture tests, using the `add-source-plugin` skill. The order is a suggestion; `docs/ideas.md` has the rest.
+
+1. **Weather** (#38): Open-Meteo, with 16×16 sprites (#123); the weather card in `docs/design.md`.
+2. **Prediction-market odds:** Kalshi (#53), Polymarket (#54), team aliases and the matcher (#55), win probabilities on matchup cards and an odds channel (#56).
+3. **Hacker News** (#37).
+4. Alternate stock providers with keys (#50, #158), and moving to the next provider after 3 failures (#145).
+5. From `docs/ideas.md`: portfolios (with the privacy mode), fantasy matchups (Sleeper), transit departures (NYC subway; DC Metro with a key), flight overhead, rocket launches.
+6. **Done when:** never; each source is done when its own issue is.
+
+## Phase 11 — Plugin SDK and third-party plugins (1–2 weeks)
 
 1. Publish `@openticker/plugin-sdk` with types, `defineSource()`, item builders and a local test runner that prints items in the terminal.
 2. Load plugins from `~/.openticker/plugins`: read `plugin.json`, show its permissions, ask the user to enable it.
@@ -132,19 +156,11 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 6. Docs: "Write your first plugin in 10 minutes" with a worked example (for example an F1 next-race countdown).
 7. **Done when:** an outside developer can add a new source without touching the core repo.
 
-## Phase 10 — Packaging and release (1 week)
+## Phase 12 — Packaging and release (1 week)
 
 1. macOS: Apple Developer ID signing and notarization, universal binary (Apple silicon + Intel), DMG.
 2. Windows: MSI / NSIS installer, code signing certificate (or warn users about SmartScreen at first).
 3. GitHub Actions release workflow with `tauri-action` building both platforms on a tag.
 4. Auto-update with `tauri-plugin-updater` against GitHub Releases.
-5. Landing page with a GIF of each layout, a plugin list and install instructions.
+5. Landing page with a GIF of each look, a plugin list and install instructions.
 6. **Done when:** a stranger can download, install and run it on Mac or Windows without warnings, and gets updates automatically.
-
-## First weekend, concretely
-
-- [ ] Scaffold Tauri v2 + Vite + TypeScript
-- [ ] Make the window frameless, transparent, always on top and draggable
-- [ ] Parse one BDF font and draw "HELLO WORLD" into an LED framebuffer
-- [ ] Render the framebuffer as amber dots and scroll it
-- [ ] Replace the text with live clocks for New York, Rome and Tokyo
