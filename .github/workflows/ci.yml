@@ -38,8 +38,9 @@ jobs:
           # TypeScript: packages, plugins, the app's web side, fixtures the tests read, JS tooling, this file.
           if grep -qE '^(packages/|plugins/|fixtures/|assets/|apps/desktop/src/|\.github/workflows/ci\.yml$)|(^|/)(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|biome\.json|tsconfig(\.base)?\.json)$' <<< "$files"; then
             echo "ts=true" >> "$GITHUB_OUTPUT"; else echo "ts=false" >> "$GITHUB_OUTPUT"; fi
-          # Rust: the Tauri core, the Cargo workspace, fixtures the adapter tests read, this file.
-          if grep -qE '^(apps/desktop/src-tauri/|fixtures/|\.github/workflows/ci\.yml$)|(^|/)(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$' <<< "$files"; then
+          # Rust: the Tauri core, the Cargo workspace, fixtures the adapter tests read, the types it
+          # generates (so a hand edit there is caught), this file.
+          if grep -qE '^(apps/desktop/src-tauri/|fixtures/|packages/core/src/generated/|\.cargo/|\.github/workflows/ci\.yml$)|(^|/)(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$' <<< "$files"; then
             echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
 
   ts:
@@ -100,5 +101,18 @@ jobs:
         run: cargo fmt --all -- --check
       - if: steps.has.outputs.cargo == 'true'
         run: cargo clippy --all-targets -- -D warnings
+      # Regenerate the TypeScript contracts from scratch, so a type removed in Rust can't linger.
+      - if: steps.has.outputs.cargo == 'true' && runner.os == 'macOS'
+        run: rm -rf packages/core/src/generated
       - if: steps.has.outputs.cargo == 'true'
         run: cargo test
+      # cargo test regenerates the TypeScript contracts (ADR 0010); they must match what's committed.
+      - if: steps.has.outputs.cargo == 'true' && runner.os == 'macOS'
+        name: Generated types are current
+        run: |
+          if [ -n "$(git status --porcelain -- packages/core/src/generated)" ]; then
+            git status --porcelain -- packages/core/src/generated
+            git diff -- packages/core/src/generated
+            echo "::error::packages/core/src/generated is stale: run pnpm gen:types and commit the result."
+            exit 1
+          fi

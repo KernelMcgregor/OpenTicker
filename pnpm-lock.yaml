@@ -245,6 +245,10 @@ importers:
         version: 5.1.2(vite@8.4.1)
 
   packages/plugin-sdk:
+    dependencies:
+      '@openticker/core':
+        specifier: workspace:*
+        version: link:../core
     devDependencies:
       typescript:
         specifier: 'catalog:'

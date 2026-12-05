@@ -1,5 +1,19 @@
 // @openticker/core: item types, the layout engine and the LED and clean renderers.
-// Empty until Phase 2; the item types are generated from the Rust model (ADR 0010).
+// The item types are generated from the Rust model (ADR 0010); the renderer arrives in Phase 2.
 
-/** Package name, exported so the workspace wiring can be smoke-tested. */
-export const CORE_PACKAGE = "@openticker/core";
+export type { ClockItem } from "./generated/ClockItem";
+export type { GameItem } from "./generated/GameItem";
+export type { GameState } from "./generated/GameState";
+export type { HeadlineItem } from "./generated/HeadlineItem";
+export type { ItemContent } from "./generated/ItemContent";
+export type { Line } from "./generated/Line";
+export { PLUGIN_API_VERSION } from "./generated/PluginApiVersion";
+export type { QuoteItem } from "./generated/QuoteItem";
+export type { Side } from "./generated/Side";
+export type { Team } from "./generated/Team";
+export type { TempUnit } from "./generated/TempUnit";
+export type { TextItem } from "./generated/TextItem";
+export type { TickerItem } from "./generated/TickerItem";
+export type { WeatherItem } from "./generated/WeatherItem";
+export type { WinProb } from "./generated/WinProb";
+export type { WinProbSource } from "./generated/WinProbSource";
