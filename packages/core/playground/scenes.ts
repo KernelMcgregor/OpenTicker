@@ -1,0 +1,179 @@
+// Scenes for the renderer playground and the golden-image tests: the same items drawn in every
+// style and size. Deterministic when given a fixed `now` and offset.
+import font5x7 from "../../../assets/fonts/5x7.bdf?raw";
+import font9x15 from "../../../assets/fonts/9x15.bdf?raw";
+import { parseBdf } from "../src/led/bdf";
+import { Compositor, DEFAULT_LED_STYLE, LED_COLORS, type LedStyle } from "../src/led/compositor";
+import { Framebuffer, type LedRows } from "../src/led/framebuffer";
+import { paintStrip } from "../src/render/strip";
+import { CleanTarget, LedTarget } from "../src/render/target";
+import type { TickerItem } from "../src/types";
+
+const base = { source: "playground", updatedAt: 0 };
+
+/** One of each kind, as the demo strip in the ticker window shows. */
+export const DEMO_ITEMS: readonly TickerItem[] = [
+  { ...base, id: "c1", kind: "clock", label: "NEW YORK", tz: "America/New_York", hour12: false },
+  { ...base, id: "c2", kind: "clock", label: "TOKYO", tz: "Asia/Tokyo", hour12: false },
+  {
+    ...base,
+    id: "g1",
+    kind: "game",
+    league: "nfl",
+    state: "in",
+    home: { id: "19", abbreviation: "NYG", name: "Giants", score: 21 },
+    away: { id: "6", abbreviation: "DAL", name: "Cowboys", score: 17 },
+    startTime: "2026-12-06T18:00:00Z",
+    period: "Q3",
+    clock: "4:12",
+  },
+  {
+    ...base,
+    id: "q1",
+    kind: "quote",
+    symbol: "AAPL",
+    price: 231.5,
+    change: 2.75,
+    changePct: 1.2,
+    marketState: "open",
+  },
+  {
+    ...base,
+    id: "q2",
+    kind: "quote",
+    symbol: "SPY",
+    price: 598.12,
+    change: -1.5,
+    changePct: -0.25,
+    marketState: "open",
+  },
+  { ...base, id: "w1", kind: "weather", place: "ROME", temp: 14, unit: "C", icon: "rain" },
+  { ...base, id: "h1", kind: "headline", feed: "NPR", title: "Desktop LED boards are back" },
+];
+
+/** The renderer-change skill's edge cases: a 3-digit score and a long headline. */
+export const EDGE_ITEMS: readonly TickerItem[] = [
+  {
+    ...base,
+    id: "g2",
+    kind: "game",
+    league: "nba",
+    state: "post",
+    home: { id: "1", abbreviation: "BOS", name: "Celtics", score: 104 },
+    away: { id: "2", abbreviation: "NYK", name: "Knicks", score: 99 },
+    startTime: "2026-12-05T00:30:00Z",
+    period: "F",
+  },
+  {
+    ...base,
+    id: "h2",
+    kind: "headline",
+    feed: "AP",
+    title:
+      "A very long headline that keeps going well past the edge of any strip the ticker could be",
+  },
+];
+
+/** A fixed time, so clock items draw the same in every golden. */
+export const GOLDEN_NOW = new Date("2026-12-05T12:34:00Z");
+
+export interface Scene {
+  readonly name: string;
+  readonly rows: LedRows;
+  /** CSS size of the canvas. */
+  readonly width: number;
+  readonly height: number;
+  readonly style: LedStyle | "clean";
+  readonly items?: readonly TickerItem[];
+  /** Scroll offset in LEDs for the golden image, so each item kind shows up in one. */
+  readonly offset?: number;
+}
+
+const flat = DEFAULT_LED_STYLE;
+
+/** Every style at a strip size, plus the size edge cases (from #21's list). */
+export const SCENES: readonly Scene[] = [
+  // Every style, starting on the clocks.
+  { name: "led-amber-16", rows: 16, width: 480, height: 48, style: flat },
+  { name: "led-amber-16-96px", rows: 16, width: 960, height: 96, style: flat },
+  { name: "led-amber-8-24px", rows: 8, width: 480, height: 24, style: flat },
+  { name: "led-amber-8-tiny-squares", rows: 8, width: 240, height: 12, style: flat },
+  { name: "led-square-16", rows: 16, width: 480, height: 48, style: { ...flat, dot: "square" } },
+  { name: "led-glow-16", rows: 16, width: 480, height: 48, style: { ...flat, glow: 0.6 } },
+  { name: "led-fractional-pitch", rows: 16, width: 480, height: 50, style: flat },
+  // Scrolled so each item kind and its colors appear in some golden.
+  { name: "led-amber-16-game", rows: 16, width: 480, height: 48, style: flat, offset: 310 },
+  {
+    name: "led-rgb-16-quotes",
+    rows: 16,
+    width: 960,
+    height: 48,
+    style: { ...flat, color: "rgb" },
+    offset: 560,
+  },
+  {
+    name: "led-green-16-weather-headline",
+    rows: 16,
+    width: 960,
+    height: 48,
+    style: { ...flat, color: LED_COLORS.green },
+    offset: 940,
+  },
+  // Edge cases: a 3-digit score, and a long headline clipped at the right edge.
+  {
+    name: "led-edge-3-digit-score",
+    rows: 16,
+    width: 480,
+    height: 48,
+    style: flat,
+    items: EDGE_ITEMS,
+  },
+  {
+    name: "led-edge-long-headline",
+    rows: 16,
+    width: 480,
+    height: 48,
+    style: flat,
+    items: EDGE_ITEMS,
+    offset: 200,
+  },
+  // The clean style at a strip and at 24 px.
+  { name: "clean-16", rows: 16, width: 480, height: 48, style: "clean" },
+  { name: "clean-16-quotes", rows: 16, width: 960, height: 48, style: "clean", offset: 560 },
+  { name: "clean-8-24px", rows: 8, width: 480, height: 24, style: "clean" },
+];
+
+const fonts = { 8: parseBdf(font5x7), 16: parseBdf(font9x15), 32: parseBdf(font9x15) } as const;
+
+/** A drawing of `scene` that can be redrawn at any scroll offset. */
+export function sceneRenderer(canvas: HTMLCanvasElement, scene: Scene) {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.style.width = `${scene.width}px`;
+  canvas.style.height = `${scene.height}px`;
+  canvas.width = Math.round(scene.width * dpr);
+  canvas.height = Math.round(scene.height * dpr);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no 2D canvas");
+  const font = fonts[scene.rows];
+  const items = scene.items ?? DEMO_ITEMS;
+  const fb = Framebuffer.forWindow(scene.width, scene.height, scene.rows);
+  const compositor = new Compositor((w, h) => {
+    const layer = new OffscreenCanvas(w, h);
+    const layerCtx = layer.getContext("2d");
+    if (!layerCtx) throw new Error("no 2D offscreen canvas");
+    return { image: layer, ctx: layerCtx };
+  });
+  const target =
+    scene.style === "clean"
+      ? new CleanTarget(ctx, fb.cols, fb.rows, canvas.width, canvas.height, font)
+      : new LedTarget(fb, font);
+  const width = paintStrip(target, items, fb.cols, GOLDEN_NOW);
+
+  /** Draws the strip moved `offset` LEDs left. Returns the content width. */
+  return (offset: number, now: Date = GOLDEN_NOW): number => {
+    target.clear();
+    paintStrip(target, items, 1 - offset, now);
+    if (scene.style !== "clean") compositor.draw(ctx, fb, scene.style, canvas.width, canvas.height);
+    return width;
+  };
+}

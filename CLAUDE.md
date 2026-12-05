@@ -117,6 +117,8 @@ pnpm format                       # Biome, formats only (lint fixes: pnpm exec b
 pnpm typecheck                    # tsc in every package (Turborepo)
 pnpm test                         # Vitest in every package (Turborepo)
 pnpm --filter @openticker/core test   # one package only
+pnpm playground                   # renderer playground: every style × size, scrolling (perf: /perf.html)
+pnpm --filter @openticker/core test:browser   # renderer golden PNGs in headless Chromium (-u to update)
 pnpm --dir apps/desktop build     # needed once on a fresh clone before cargo: Tauri checks apps/desktop/dist exists
 cargo fmt --all -- --check        # Rust format check
 cargo clippy --all-targets -- -D warnings
@@ -128,11 +130,10 @@ pnpm tauri build --bundles app,dmg   # a local Mac build, unsigned (first checke
 Not built yet; each arrives with the issue in brackets:
 
 ```bash
-pnpm playground                   # the renderer playground in a browser: every layout × style × size (#24)
 pnpm fixtures:record <plugin>     # save fresh real responses into fixtures/ (by hand, never in CI) (#33)
 ```
 
-CI (`.github/workflows/ci.yml`) runs TS lint, types and tests on Ubuntu, and Rust fmt, clippy and tests on macOS and Windows, each job only when a change can affect it.
+CI (`.github/workflows/ci.yml`) runs TS lint, types and tests on Ubuntu, renderer goldens on macOS, and Rust fmt, clippy and tests on macOS and Windows, each job only when a change can affect it. First time running goldens locally: `pnpm --filter @openticker/core exec playwright install chromium`.
 
 ## Conventions
 

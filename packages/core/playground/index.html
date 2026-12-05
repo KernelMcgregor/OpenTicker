@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Open Ticker renderer playground</title>
+    <style>
+      body { margin: 0; padding: 16px; background: #111; color: #999; font: 13px system-ui, sans-serif; }
+      a { color: #ffb000; }
+      h1 { font-size: 16px; color: #ddd; margin: 0 0 4px; }
+      .scene { margin: 14px 0; }
+      .scene div { margin-bottom: 4px; }
+      canvas { display: block; }
+      #board { position: fixed; inset: 0; width: 100vw; height: 100vh; display: none; background: #000; }
+      body.board #board { display: block; }
+    </style>
+  </head>
+  <body>
+    <h1>Renderer playground</h1>
+    <div>Every style and size of the same items, scrolling live. Full-window board: <a href="?board">LED</a> / <a href="?board&amp;style=clean">clean</a> · <a href="perf.html">Perf</a> · <button id="pause" type="button">Pause</button></div>
+    <div id="scenes"></div>
+    <canvas id="board"></canvas>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

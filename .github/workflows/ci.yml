@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       ts: ${{ steps.paths.outputs.ts }}
+      renderer: ${{ steps.paths.outputs.renderer }}
       rust: ${{ steps.paths.outputs.rust }}
     steps:
       - uses: actions/checkout@v7
@@ -31,13 +32,16 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT" != "pull_request" ]; then
-            echo "ts=true" >> "$GITHUB_OUTPUT"; echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "ts=true" >> "$GITHUB_OUTPUT"; echo "renderer=true" >> "$GITHUB_OUTPUT"; echo "rust=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           files=$(git -c core.quotePath=false diff --name-only --no-renames "$BASE"...HEAD)
           echo "$files"
           # TypeScript: packages, plugins, the app's web side, fixtures the tests read, JS tooling, this file.
           if grep -qE '^(packages/|plugins/|fixtures/|assets/|apps/desktop/src/|\.github/workflows/ci\.yml$)|(^|/)(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|biome\.json|tsconfig(\.base)?\.json)$' <<< "$files"; then
             echo "ts=true" >> "$GITHUB_OUTPUT"; else echo "ts=false" >> "$GITHUB_OUTPUT"; fi
+          # Renderer goldens: core (renderer and playground), fonts and sprites, the lockfile, this file.
+          if grep -qE '^(packages/core/|assets/|\.github/workflows/ci\.yml$)|(^|/)(pnpm-lock\.yaml|pnpm-workspace\.yaml)$' <<< "$files"; then
+            echo "renderer=true" >> "$GITHUB_OUTPUT"; else echo "renderer=false" >> "$GITHUB_OUTPUT"; fi
           # Rust: the Tauri core, the Cargo workspace, fixtures the adapter tests read, the types it
           # generates (so a hand edit there is caught), this file.
           if grep -qE '^(apps/desktop/src-tauri/|fixtures/|packages/core/src/generated/|\.cargo/|\.github/workflows/ci\.yml$)|(^|/)(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$' <<< "$files"; then
@@ -69,6 +73,33 @@ jobs:
         run: pnpm typecheck
       - if: steps.has.outputs.lock == 'true'
         run: pnpm test
+      - if: steps.has.outputs.lock == 'true'
+        run: pnpm --filter @openticker/core build:playground
+
+  goldens:
+    # Renderer golden images (PNG) in headless Chromium. The references are macOS renders (the
+    # clean style uses system fonts), so this runs on macOS, and only when the renderer can change.
+    name: Renderer goldens (macOS)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.renderer == 'true') }}
+    # Pinned: the clean style's system font changes between macOS releases, which would break the
+    # references with no code change. Move up deliberately, regenerating the goldens (-u).
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @openticker/core exec playwright install chromium
+      - run: pnpm --filter @openticker/core test:browser
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-diffs
+          path: packages/core/.vitest/attachments/
 
   rust:
     name: Rust (${{ matrix.os }})

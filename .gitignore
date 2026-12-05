@@ -13,9 +13,11 @@ coverage/
 target/
 apps/desktop/src-tauri/gen/schemas/
 
-# Renderer snapshot diffs (the golden images themselves are committed)
-**/__snapshots__/**/*.diff.png
-**/__snapshots__/**/*.actual.png
+# Vitest browser-mode attachments (screenshot diffs); the references in __screenshots__ are committed
+.vitest/
+
+# The playground build (pnpm --filter @openticker/core build:playground)
+dist-playground/
 screenshots/
 
 # Local app data

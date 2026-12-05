@@ -8,5 +8,9 @@ packages:
 
 # Shared tool versions, referenced from package.json as "catalog:".
 catalog:
+  "@vitest/browser": 5.1.2
+  "@vitest/browser-playwright": 5.1.2
+  playwright: 1.65.2
   typescript: ~6.0.3
-  vitest: ^5.1.2
+  vite: ^8.4.1
+  vitest: 5.1.2
