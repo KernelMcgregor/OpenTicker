@@ -27,6 +27,15 @@ export class ItemStore {
     return changed;
   }
 
+  /** The items of every source whose data has gone stale by `now` (ms): drawn dimmed. */
+  stale(now: number): Set<TickerItem> {
+    const stale = new Set<TickerItem>();
+    for (const update of this.sources.values()) {
+      if (now >= update.staleAfter) for (const item of update.items) stale.add(item);
+    }
+    return stale;
+  }
+
   /** Every item, source by source in arrival order (module order from config.json comes with #32). */
   items(): TickerItem[] {
     return [...this.sources.values()].flatMap((update) => update.items);

@@ -85,6 +85,8 @@ export interface Scene {
   readonly height: number;
   readonly style: LedStyle | "clean";
   readonly items?: readonly TickerItem[];
+  /** Items drawn stale (dimmed, with a mark): by id. */
+  readonly stale?: readonly string[];
   /** Scroll offset in LEDs for the golden image, so each item kind shows up in one. */
   readonly offset?: number;
 }
@@ -137,6 +139,25 @@ export const SCENES: readonly Scene[] = [
     items: EDGE_ITEMS,
     offset: 200,
   },
+  // Stale items (design.md): the clocks fresh, the game and a quote stale, in both styles.
+  {
+    name: "led-amber-16-stale",
+    rows: 16,
+    width: 960,
+    height: 48,
+    style: flat,
+    stale: ["g1", "q1"],
+    offset: 300,
+  },
+  {
+    name: "clean-16-stale",
+    rows: 16,
+    width: 960,
+    height: 48,
+    style: "clean",
+    stale: ["g1", "q1"],
+    offset: 300,
+  },
   // The clean style at a strip and at 24 px.
   { name: "clean-16", rows: 16, width: 480, height: 48, style: "clean" },
   { name: "clean-16-quotes", rows: 16, width: 960, height: 48, style: "clean", offset: 560 },
@@ -167,12 +188,13 @@ export function sceneRenderer(canvas: HTMLCanvasElement, scene: Scene) {
     scene.style === "clean"
       ? new CleanTarget(ctx, fb.cols, fb.rows, canvas.width, canvas.height, font)
       : new LedTarget(fb, font);
-  const width = paintStrip(target, items, fb.cols, GOLDEN_NOW);
+  const stale = new Set(items.filter((item) => scene.stale?.includes(item.id)));
+  const width = paintStrip(target, items, fb.cols, GOLDEN_NOW, stale);
 
   /** Draws the strip moved `offset` LEDs left. Returns the content width. */
   return (offset: number, now: Date = GOLDEN_NOW): number => {
     target.clear();
-    paintStrip(target, items, 1 - offset, now);
+    paintStrip(target, items, 1 - offset, now, stale);
     if (scene.style !== "clean") compositor.draw(ctx, fb, scene.style, canvas.width, canvas.height);
     return width;
   };

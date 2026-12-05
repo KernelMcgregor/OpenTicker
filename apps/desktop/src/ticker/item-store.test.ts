@@ -63,4 +63,17 @@ describe("ItemStore", () => {
     // The same update twice (event and snapshot) lays the strip out once.
     expect(store.apply(update("news", ["n"], 5))).toBe(false);
   });
+
+  it("knows which items are stale", () => {
+    const store = new ItemStore();
+    store.apply(update("clocks", ["c"], 1, 1_000)); // stale after 2000
+    store.apply(update("news", ["n"], 2, 5_000)); // stale after 6000
+    const ids = (now: number) => [...store.stale(now)].map((i) => i.id);
+    expect(ids(1_999)).toEqual([]);
+    expect(ids(2_000)).toEqual(["c"]);
+    expect(ids(6_000)).toEqual(["c", "n"]);
+    // Fresh data clears it.
+    store.apply(update("clocks", ["c2"], 3, 7_000));
+    expect(ids(7_500)).toEqual(["n"]);
+  });
 });

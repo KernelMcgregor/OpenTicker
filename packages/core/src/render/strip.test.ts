@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import font5x7 from "../../../../assets/fonts/5x7.bdf?raw";
 import { parseBdf } from "../led/bdf";
 import { Framebuffer } from "../led/framebuffer";
+import { STALE_DOT } from "../led/sprites";
 import type { TickerItem } from "../types";
-import { paintStrip } from "./strip";
+import { paintStrip, STALE_BRIGHTNESS, STALE_MARK_GAP } from "./strip";
 import { LedTarget } from "./target";
 
 const font = parseBdf(font5x7);
@@ -35,6 +36,48 @@ const items: TickerItem[] = [
 ];
 
 describe("paintStrip", () => {
+  it("draws a stale item at half brightness with a mark after it, and only that item", () => {
+    const [clock, quote] = items as [TickerItem, TickerItem];
+    const brightest = (fb: Framebuffer, from: number, to: number) => {
+      let max = 0;
+      for (let x = from; x < to; x++)
+        for (let y = 0; y < fb.rows; y++) {
+          const i = (y * fb.cols + x) * 3;
+          max = Math.max(max, fb.data[i] ?? 0, fb.data[i + 1] ?? 0, fb.data[i + 2] ?? 0);
+        }
+      return max;
+    };
+    const fresh = new Framebuffer(200, 8);
+    const freshWidth = paintStrip(new LedTarget(fresh, font), [clock], 0, NOON_UTC);
+    const dimmed = new Framebuffer(200, 8);
+    const staleWidth = paintStrip(
+      new LedTarget(dimmed, font),
+      [clock],
+      0,
+      NOON_UTC,
+      new Set([clock]),
+    );
+    // The mark sits right against the item, raised: lit at the top, nothing at the middle row
+    // where the separator dot would be.
+    expect(staleWidth - freshWidth).toBe(STALE_MARK_GAP + STALE_DOT.width);
+    const markX = freshWidth + STALE_MARK_GAP;
+    expect(dimmed.isLit(markX, 1)).toBe(true);
+    expect(dimmed.isLit(markX, 4)).toBe(false);
+    expect(brightest(dimmed, 0, freshWidth)).toBe(
+      Math.round(brightest(fresh, 0, freshWidth) * STALE_BRIGHTNESS),
+    );
+    // Only the stale item dims: the quote after it is at full brightness.
+    const both = new Framebuffer(400, 8);
+    const end = paintStrip(
+      new LedTarget(both, font),
+      [clock, quote],
+      0,
+      NOON_UTC,
+      new Set([clock]),
+    );
+    expect(brightest(both, end - 20, end)).toBeGreaterThan(200);
+  });
+
   it("draws items in a row with separators, pixel for pixel", () => {
     const fb = new Framebuffer(150, 8);
     const target = new LedTarget(fb, font);

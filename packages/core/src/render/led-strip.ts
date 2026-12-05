@@ -13,6 +13,7 @@ export class LedStrip {
   private tape: Framebuffer;
   private target: LedTarget;
   private items: readonly TickerItem[] = [];
+  private stale: ReadonlySet<TickerItem> = new Set();
   private viewCols = 1;
   private width = 0;
   private minute = -1;
@@ -34,9 +35,18 @@ export class LedStrip {
     return this.tape;
   }
 
-  /** Paints `items` for a window `viewCols` LEDs wide; returns the content width in LEDs. */
-  layout(viewCols: number, items: readonly TickerItem[], now: Date): number {
+  /**
+   * Paints `items` for a window `viewCols` LEDs wide, those in `stale` dimmed; returns the content
+   * width in LEDs.
+   */
+  layout(
+    viewCols: number,
+    items: readonly TickerItem[],
+    now: Date,
+    stale: ReadonlySet<TickerItem> = new Set(),
+  ): number {
     this.items = items;
+    this.stale = stale;
     this.viewCols = Math.max(1, Math.ceil(viewCols));
     this.build(now);
     return this.width;
@@ -56,7 +66,7 @@ export class LedStrip {
   private build(now: Date): void {
     const measure = new LedTarget(new Framebuffer(1, this.rows), this.font);
     // Measured by painting just off a board, where nothing is drawn.
-    this.width = paintStrip(measure, this.items, 1, now);
+    this.width = paintStrip(measure, this.items, 1, now, this.stale);
     this.period = this.width + this.gap;
     // One extra column, so the window's partial right-hand LED is there at every offset.
     const cols = this.period + this.viewCols + 1;
@@ -67,7 +77,7 @@ export class LedStrip {
     this.tape.clear();
     // Repeat the content so even a short strip fills the window at any offset.
     for (let x = 0; this.period > 0 && x < this.tape.cols; x += this.period) {
-      paintStrip(this.target, this.items, x, now);
+      paintStrip(this.target, this.items, x, now, this.stale);
     }
     this.minute = Math.floor(now.getTime() / 60_000);
   }
