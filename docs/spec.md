@@ -266,6 +266,7 @@ export default defineSource({
 });
 ```
 
+- A plugin's config comes from `config.json`; until a user sets one, its `configSchema`'s standard `default` is used.
 - `ctx.http` goes through the core (rate limits, cache, allowed hosts). Plugins run in a Web Worker with no `fetch`, DOM or Tauri access (ADR 0014).
 - A plugin never reads a key: it names one in a request (`ctx.http.getJson(url, { auth: { secret: "apiKey", header: "X-Api-Key" } })`) and the core adds it from the keychain, for the plugin's declared hosts only (ADR 0008, ADR 0014).
 - Built-in plugins use exactly this API, so they double as examples.

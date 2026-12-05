@@ -3,6 +3,7 @@ pub mod hotkey;
 pub mod model;
 pub mod net;
 pub mod plugins;
+pub mod runtime;
 pub mod scheduler;
 pub mod secrets;
 pub mod tray;
@@ -59,6 +60,85 @@ fn ticker_paused(state: tauri::State<'_, PauseState>) -> bool {
     state.get()
 }
 
+/// `ctx.http` for the plugin worker (ADR 0014): the bridge checks the request id and the plugin's
+/// hosts.
+#[tauri::command]
+async fn plugin_http(
+    core: tauri::State<'_, runtime::CoreState>,
+    request_id: String,
+    url: String,
+    read_as: plugins::contract::ReadAs,
+    auth: Option<plugins::contract::HttpAuth>,
+) -> Result<serde_json::Value, plugins::contract::HttpErrorData> {
+    use plugins::contract::{HttpErrorData, HttpErrorKind};
+    let bridge = core
+        .bridge()
+        .ok_or_else(|| HttpErrorData::new(HttpErrorKind::Network, "the core isn't ready"))?;
+    bridge.http(&request_id, &url, read_as, auth).await
+}
+
+/// The plugin worker's result for a fetch.
+#[tauri::command]
+fn plugin_result(
+    core: tauri::State<'_, runtime::CoreState>,
+    request_id: String,
+    result: plugins::contract::PluginResult,
+) -> Result<(), String> {
+    core.bridge()
+        .ok_or("the core isn't ready")?
+        .result(&request_id, result)
+}
+
+/// The ticker page's plugin host is listening for fetches. Async, so it runs in the tokio runtime
+/// that the scheduler spawns its tasks on.
+#[tauri::command]
+async fn plugin_host_ready(core: tauri::State<'_, runtime::CoreState>) -> Result<(), String> {
+    core.host_ready();
+    Ok(())
+}
+
+/// Builds the data core off the main thread (opening the cache can rename a bad file) and hands it
+/// to `CoreState`.
+fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    use tauri::{Emitter, Manager};
+    let cache_path = app.path().app_data_dir()?.join("cache.sqlite");
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let cache = match tokio::task::spawn_blocking(move || cache::Cache::open(&cache_path)).await
+        {
+            Ok(cache) => std::sync::Arc::new(cache),
+            Err(err) => {
+                eprintln!("opening the cache failed: {err}");
+                return;
+            }
+        };
+        let http = match net::HttpClient::new() {
+            Ok(http) => std::sync::Arc::new(http.with_cache(std::sync::Arc::clone(&cache))),
+            Err(err) => {
+                eprintln!("the HTTP client didn't start: {err}");
+                return;
+            }
+        };
+        let dispatch: plugins::Dispatch = {
+            let app = app.clone();
+            std::sync::Arc::new(move |request| {
+                if let Err(err) = app.emit_to(TICKER_WINDOW, "plugin:fetch", request) {
+                    eprintln!("sending a plugin fetch failed: {err}");
+                }
+            })
+        };
+        // Until the event bus (#31) sends items to the ticker.
+        let sink: scheduler::Sink = std::sync::Arc::new(|update| {
+            let cached = if update.cached { " (cached)" } else { "" };
+            eprintln!("{}: {} items{cached}", update.source, update.items.len());
+        });
+        let core = runtime::Core::new(cache, http, dispatch, sink);
+        app.state::<runtime::CoreState>()
+            .set_core(std::sync::Arc::new(core));
+    });
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use tauri::Manager;
@@ -71,7 +151,12 @@ pub fn run() {
                 .app_name(LOGIN_ITEM)
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![ticker_paused])
+        .invoke_handler(tauri::generate_handler![
+            ticker_paused,
+            plugin_http,
+            plugin_result,
+            plugin_host_ready
+        ])
         .setup(|app| {
             // Live in the menu bar only: no Dock icon, no app-switcher entry (spec, "How it runs").
             #[cfg(target_os = "macos")]
@@ -80,6 +165,8 @@ pub fn run() {
             // save through it.
             app.manage(Store::new(app.handle())?);
             app.manage(PauseState::default());
+            app.manage(runtime::CoreState::default());
+            start_core(app.handle())?;
             let store = app.state::<Store>();
             // The ticker starts hidden (tauri.conf.json) so it never flashes in the wrong place.
             for label in PLACED_WINDOWS {
