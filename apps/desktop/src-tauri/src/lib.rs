@@ -1,5 +1,6 @@
 pub mod cache;
 pub mod config;
+pub mod fixtures;
 pub mod hotkey;
 pub mod model;
 pub mod net;

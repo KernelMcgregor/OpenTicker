@@ -12,7 +12,8 @@
     "format": "biome format --write .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "gen:types": "node -e \"require('fs').rmSync('packages/core/src/generated',{recursive:true,force:true})\" && cargo test -p open-ticker export_bindings --quiet"
+    "gen:types": "node -e \"require('fs').rmSync('packages/core/src/generated',{recursive:true,force:true})\" && cargo test -p open-ticker export_bindings --quiet",
+    "fixtures:record": "cargo run -q -p open-ticker --example fixtures_record --"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
