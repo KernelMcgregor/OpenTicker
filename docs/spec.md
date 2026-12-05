@@ -184,7 +184,7 @@ Open Ticker is a Tauri v2 app: a Rust core does all fetching, caching and schedu
 
 ![Open Ticker architecture: sources, Rust core, two webviews](images/architecture.png)
 
-Data flows one way: sources → core → plugin host → items → ticker. Settings flow back only through the config file.
+Data flows one way: sources → core (HTTP) → plugin worker (parse) → core (validate, cache) → `items:updated` → ticker (ADR 0014). Settings flow back only through the config file.
 
 ### Stack
 
@@ -256,7 +256,8 @@ export default defineSource({
 });
 ```
 
-- `ctx.http` goes through the core (rate limits, cache, allowed hosts). `ctx.secrets.get("apiKey")` reads from the keychain.
+- `ctx.http` goes through the core (rate limits, cache, allowed hosts). Plugins run in a Web Worker with no `fetch`, DOM or Tauri access (ADR 0014).
+- A plugin never reads a key: it names one in a request (`ctx.http.getJson(url, { auth: { secret: "apiKey", header: "X-Api-Key" } })`) and the core adds it from the keychain, for the plugin's declared hosts only (ADR 0008, ADR 0014).
 - Built-in plugins use exactly this API, so they double as examples.
 
 ### The config file

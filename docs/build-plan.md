@@ -4,7 +4,7 @@ Build in thin, working phases. Each phase ends with something you can run, a gre
 
 The MVP is phase 4: a ticker you can leave across the top of your screen all day, showing clocks, weather and headlines in the LED style. How we get there, and the open decisions on the way: [mvp-plan.md](mvp-plan.md).
 
-**Status (2026-12-04):** Phase 0 is done. Current phase: **Phase 1**.
+**Status (2026-12-05):** Phases 0–2 are done. Current phase: **Phase 3**.
 
 ## Phase 0 — Project setup (1–2 days)
 
@@ -64,6 +64,7 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 3. Disk cache: SQLite via `rusqlite` or one JSON file per source in the app data folder, storing the response and fetch time.
 4. Scheduler: one async task per enabled source on `tokio`; each source returns its next refresh interval, so live games can speed up and idle sources slow down.
 5. Secrets: API keys stored in the OS keychain with `keyring-core` and the native macOS / Windows stores (the pieces of the `keyring` crate), never in the config file.
+5a. Plugin host v0 (ADR 0014): built-in plugins run in a Web Worker in the ticker window; the scheduler asks it to run a plugin's `fetch`, and `ctx.http` calls go to Rust, which checks the plugin's `plugin.json` hosts and fetches through the shared client. Sub-steps: the manifest in Rust (#117), the SDK's `defineSource()` and `ctx` (#152), the Rust bridge (#153), the worker host (#154).
 6. Event bus: the core emits `items:updated` with the source id and its items; the ticker window subscribes with `listen()`.
 7. Config: one `config.json` in the app config folder, validated on load, watched for changes and re-applied live.
 8. Fixture recorder: `pnpm fixtures:record <plugin>` saves real responses through the core's HTTP client into `fixtures/<plugin>/`, for adapter tests. Run by hand only, never in CI.
@@ -72,7 +73,7 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 ## Phase 4 — First real modules (1 week)
 
 1. **Clocks:** a list of `{label, tz}` entries, formatted with `Intl.DateTimeFormat`; ticks locally every second.
-2. **Headlines (RSS / Atom):** parse with the `feed-rs` crate; the default feeds from `docs/data-sources.md` (Google News Top, AP, NPR, BBC, Politico); per-feed source tag and color; dedupe near-identical titles; round-robin mix; age filter.
+2. **Headlines (RSS / Atom):** parsed by `feed-rs` in the Rust core behind `ctx.http.getFeed` (ADR 0014); the default feeds from `docs/data-sources.md` (Google News Top, AP, NPR, BBC, Politico); per-feed source tag and color; dedupe near-identical titles; round-robin mix; age filter.
 3. **Hacker News:** an optional feed via the official API: top story ids, then the first 25 items in parallel.
 4. **Weather:** look up a city with Open-Meteo geocoding once, store lat / lon, then fetch current and daily forecast; map weather codes to pixel icons.
 5. Click handling: clicking a headline opens its URL with `tauri-plugin-opener`.
@@ -125,7 +126,7 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 
 1. Publish `@openticker/plugin-sdk` with types, `defineSource()`, item builders and a local test runner that prints items in the terminal.
 2. Load plugins from `~/.openticker/plugins`: read `plugin.json`, show its permissions, ask the user to enable it.
-3. Run plugin code in a sandbox: a hidden webview or a Web Worker with no DOM access, talking to the core by messages; network only through the core's `fetch` for allowed domains.
+3. Run plugin code in a sandbox: the Web Worker boundary from ADR 0014, hardened: one worker per plugin, no DOM, network only through `ctx.http` for the hosts in its `plugin.json`.
 4. Hot-reload plugins on file change.
 5. Generic JSON plugin: URL + JSONPath field mapping, no code.
 6. Docs: "Write your first plugin in 10 minutes" with a worked example (for example an F1 next-race countdown).
