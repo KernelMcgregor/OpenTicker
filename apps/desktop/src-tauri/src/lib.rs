@@ -102,6 +102,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shipped_csp_is_strict() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let security = &conf["app"]["security"];
+        let directive = |policy: &str, name: &str| {
+            security[policy][name]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        const IPC: &str = "'self' ipc: http://ipc.localhost";
+        // Only the core talks to the network (ADR 0005): the webviews reach nothing but IPC, and
+        // images come from the page or the core as data, never straight from the web.
+        assert_eq!(directive("csp", "connect-src"), IPC);
+        assert_eq!(directive("csp", "script-src"), "'self'");
+        assert_eq!(directive("csp", "img-src"), "'self' data:");
+        assert_eq!(directive("csp", "object-src"), "'none'");
+        assert_eq!(directive("csp", "default-src"), "'self'");
+        // Dev only adds Vite's inline refresh script and its reload socket.
+        assert_eq!(
+            directive("devCsp", "connect-src"),
+            format!("{IPC} ws://localhost:1420")
+        );
+        assert_eq!(directive("devCsp", "img-src"), "'self' data:");
+        assert_eq!(directive("devCsp", "default-src"), "'self'");
+        for policy in ["csp", "devCsp"] {
+            let all = security[policy].to_string();
+            assert!(!all.contains("unsafe-eval"), "{policy}: {all}");
+            assert!(
+                !all.contains("https:") && !all.contains('*'),
+                "{policy}: {all}"
+            );
+        }
+    }
+
+    #[test]
     fn login_item_is_reverse_dns_and_separate_for_dev_builds() {
         assert!(LOGIN_ITEM.starts_with("dev.openticker.desktop"));
         assert!(!LOGIN_ITEM.contains(' '));
