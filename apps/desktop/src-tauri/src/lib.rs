@@ -1,3 +1,5 @@
+pub mod tray;
+
 /// Label of the ticker window, as declared in `tauri.conf.json`.
 pub const TICKER_WINDOW: &str = "ticker";
 /// Label of the settings window, as declared in `tauri.conf.json`.
@@ -6,6 +8,25 @@ pub const SETTINGS_WINDOW: &str = "settings";
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            // Live in the menu bar only: no Dock icon, no app-switcher entry (spec, "How it runs").
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            tray::build(app.handle())?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing a window (Alt+F4, the red button) only hides it, so the tray can show it
+            // again; quitting is in the tray.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && [TICKER_WINDOW, SETTINGS_WINDOW].contains(&window.label())
+            {
+                api.prevent_close();
+                if let Err(err) = window.hide() {
+                    eprintln!("hiding {} failed: {err}", window.label());
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running Open Ticker");
 }
