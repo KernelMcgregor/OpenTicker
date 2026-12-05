@@ -29,7 +29,7 @@ label "area: plugin sdk"    "bfd4f2" "Plugin SDK, third-party plugin loading and
 label "area: release"       "d93f0b" "Packaging, signing, notarization, auto-update, release workflow"
 label "area: project"       "ededed" "README, docs, licence, repo tooling, landing page"
 label "epic"                "3e4b9e" "A parent issue; its sub-issues are the PRs"
-label "status: agent working" "f9d0c4" "An agent is on this issue now (card in In Progress)"
+label "status: agent working" "f9d0c4" "An agent is on this issue now"
 label "needs owner"         "b60205" "A decision or action only the owner can take"
 label "bug"                 "d73a4a" "Something isn't working"
 label "enhancement"         "a2eeef" "New feature or request"
@@ -81,10 +81,6 @@ done
 
 cat <<MSG
 
-Done. Two things the script can't do:
-  1. Create a GitHub Projects board named "Open Ticker" (columns: Backlog, Todo, In Progress,
-     In Review, Done) under your account, and add this repo's issues to it (Settings > Workflows >
-     "Auto-add to project").
-  2. Add repository secrets: PROJECT_TOKEN (classic token, repo + project scopes) and
-     CLAUDE_CODE_OAUTH_TOKEN (from "claude setup-token").
+Done. One thing the script can't do: add the repository secret CLAUDE_CODE_OAUTH_TOKEN
+(from "claude setup-token") so Claude can review PRs.
 MSG

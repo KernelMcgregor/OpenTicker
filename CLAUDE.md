@@ -38,19 +38,20 @@ If a request conflicts with the spec, stop and ask. If a decision changes the sp
 7. **Review before opening the PR.** Run the `spec-reviewer` agent on the diff. Resolve blockers first; CI and the Claude review on the PR come after.
 8. **Check both platforms** for anything native (windows, tray, transparency, paths, keychain): CI runs macOS and Windows; say in the PR what you could and couldn't test by hand.
 
-## Issues and the project board
+## Issues
 
-Work is tracked in GitHub issues on one project board, **Open Ticker** (the owner's GitHub Projects board), with columns **Backlog → Todo → In Progress → In Review → Done**. `scripts/bootstrap-github.sh` creates the labels, milestones and first issues.
+Work is tracked in GitHub issues, grouped by milestone (one per build phase). There is no project board: the issue list, its labels and the linked PRs show where everything stands. `scripts/bootstrap-github.sh` creates the labels, milestones and first issues.
 
-**You move cards through labels and PRs.** Claude Code sessions can't reach GitHub's Projects API, so `.github/workflows/project-board.yml` moves cards when you do these steps. Never skip one.
+Keep an issue's state honest with these steps. Never skip one.
 
-| You do | The card moves to |
+| When you | Do this |
 | --- | --- |
-| Add `status: agent working` to the issue | **In Progress** |
-| Open the PR (not a draft) saying `Closes #N` | **In Review**, and the label comes off by itself |
-| The PR merges | **Done**, and the issue closes |
-| Stop or get blocked: comment why, then remove `status: agent working` | **Todo** |
-| Close the PR without merging, or turn it back into a draft | **Todo** (or In Progress if the label is still on) |
+| Start an issue | Add `status: agent working` and comment your plan |
+| Open the PR (not a draft) | Say `Closes #N` in it, then remove `status: agent working` |
+| Stop or get blocked | Comment why, then remove `status: agent working` |
+| Close a PR without merging | Comment on the issue why |
+
+Merging the PR into `main` closes the issue.
 
 Only `Closes`, `Fixes` or `Resolves` followed by `#N` link a PR to an issue. Write one per issue (`Closes #12, closes #13`). `Part of #N` links nothing; use it only for an epic or an issue the PR doesn't finish.
 
@@ -60,7 +61,7 @@ Only `Closes`, `Fixes` or `Resolves` followed by `#N` link a PR to an issue. Wri
 | --- | --- |
 | `area: …` (below) | Which part of the product. Every issue gets at least one. |
 | `epic` | A parent issue (one per phase); its sub-issues are the PRs. Never work on an epic directly. |
-| `status: agent working` | An agent is on this issue now. Add it when you start; it comes off when your PR opens. |
+| `status: agent working` | An agent is on this issue now. Add it when you start; remove it when your PR opens or you stop. |
 | `needs owner` | A decision or action only the owner can take. Add it with a comment asking the question; never remove it yourself. |
 | `bug`, `enhancement`, `documentation` | The kind of work. One per issue. |
 

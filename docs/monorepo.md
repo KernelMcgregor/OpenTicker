@@ -28,7 +28,7 @@ open-ticker/
 ├── .claude/
 │   ├── skills/              # project-specific skills
 │   └── agents/              # sub-agent definitions (spec-reviewer)
-├── .github/workflows/       # CI, Claude review, project board, branch cleanup
+├── .github/workflows/       # CI, Claude review, branch cleanup
 ├── CLAUDE.md / AGENTS.md    # rules for AI coding agents
 ├── package.json             # pnpm workspace root
 ├── pnpm-workspace.yaml
