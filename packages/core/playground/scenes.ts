@@ -74,6 +74,28 @@ export const EDGE_ITEMS: readonly TickerItem[] = [
   },
 ];
 
+/** Clocks with seconds, in 24- and 12-hour form. */
+export const SECONDS_ITEMS: readonly TickerItem[] = [
+  {
+    ...base,
+    id: "s1",
+    kind: "clock",
+    label: "LONDON",
+    tz: "Europe/London",
+    hour12: false,
+    seconds: true,
+  },
+  {
+    ...base,
+    id: "s2",
+    kind: "clock",
+    label: "NYC",
+    tz: "America/New_York",
+    hour12: true,
+    seconds: true,
+  },
+];
+
 /** A fixed time, so clock items draw the same in every golden. */
 export const GOLDEN_NOW = new Date("2026-12-05T12:34:00Z");
 
@@ -120,6 +142,15 @@ export const SCENES: readonly Scene[] = [
     height: 48,
     style: { ...flat, color: LED_COLORS.green },
     offset: 940,
+  },
+  // Clocks showing seconds, 24- and 12-hour.
+  {
+    name: "led-amber-16-seconds",
+    rows: 16,
+    width: 960,
+    height: 48,
+    style: flat,
+    items: SECONDS_ITEMS,
   },
   // Edge cases: a 3-digit score, and a long headline clipped at the right edge.
   {

@@ -7,4 +7,8 @@ export type ClockItem = { label: string,
 /**
  * IANA time zone, e.g. `"Europe/Rome"`.
  */
-tz: string, hour12: boolean, };
+tz: string, hour12: boolean, 
+/**
+ * Show seconds too, so the renderer ticks every second. Missing means no.
+ */
+seconds?: boolean, };

@@ -206,12 +206,15 @@ pub enum TempUnit {
 /// A world clock; the renderer formats the time itself.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct ClockItem {
     pub label: String,
     /// IANA time zone, e.g. `"Europe/Rome"`.
     pub tz: String,
     pub hour12: bool,
+    /// Show seconds too, so the renderer ticks every second. Missing means no.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<bool>,
 }
 
 /// The item kinds this version knows, as `kind` values. Kept in step with `ItemContent` by a
@@ -495,8 +498,21 @@ mod tests {
                 label: "TOKYO".into(),
                 tz: "Asia/Tokyo".into(),
                 hour12: false,
+                seconds: None,
             })),
             with(json!({ "kind": "clock", "label": "TOKYO", "tz": "Asia/Tokyo", "hour12": false })),
+        );
+        assert_json(
+            &item(ItemContent::Clock(ClockItem {
+                label: "TOKYO".into(),
+                tz: "Asia/Tokyo".into(),
+                hour12: true,
+                seconds: Some(true),
+            })),
+            with(
+                json!({ "kind": "clock", "label": "TOKYO", "tz": "Asia/Tokyo", "hour12": true,
+                          "seconds": true }),
+            ),
         );
         assert_json(
             &item(ItemContent::Text(TextItem {

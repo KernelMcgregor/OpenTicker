@@ -9,14 +9,25 @@
   "minRefreshMs": 60000,
   "configSchema": {
     "type": "object",
+    "additionalProperties": false,
     "properties": {
+      "hour12": {
+        "type": "boolean",
+        "default": false
+      },
+      "seconds": {
+        "type": "boolean",
+        "default": false
+      },
       "zones": {
         "type": "array",
         "items": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "label": {
               "type": "string",
+              "minLength": 1,
               "maxLength": 16
             },
             "tz": {
@@ -38,8 +49,8 @@
           "tz": "America/New_York"
         },
         {
-          "label": "ROME",
-          "tz": "Europe/Rome"
+          "label": "LONDON",
+          "tz": "Europe/London"
         },
         {
           "label": "TOKYO",

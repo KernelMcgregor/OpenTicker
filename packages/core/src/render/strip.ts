@@ -17,11 +17,11 @@ const cap = (text: string) => {
   return chars.length > MAX_TEXT ? `${chars.slice(0, MAX_TEXT - 1).join("")}…` : text;
 };
 
-/** Formatters by `tz|hour12`, built once: a scrolling strip repaints clocks ~40 times a second. */
+/** Formatters by `tz|hour12|seconds`, built once: a strip repaints clocks every minute or second. */
 const formatters = new Map<string, Intl.DateTimeFormat | null>();
 
-function clockText(tz: string, hour12: boolean, now: Date): string {
-  const key = `${tz}|${hour12}`;
+function clockText(tz: string, hour12: boolean, seconds: boolean, now: Date): string {
+  const key = `${tz}|${hour12}|${seconds}`;
   let format = formatters.get(key);
   if (format === undefined) {
     try {
@@ -29,6 +29,7 @@ function clockText(tz: string, hour12: boolean, now: Date): string {
         timeZone: tz,
         hour: "2-digit",
         minute: "2-digit",
+        ...(seconds && { second: "2-digit" }),
         hour12,
       });
     } catch {
@@ -36,7 +37,7 @@ function clockText(tz: string, hour12: boolean, now: Date): string {
     }
     formatters.set(key, format);
   }
-  return format ? format.format(now) : "--:--";
+  return format ? format.format(now) : seconds ? "--:--:--" : "--:--";
 }
 
 /** How bright a stale item is drawn (design.md: 50%). */
@@ -115,7 +116,7 @@ export function paintStrip(
       }
       case "clock":
         text(`${cap(item.label)} `, LABEL);
-        text(clockText(item.tz, item.hour12, now), VALUE);
+        text(clockText(item.tz, item.hour12, item.seconds === true, now), VALUE);
         break;
       case "text":
         text(cap(item.text), VALUE);

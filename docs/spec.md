@@ -150,7 +150,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
    1. One or more places: current temperature, condition icon, high / low, precipitation chance.
    2. °F / °C setting; optional short forecast card.
 6. **World clocks**
-   1. Any list of cities or time zones, each with a label; 12 / 24-hour setting; seconds optional.
+   1. Any list of cities or time zones, each with a label; 12 / 24-hour setting (24-hour by default, per clock or for all); seconds optional (off by default; on, the board ticks every second).
    2. Optional "market open" and "day / night" indicator per city.
 7. **Custom text**: fixed messages, countdowns ("Opening Day in 12 days"), dates.
 8. **Later:** fantasy scores, calendar events, crypto via a separate source, sports standings, F1 / golf leaderboards, system stats, Home Assistant sensors.
@@ -221,7 +221,7 @@ type TickerItem = {
   | { kind: "quote"; symbol: string; price: number; change: number; changePct: number; marketState: string }
   | { kind: "headline"; feed: string; title: string; age?: string }
   | { kind: "weather"; place: string; temp: number; unit: "F" | "C"; icon: Icon; hi?: number; lo?: number }
-  | { kind: "clock"; label: string; tz: string; hour12: boolean }
+  | { kind: "clock"; label: string; tz: string; hour12: boolean; seconds?: boolean }
   | { kind: "text"; text: string; icon?: Icon }
 );
 ```
@@ -288,9 +288,9 @@ One `config.json` in the app's config folder (on macOS `~/Library/Application Su
                "led": { "color": "amber", "dot": "round", "glow": 0, "unlit": 0.08 } },
   "refreshSpeed": "normal",
   "modules": [
-    { "plugin": "clocks", "enabled": true, "config": { "zones": [
-        { "label": "NYC", "tz": "America/New_York" },
-        { "label": "ROME", "tz": "Europe/Rome" },
+    { "plugin": "clocks", "enabled": true, "config": { "hour12": false, "seconds": false, "zones": [
+        { "label": "NYC", "tz": "America/New_York", "hour12": true },
+        { "label": "LONDON", "tz": "Europe/London" },
         { "label": "TOKYO", "tz": "Asia/Tokyo" } ] } },
     { "plugin": "espn-scores", "enabled": true, "config": {
         "leagues": [ { "sport": "football", "id": "nfl" }, { "sport": "hockey", "id": "nhl" } ],

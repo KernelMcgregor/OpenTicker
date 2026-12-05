@@ -104,5 +104,26 @@ describe("LedStrip", () => {
     expect(strip.tick(new Date("2026-12-05T09:59:50Z"))).toBe("same");
     // "09:59 AM" -> "10:00 AM": same width (zero-padded), so a repaint, not a relayout.
     expect(strip.tick(new Date("2026-12-05T10:00:01Z"))).toBe("repaint");
+    expect(strip.tickMs).toBe(60_000);
+  });
+
+  it("repaints every second while a clock shows seconds", () => {
+    const strip = new LedStrip(font, 8);
+    const clock: TickerItem = {
+      ...base,
+      id: "c",
+      kind: "clock",
+      label: "X",
+      tz: "UTC",
+      hour12: false,
+      seconds: true,
+    };
+    strip.layout(40, [clock], new Date("2026-12-05T09:59:10.100Z"));
+    expect(strip.tickMs).toBe(1_000);
+    expect(strip.tick(new Date("2026-12-05T09:59:10.900Z"))).toBe("same");
+    expect(strip.tick(new Date("2026-12-05T09:59:11.000Z"))).toBe("repaint");
+    strip.layout(40, [{ ...clock, seconds: false }], new Date("2026-12-05T09:59:12Z"));
+    expect(strip.tickMs).toBe(60_000);
+    expect(strip.tick(new Date("2026-12-05T09:59:13Z"))).toBe("same");
   });
 });

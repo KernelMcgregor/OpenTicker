@@ -17,6 +17,7 @@ fn item(id: &str) -> TickerItem {
             label: "ROME".into(),
             tz: "Europe/Rome".into(),
             hour12: false,
+            seconds: None,
         }),
     }
 }
