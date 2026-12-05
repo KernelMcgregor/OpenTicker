@@ -3,10 +3,11 @@
 //! ticker page's plugin host says it's ready, whichever comes last, so no fetch is sent before
 //! anything listens.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
-use crate::cache::Cache;
+use crate::cache::{Cache, now_ms};
+use crate::model::config::Config;
 use crate::model::manifest::PluginManifest;
 use crate::net::HttpClient;
 use crate::plugins::{self, Bridge, Dispatch, WorkerSource};
@@ -15,43 +16,67 @@ use crate::scheduler::{Scheduler, Sink, Update};
 /// The latest update per source, so a ticker page that (re)loads gets everything at once
 /// (`items_snapshot`) instead of waiting for each source's next refresh.
 #[derive(Default)]
-pub struct Board(Mutex<BTreeMap<String, Update>>);
+pub struct Board(Mutex<BoardInner>);
+
+#[derive(Default)]
+struct BoardInner {
+    latest: BTreeMap<String, Update>,
+    next_seq: u64,
+}
 
 impl Board {
-    fn latest(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Update>> {
+    fn inner(&self) -> std::sync::MutexGuard<'_, BoardInner> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Keeps `update` as its source's latest, unless one fetched later is already there.
-    pub fn record(&self, update: &Update) {
-        let mut latest = self.latest();
-        if latest
-            .get(&update.source)
-            .is_none_or(|old| old.fetched_at <= update.fetched_at)
-        {
-            latest.insert(update.source.clone(), update.clone());
-        }
+    /// Stamps `update` with the next sequence number, keeps it as its source's latest, and returns
+    /// it for sending. Arrival order decides what's newest, never the wall clock (#164): cached
+    /// items republished after a source comes back on replace the empty update that cleared it.
+    pub fn record(&self, mut update: Update) -> Update {
+        let mut inner = self.inner();
+        inner.next_seq += 1;
+        update.seq = inner.next_seq;
+        inner.latest.insert(update.source.clone(), update.clone());
+        update
     }
 
     /// The latest update of every source.
     pub fn snapshot(&self) -> Vec<Update> {
-        self.latest().values().cloned().collect()
+        self.inner().latest.values().cloned().collect()
     }
+}
+
+/// What a running source was started with; a change restarts it.
+#[derive(Debug, Clone, PartialEq)]
+struct Running {
+    config: serde_json::Value,
+    provider: Option<String>,
 }
 
 /// The running data core.
 pub struct Core {
     bridge: Arc<Bridge>,
     scheduler: Scheduler,
+    sink: Sink,
+    cache: Arc<Cache>,
     plugins: Vec<Arc<PluginManifest>>,
+    /// What each running source was started with.
+    running: Mutex<HashMap<String, Running>>,
+    /// What each source was last started with, kept while it's off: its cached items belong to
+    /// these settings.
+    last_started: Mutex<HashMap<String, Running>>,
 }
 
 impl Core {
     pub fn new(cache: Arc<Cache>, http: Arc<HttpClient>, dispatch: Dispatch, sink: Sink) -> Self {
         Core {
             bridge: Bridge::new(http, dispatch),
-            scheduler: Scheduler::new(cache, sink),
+            scheduler: Scheduler::new(Arc::clone(&cache), Arc::clone(&sink)),
+            sink,
+            cache,
             plugins: plugins::built_in(),
+            running: Mutex::default(),
+            last_started: Mutex::default(),
         }
     }
 
@@ -59,15 +84,63 @@ impl Core {
         &self.bridge
     }
 
-    /// Starts (or restarts, after a page reload) every built-in plugin. Each still waits out its
-    /// minimum interval since its last refresh. Must be called within the tokio runtime.
-    fn start_plugins(&self) {
+    /// Runs the modules `config` turns on and stops the rest. A module whose settings or provider
+    /// changed restarts; `restart_all` restarts every one (a reloaded page). Each still waits out
+    /// its minimum interval since its last refresh. Must be called within the tokio runtime.
+    fn apply(&self, config: &Config, restart_all: bool) {
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
         for plugin in &self.plugins {
-            self.scheduler.start(Arc::new(WorkerSource::new(
-                Arc::clone(plugin),
-                default_config(plugin),
-                Arc::clone(&self.bridge),
-            )));
+            let wanted = config
+                .module(&plugin.id)
+                .filter(|m| m.enabled)
+                .map(|m| Running {
+                    // A module listed without settings gets the plugin's defaults.
+                    config: if m.config.is_null() {
+                        default_config(plugin)
+                    } else {
+                        m.config.clone()
+                    },
+                    provider: m.provider.clone(),
+                });
+            match wanted {
+                Some(wanted) => {
+                    if restart_all || running.get(&plugin.id) != Some(&wanted) {
+                        // New settings: items cached under the old ones would show wrong data
+                        // until the first refresh, so they go.
+                        let mut last = self.last_started.lock().unwrap_or_else(|e| e.into_inner());
+                        if last.get(&plugin.id).is_some_and(|old| *old != wanted) {
+                            self.cache.forget_items(&plugin.id);
+                        }
+                        last.insert(plugin.id.clone(), wanted.clone());
+                        self.scheduler.start(Arc::new(WorkerSource::new(
+                            Arc::clone(plugin),
+                            wanted.config.clone(),
+                            Arc::clone(&self.bridge),
+                        )));
+                        running.insert(plugin.id.clone(), wanted);
+                    }
+                }
+                None => {
+                    if running.remove(&plugin.id).is_some() {
+                        self.scheduler.stop(&plugin.id);
+                        // Its items leave the strip and the snapshot.
+                        let now = now_ms();
+                        (self.sink)(Update {
+                            source: plugin.id.clone(),
+                            items: Vec::new(),
+                            fetched_at: now,
+                            stale_after: now,
+                            cached: false,
+                            seq: 0,
+                        });
+                    }
+                }
+            }
+        }
+        for module in &config.modules {
+            if !self.plugins.iter().any(|p| p.id == module.plugin) {
+                eprintln!("config.json: no plugin {:?}; skipping it", module.plugin);
+            }
         }
     }
 }
@@ -83,13 +156,15 @@ pub fn default_config(plugin: &PluginManifest) -> serde_json::Value {
         .unwrap_or_else(|| serde_json::json!({}))
 }
 
-/// The core, once built, and whether the plugin host is ready. Managed from startup.
+/// The core, once built, the config to run it with, and whether the plugin host is ready.
+/// Managed from startup.
 #[derive(Default)]
 pub struct CoreState(Mutex<Inner>);
 
 #[derive(Default)]
 struct Inner {
     core: Option<Arc<Core>>,
+    config: Config,
     host_ready: bool,
 }
 
@@ -106,22 +181,35 @@ impl CoreState {
             .map(|core| Arc::clone(core.bridge()))
     }
 
-    /// The core is built; starts the plugins if the host is already waiting.
-    pub fn set_core(&self, core: Arc<Core>) {
+    /// The core is built, with `config`; starts its modules if the host is already waiting.
+    pub fn set_core(&self, core: Arc<Core>, config: Config) {
         let mut inner = self.inner();
         if inner.host_ready {
-            core.start_plugins();
+            core.apply(&config, true);
         }
         inner.core = Some(core);
+        inner.config = config;
     }
 
-    /// The plugin host is listening; starts the plugins if the core is built.
+    /// The plugin host is listening (again, after a reload); starts every module.
     pub fn host_ready(&self) {
         let mut inner = self.inner();
         inner.host_ready = true;
         if let Some(core) = &inner.core {
-            core.start_plugins();
+            core.apply(&inner.config, true);
         }
+    }
+
+    /// `config.json` changed: starts, stops and restarts modules to match. Must be called within
+    /// the tokio runtime.
+    pub fn set_config(&self, config: Config) {
+        let mut inner = self.inner();
+        if inner.host_ready
+            && let Some(core) = &inner.core
+        {
+            core.apply(&config, false);
+        }
+        inner.config = config;
     }
 }
 
@@ -136,23 +224,25 @@ mod board_tests {
             fetched_at,
             stale_after: fetched_at + 1,
             cached: false,
+            seq: 0,
         }
     }
 
     #[test]
-    fn keeps_the_latest_update_per_source() {
+    fn keeps_the_latest_update_per_source_in_arrival_order() {
         let board = Board::default();
-        board.record(&update("weather", 5));
-        board.record(&update("clocks", 10));
-        board.record(&update("clocks", 20));
-        // An older one (a cached update arriving late) never replaces a newer one.
-        board.record(&update("clocks", 15));
+        let first = board.record(update("weather", 5));
+        board.record(update("clocks", 20));
+        // Arrived later, so newer, even though fetched earlier (cached items after a re-enable,
+        // or the clock set back).
+        let last = board.record(update("clocks", 15));
+        assert!(last.seq > first.seq);
         let snapshot = board.snapshot();
         let seen: Vec<(&str, i64)> = snapshot
             .iter()
             .map(|u| (u.source.as_str(), u.fetched_at))
             .collect();
-        assert_eq!(seen, [("clocks", 20), ("weather", 5)]);
+        assert_eq!(seen, [("clocks", 15), ("weather", 5)]);
     }
 
     #[test]
@@ -161,7 +251,8 @@ mod board_tests {
         assert_eq!(
             json,
             serde_json::json!({
-                "source": "clocks", "items": [], "fetchedAt": 7, "staleAfter": 8, "cached": false
+                "source": "clocks", "items": [], "fetchedAt": 7, "staleAfter": 8, "cached": false,
+                "seq": 0
             })
         );
     }
@@ -177,19 +268,32 @@ mod tests {
     use crate::plugins::contract::FetchRequest;
 
     fn core() -> (Arc<Core>, mpsc::UnboundedReceiver<FetchRequest>) {
+        let (core, requests, _updates) = core_with_updates();
+        (core, requests)
+    }
+
+    /// A core whose fetch requests and published updates go to channels.
+    fn core_with_updates() -> (
+        Arc<Core>,
+        mpsc::UnboundedReceiver<FetchRequest>,
+        mpsc::UnboundedReceiver<Update>,
+    ) {
         let (tx, rx) = mpsc::unbounded_channel();
         let tx = Mutex::new(tx);
         let dispatch: Dispatch = Arc::new(move |request| {
             let _ = tx.lock().unwrap().send(request);
         });
+        let (utx, urx) = mpsc::unbounded_channel();
+        let sink: Sink = Arc::new(move |update| {
+            let _ = utx.send(update);
+        });
         let http = Arc::new(HttpClient::with_timeout(Duration::from_secs(1)).unwrap());
-        let core = Core::new(
-            Arc::new(Cache::in_memory()),
-            http,
-            dispatch,
-            Arc::new(|_| {}),
-        );
-        (Arc::new(core), rx)
+        let core = Core::new(Arc::new(Cache::in_memory()), http, dispatch, sink);
+        (Arc::new(core), rx, urx)
+    }
+
+    fn defaults() -> Config {
+        crate::config::defaults(&plugins::built_in())
     }
 
     #[test]
@@ -208,7 +312,7 @@ mod tests {
     async fn plugins_start_when_the_host_is_ready_after_the_core() {
         let state = CoreState::default();
         let (core, mut requests) = core();
-        state.set_core(core);
+        state.set_core(core, defaults());
         assert!(
             requests.try_recv().is_err(),
             "nothing is sent before the host listens"
@@ -225,8 +329,98 @@ mod tests {
         assert!(state.bridge().is_none());
         state.host_ready();
         let (core, mut requests) = core();
-        state.set_core(core);
+        state.set_core(core, defaults());
         assert!(state.bridge().is_some());
         assert_eq!(requests.recv().await.unwrap().plugin, "clocks");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn config_changes_start_stop_and_restart_modules() {
+        let state = CoreState::default();
+        let (core, mut requests, mut updates) = core_with_updates();
+        let cache = Arc::clone(&core.cache);
+        state.set_core(Arc::clone(&core), defaults());
+        state.host_ready();
+        let first = requests.recv().await.unwrap();
+        assert_eq!(first.plugin, "clocks");
+        cache.put_items("clocks", &[], 1);
+
+        // The same config again: nothing restarts.
+        state.set_config(defaults());
+        tokio::task::yield_now().await;
+        assert!(requests.try_recv().is_err());
+
+        // Turned off: stopped, and its items cleared from the strip.
+        let mut off = defaults();
+        off.modules[0].enabled = false;
+        state.set_config(off.clone());
+        let cleared = updates.recv().await.unwrap();
+        assert_eq!(
+            (cleared.source.as_str(), cleared.items.len()),
+            ("clocks", 0)
+        );
+        // Off stays off.
+        state.set_config(off);
+        tokio::time::sleep(Duration::from_secs(120)).await;
+        assert!(requests.try_recv().is_err());
+        assert!(updates.try_recv().is_err());
+
+        // Back on with new settings: the old settings' cached items are dropped, and it runs with
+        // the new ones.
+        let mut changed = defaults();
+        changed.modules[0].config =
+            serde_json::json!({ "zones": [{ "label": "UTC", "tz": "UTC" }] });
+        state.set_config(changed);
+        assert!(
+            cache.items("clocks").is_none(),
+            "old settings' items forgotten"
+        );
+        let request = requests.recv().await.unwrap();
+        assert_eq!(request.config["zones"][0]["label"], "UTC");
+    }
+
+    #[tokio::test]
+    async fn re_enabling_with_the_same_settings_keeps_the_cache() {
+        let state = CoreState::default();
+        let (core, mut requests) = core();
+        let cache = Arc::clone(&core.cache);
+        state.set_core(Arc::clone(&core), defaults());
+        state.host_ready();
+        requests.recv().await.unwrap();
+        cache.put_items("clocks", &[], 1);
+        let mut off = defaults();
+        off.modules[0].enabled = false;
+        state.set_config(off);
+        state.set_config(defaults());
+        assert!(cache.items("clocks").is_some());
+    }
+
+    #[tokio::test]
+    async fn a_module_without_settings_gets_the_plugin_defaults() {
+        let state = CoreState::default();
+        let (core, mut requests) = core();
+        let mut config = defaults();
+        config.modules[0].config = serde_json::Value::Null;
+        config.modules.push(crate::model::config::ModuleConfig {
+            plugin: "no-such-plugin".into(),
+            enabled: true,
+            provider: None,
+            fallback: Vec::new(),
+            config: serde_json::Value::Null,
+        });
+        state.set_core(core, config);
+        state.host_ready();
+        let request = requests.recv().await.unwrap();
+        assert_eq!(request.config["zones"][0]["label"], "NYC");
+    }
+
+    #[tokio::test]
+    async fn a_module_missing_from_the_config_never_runs() {
+        let state = CoreState::default();
+        let (core, mut requests) = core();
+        state.set_core(core, Config::default());
+        state.host_ready();
+        tokio::task::yield_now().await;
+        assert!(requests.try_recv().is_err());
     }
 }

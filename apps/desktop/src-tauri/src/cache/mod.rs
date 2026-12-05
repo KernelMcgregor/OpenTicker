@@ -247,6 +247,16 @@ impl Cache {
             .collect()
     }
 
+    /// Forgets `source`'s items, e.g. when its settings change and they no longer apply.
+    pub fn forget_items(&self, source: &str) {
+        let result = self
+            .conn()
+            .execute("DELETE FROM items WHERE source = ?1", params![source]);
+        if let Err(err) = result {
+            eprintln!("forgetting cached items for {source} failed: {err}");
+        }
+    }
+
     pub fn put_items(&self, source: &str, items: &[TickerItem], fetched_at: i64) {
         let json = match serde_json::to_string(items) {
             Ok(json) => json,

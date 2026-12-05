@@ -17,4 +17,9 @@ staleAfter: number,
 /**
  * True for items from the disk cache at startup, before the first refresh.
  */
-cached: boolean, };
+cached: boolean, 
+/**
+ * The order updates were published in, stamped by the board (`runtime::Board`). Newer always
+ * has a higher number, whatever the wall clock says (#164).
+ */
+seq: number, };

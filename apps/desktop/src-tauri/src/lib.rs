@@ -1,4 +1,5 @@
 pub mod cache;
+pub mod config;
 pub mod hotkey;
 pub mod model;
 pub mod net;
@@ -107,13 +108,30 @@ async fn plugin_host_ready(core: tauri::State<'_, runtime::CoreState>) -> Result
     Ok(())
 }
 
-/// Builds the data core off the main thread (opening the cache can rename a bad file) and hands it
-/// to `CoreState`.
+/// Keeps the config watcher alive for the app's lifetime (dropping it stops watching).
+struct ConfigWatcher(
+    #[expect(dead_code, reason = "held only to stay alive")] Option<notify::RecommendedWatcher>,
+);
+
+/// Builds the data core off the main thread (opening the cache can rename a bad file; loading the
+/// config can write the default one) and hands it to `CoreState`, then watches `config.json`.
 fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     use tauri::{Emitter, Manager};
     let cache_path = app.path().app_data_dir()?.join("cache.sqlite");
+    let config_path = app.path().app_config_dir()?.join("config.json");
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        let store = match tokio::task::spawn_blocking(move || {
+            config::ConfigStore::load(config_path, config::defaults(&plugins::built_in()))
+        })
+        .await
+        {
+            Ok(store) => std::sync::Arc::new(store),
+            Err(err) => {
+                eprintln!("loading the config failed: {err}");
+                return;
+            }
+        };
         let cache = match tokio::task::spawn_blocking(move || cache::Cache::open(&cache_path)).await
         {
             Ok(cache) => std::sync::Arc::new(cache),
@@ -141,7 +159,7 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
         let sink: scheduler::Sink = {
             let app = app.clone();
             std::sync::Arc::new(move |update| {
-                app.state::<runtime::Board>().record(&update);
+                let update = app.state::<runtime::Board>().record(update);
                 if let Err(err) = app.emit_to(TICKER_WINDOW, ITEMS_EVENT, update) {
                     eprintln!("sending items to the ticker failed: {err}");
                 }
@@ -149,7 +167,29 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
         };
         let core = runtime::Core::new(cache, http, dispatch, sink);
         app.state::<runtime::CoreState>()
-            .set_core(std::sync::Arc::new(core));
+            .set_core(std::sync::Arc::new(core), store.current());
+
+        // Re-applied live: each settled change that validates is applied; an invalid one is
+        // reported and ignored. Reload and apply run together on the watcher's one thread, so
+        // changes apply in the order they were made (inside the async runtime, which starting
+        // sources needs).
+        let apply_change = {
+            let (app, store) = (app.clone(), std::sync::Arc::clone(&store));
+            move || {
+                if let Some(config) = store.reload() {
+                    let app = app.clone();
+                    tauri::async_runtime::block_on(async move {
+                        app.state::<runtime::CoreState>().set_config(config);
+                    });
+                }
+            }
+        };
+        let watcher = config::watch(store.path(), apply_change.clone())
+            .inspect_err(|err| eprintln!("watching config.json failed: {err}"))
+            .ok();
+        app.manage(ConfigWatcher(watcher));
+        // An edit made between loading and watching isn't missed.
+        tokio::task::spawn_blocking(apply_change);
     });
     Ok(())
 }

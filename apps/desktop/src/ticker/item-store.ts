@@ -7,13 +7,15 @@ export class ItemStore {
   private readonly sources = new Map<string, ItemsUpdate>();
 
   /**
-   * Applies `update` unless the store already has it, or one fetched later, for its source (a
-   * snapshot and an event can race, usually carrying the same update). Returns whether anything
-   * changed.
+   * Applies `update` unless the store already has it, or a newer one, for its source (a snapshot
+   * and an event can race, usually carrying the same update). Newer means published later
+   * (`seq`), never fetched later: the wall clock can go back, and cached items republished after
+   * a source comes back on are newer than the update that cleared it (#164). Returns whether
+   * anything changed.
    */
   apply(update: ItemsUpdate): boolean {
     const current = this.sources.get(update.source);
-    if (current && current.fetchedAt >= update.fetchedAt) return false;
+    if (current && current.seq >= update.seq) return false;
     this.sources.set(update.source, update);
     return true;
   }

@@ -155,7 +155,7 @@ impl PluginManifest {
 }
 
 /// Lowercase letters and digits in words joined by single hyphens, 1 to 64 characters.
-fn is_kebab(s: &str) -> bool {
+pub(crate) fn is_kebab(s: &str) -> bool {
     (1..=64).contains(&s.len())
         && s.split('-').all(|word| {
             !word.is_empty()

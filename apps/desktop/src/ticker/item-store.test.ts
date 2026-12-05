@@ -10,12 +10,14 @@ const item = (id: string, source: string): TickerItem => ({
   text: id,
 });
 
-const update = (source: string, ids: string[], fetchedAt: number): ItemsUpdate => ({
+/** An update published `seq`-th, fetched at `fetchedAt` (the same unless a test says). */
+const update = (source: string, ids: string[], seq: number, fetchedAt = seq): ItemsUpdate => ({
   source,
   items: ids.map((id) => item(id, source)),
   fetchedAt,
   staleAfter: fetchedAt + 1000,
   cached: false,
+  seq,
 });
 
 const ids = (store: ItemStore) => store.items().map((i) => i.id);
@@ -24,8 +26,8 @@ describe("ItemStore", () => {
   it("lists sources in the order they first arrived", () => {
     const store = new ItemStore();
     store.apply(update("clocks", ["c1", "c2"], 1));
-    store.apply(update("weather", ["w1"], 1));
-    store.apply(update("clocks", ["c3"], 2));
+    store.apply(update("weather", ["w1"], 2));
+    store.apply(update("clocks", ["c3"], 3));
     expect(ids(store)).toEqual(["c3", "w1"]);
   });
 
@@ -36,11 +38,19 @@ describe("ItemStore", () => {
     expect(ids(store)).toEqual([]);
   });
 
-  it("never lets an older update replace a newer one", () => {
+  it("never lets an earlier-published update replace a later one", () => {
     const store = new ItemStore();
     store.apply(update("clocks", ["new"], 20));
     expect(store.apply(update("clocks", ["old"], 10))).toBe(false);
     expect(ids(store)).toEqual(["new"]);
+  });
+
+  it("orders by publication, not fetch time (#164)", () => {
+    const store = new ItemStore();
+    // Cleared when turned off, then its cached (earlier-fetched) items republished on re-enable.
+    store.apply(update("clocks", [], 5, 2_000));
+    expect(store.apply(update("clocks", ["cached"], 6, 1_000))).toBe(true);
+    expect(ids(store)).toEqual(["cached"]);
   });
 
   it("merges a snapshot that races with events", () => {

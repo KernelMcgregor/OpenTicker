@@ -20,6 +20,7 @@ fastrand = "2.5"
 governor = "0.10.4"
 httpdate = "1"
 keyring-core = "1.1"
+notify = "9"
 reqwest = { version = "0.12", default-features = false, features = ["gzip", "rustls-tls-native-roots"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 schemars = "1.2"
