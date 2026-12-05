@@ -13,6 +13,11 @@ export default defineConfig({
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
   },
+  // The dev dependency scan resolves entries from `root`; the build input below resolves from
+  // the working directory.
+  optimizeDeps: {
+    entries: ["ticker/index.html", "settings/index.html"],
+  },
   build: {
     outDir: "../dist",
     emptyOutDir: true,

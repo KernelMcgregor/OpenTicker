@@ -10,13 +10,20 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "ticker",
         "title": "Open Ticker",
         "url": "ticker/index.html",
         "width": 960,
-        "height": 64
+        "height": 64,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": true,
+        "shadow": false
       },
       {
         "label": "settings",
