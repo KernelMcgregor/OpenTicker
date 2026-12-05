@@ -4,6 +4,9 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use tauri_plugin_autostart::ManagerExt;
+
+use crate::hotkey;
 use crate::window::placement::Store;
 use crate::window::snap::{self, Preset};
 use crate::{SETTINGS_WINDOW, TICKER_WINDOW};
@@ -21,13 +24,14 @@ pub enum TrayAction {
     ToggleOnTop,
     ToggleAllSpaces,
     ToggleClickThrough,
+    ToggleLaunchAtLogin,
     OpenSettings,
     Quit,
 }
 
 impl TrayAction {
     /// Every action, in menu order.
-    pub const ALL: [TrayAction; 13] = [
+    pub const ALL: [TrayAction; 14] = [
         TrayAction::ToggleTicker,
         TrayAction::TogglePause,
         TrayAction::Snap(Preset::Top),
@@ -39,6 +43,7 @@ impl TrayAction {
         TrayAction::ToggleOnTop,
         TrayAction::ToggleAllSpaces,
         TrayAction::ToggleClickThrough,
+        TrayAction::ToggleLaunchAtLogin,
         TrayAction::OpenSettings,
         TrayAction::Quit,
     ];
@@ -57,6 +62,7 @@ impl TrayAction {
             TrayAction::ToggleOnTop => "toggle-on-top",
             TrayAction::ToggleAllSpaces => "toggle-all-spaces",
             TrayAction::ToggleClickThrough => "toggle-click-through",
+            TrayAction::ToggleLaunchAtLogin => "toggle-launch-at-login",
             TrayAction::OpenSettings => "open-settings",
             TrayAction::Quit => "quit",
         }
@@ -75,6 +81,7 @@ struct Checks<R: Runtime> {
     /// `None` on Windows, where tao can't put a window on every virtual desktop.
     all_spaces: Option<CheckMenuItem<R>>,
     click_through: CheckMenuItem<R>,
+    launch_at_login: CheckMenuItem<R>,
 }
 
 /// Builds the tray icon and its menu: Show / Hide ticker, Pause, Snap to ▸, the window toggles,
@@ -88,7 +95,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         TrayAction::ToggleTicker.id(),
         "Show / Hide ticker",
         true,
-        None::<&str>,
+        Some(hotkey::TOGGLE_TICKER),
     )?;
     // Initial checkmarks match the ticker window in tauri.conf.json.
     let checks = Checks {
@@ -104,6 +111,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             )?)
         },
         click_through: check(TrayAction::ToggleClickThrough, "Click-through", false)?,
+        // Seeded from the OS, which is where this setting really lives.
+        launch_at_login: check(
+            TrayAction::ToggleLaunchAtLogin,
+            "Launch at login",
+            app.autolaunch().is_enabled().unwrap_or(false),
+        )?,
     };
     let snap_item = |preset: Preset, label: &str| {
         MenuItem::with_id(
@@ -158,6 +171,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     menu.append_items(&[
         &checks.click_through,
         &separator()?,
+        &checks.launch_at_login,
+        &separator()?,
         &settings,
         &separator()?,
         &quit,
@@ -196,6 +211,15 @@ fn run<R: Runtime>(app: &AppHandle<R>, action: TrayAction, checks: &Checks<R>) {
             (Some(t), Some(item)) => apply_check(item, |on| t.set_visible_on_all_workspaces(on)),
             _ => Ok(()),
         },
+        TrayAction::ToggleLaunchAtLogin => apply_check(&checks.launch_at_login, |on| {
+            let autolaunch = app.autolaunch();
+            let result = if on {
+                autolaunch.enable()
+            } else {
+                autolaunch.disable()
+            };
+            result.map_err(|err| tauri::Error::Anyhow(err.into()))
+        }),
         // A click-through ticker can't be clicked, so this menu item is the way back.
         TrayAction::ToggleClickThrough => match ticker() {
             Some(t) => apply_check(&checks.click_through, |on| t.set_ignore_cursor_events(on)),
@@ -233,7 +257,7 @@ fn apply_check<R: Runtime>(
     })
 }
 
-fn toggle_ticker<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+pub(crate) fn toggle_ticker<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let Some(ticker) = app.get_webview_window(TICKER_WINDOW) else {
         eprintln!("no {TICKER_WINDOW} window to show or hide");
         return Ok(());
