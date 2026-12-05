@@ -514,3 +514,63 @@ async fn disk_hits_stay_within_the_memory_cap() {
     }
     assert_eq!(c.remembered_len(), MAX_REMEMBERED);
 }
+
+#[tokio::test]
+async fn get_any_returns_the_status_and_body_of_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(path("/gone"))
+        .respond_with(ResponseTemplate::new(404).set_body_string("<error>no such feed</error>"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/busy"))
+        .respond_with(
+            ResponseTemplate::new(429)
+                .insert_header("retry-after", "30")
+                .set_body_string("slow down"),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(path("/old"))
+        .respond_with(ResponseTemplate::new(301).insert_header("location", "/ok"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/ok"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("fine"))
+        .mount(&server)
+        .await;
+    let http = client(&server);
+    let hosts = [host(&server)];
+    let hosts: Vec<&str> = hosts.iter().map(String::as_str).collect();
+    let url = |p: &str| format!("{}{p}", server.uri());
+    assert_eq!(
+        http.get_any(&url("/gone"), &hosts).await.unwrap(),
+        (404, b"<error>no such feed</error>".to_vec())
+    );
+    assert_eq!(
+        http.get_any(&url("/busy"), &hosts).await.unwrap(),
+        (429, b"slow down".to_vec())
+    );
+    assert_eq!(
+        http.get_any(&url("/old"), &hosts).await.unwrap(),
+        (200, b"fine".to_vec())
+    );
+}
+
+#[tokio::test]
+async fn get_any_keeps_the_host_check_and_the_size_cap() {
+    let server = MockServer::start().await;
+    Mock::given(path("/big"))
+        .respond_with(ResponseTemplate::new(500).set_body_bytes(vec![b'x'; MAX_BODY_BYTES + 1]))
+        .mount(&server)
+        .await;
+    let http = client(&server);
+    let url = format!("{}/big", server.uri());
+    assert_eq!(
+        http.get_any(&url, &["a.example"]).await.unwrap_err(),
+        NetError::HostNotAllowed(host(&server))
+    );
+    assert_eq!(
+        http.get_any(&url, &[&host(&server)]).await.unwrap_err(),
+        NetError::TooLarge
+    );
+}

@@ -98,10 +98,11 @@ async fn records_each_case_through_the_core_client() {
     .unwrap();
     let names: Vec<String> = written
         .iter()
-        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+        .map(|r| r.path.file_name().unwrap().to_string_lossy().into_owned())
         .collect();
     assert_eq!(names, ["top-2026-12-05.json", "feed-2026-12-05.xml"]);
-    assert_eq!(std::fs::read_to_string(&written[1]).unwrap(), "<rss/>");
+    assert_eq!(written[1].status, 200);
+    assert_eq!(std::fs::read_to_string(&written[1].path).unwrap(), "<rss/>");
 
     // The same day again: never overwritten.
     let again = record(
@@ -114,6 +115,44 @@ async fn records_each_case_through_the_core_client() {
     .await
     .unwrap_err();
     assert!(again.0.contains("already exists"), "{again}");
+}
+
+#[tokio::test]
+async fn records_error_bodies_with_their_status() {
+    let server = MockServer::start().await;
+    Mock::given(path("/missing"))
+        .respond_with(ResponseTemplate::new(404).set_body_string(r#"{"error":"not found"}"#))
+        .mount(&server)
+        .await;
+    Mock::given(path("/broken"))
+        .respond_with(ResponseTemplate::new(503).set_body_string("<html>down</html>"))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let cases = parse_cases(&format!(
+        r#"[{{ "name": "missing", "url": "{0}/missing" }},
+            {{ "name": "broken", "url": "{0}/broken", "ext": "txt" }}]"#,
+        server.uri()
+    ))
+    .unwrap();
+    let written = record(
+        &plugin(&["127.0.0.1"], false),
+        &cases,
+        dir.path(),
+        "2026-12-05",
+        &http(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        written.iter().map(|r| r.status).collect::<Vec<_>>(),
+        [404, 503]
+    );
+    assert!(written[0].path.ends_with("missing-2026-12-05.json"));
+    assert_eq!(
+        std::fs::read_to_string(&written[1].path).unwrap(),
+        "<html>down</html>"
+    );
 }
 
 #[tokio::test]

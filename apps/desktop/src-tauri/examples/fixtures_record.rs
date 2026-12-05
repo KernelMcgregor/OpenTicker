@@ -54,8 +54,8 @@ async fn run() -> Result<(), RecordError> {
     let cases = fixtures::parse_cases(&read(out.join("cases.json"))?)?;
     let http = HttpClient::new().map_err(|err| RecordError(err.to_string()))?;
     let written = fixtures::record(&manifest, &cases, &out, &fixtures::today(), &http).await?;
-    for path in &written {
-        println!("recorded {}", path.display());
+    for file in &written {
+        println!("recorded {} (HTTP {})", file.path.display(), file.status);
     }
     println!(
         "Check them for anything personal, then add a row per file to fixtures/{plugin}/README.md."
