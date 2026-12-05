@@ -42,9 +42,10 @@ jobs:
           # Renderer goldens: core (renderer and playground), fonts and sprites, the lockfile, this file.
           if grep -qE '^(packages/core/|assets/|\.github/workflows/ci\.yml$)|(^|/)(pnpm-lock\.yaml|pnpm-workspace\.yaml)$' <<< "$files"; then
             echo "renderer=true" >> "$GITHUB_OUTPUT"; else echo "renderer=false" >> "$GITHUB_OUTPUT"; fi
-          # Rust: the Tauri core, the Cargo workspace, fixtures the adapter tests read, the types it
-          # generates (so a hand edit there is caught), this file.
-          if grep -qE '^(apps/desktop/src-tauri/|fixtures/|packages/core/src/generated/|\.cargo/|\.github/workflows/ci\.yml$)|(^|/)(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$' <<< "$files"; then
+          # Rust: the Tauri core, the Cargo workspace, fixtures the adapter tests read, plugin.json
+          # files (validated by a Rust test), the types it generates (so a hand edit there is
+          # caught), this file.
+          if grep -qE '^(apps/desktop/src-tauri/|fixtures/|plugins/[^/]+/plugin\.json$|packages/core/src/generated/|\.cargo/|\.github/workflows/ci\.yml$)|(^|/)(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$' <<< "$files"; then
             echo "rust=true" >> "$GITHUB_OUTPUT"; else echo "rust=false" >> "$GITHUB_OUTPUT"; fi
 
   ts:
