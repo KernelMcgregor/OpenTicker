@@ -6,7 +6,9 @@ use super::*;
 fn spec_example() -> String {
     let spec = include_str!("../../../../../../docs/spec.md");
     let section = &spec[spec.find("### The config file").expect("the section")..];
-    let start = section.find("```json\n").expect("a json block") + "```json\n".len();
+    // Line endings vary by checkout (CRLF on Windows): start after the fence's line, whatever ends it.
+    let fence = section.find("```json").expect("a json block");
+    let start = fence + section[fence..].find('\n').expect("a line after the fence") + 1;
     let end = start + section[start..].find("```").expect("its end");
     section[start..end].to_owned()
 }
