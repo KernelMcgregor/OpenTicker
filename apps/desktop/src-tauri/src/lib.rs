@@ -6,9 +6,21 @@ pub const TICKER_WINDOW: &str = "ticker";
 /// Label of the settings window, as declared in `tauri.conf.json`.
 pub const SETTINGS_WINDOW: &str = "settings";
 
+/// What survives a restart: where each window is and how big it is, never whether it's shown, so a
+/// ticker hidden at quit still opens visible.
+pub fn persisted_window_state() -> tauri_plugin_window_state::StateFlags {
+    use tauri_plugin_window_state::StateFlags;
+    StateFlags::SIZE | StateFlags::POSITION
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(persisted_window_state())
+                .build(),
+        )
         .setup(|app| {
             // Live in the menu bar only: no Dock icon, no app-switcher entry (spec, "How it runs").
             #[cfg(target_os = "macos")]
@@ -35,6 +47,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restarts_keep_placement_but_not_visibility() {
+        use tauri_plugin_window_state::StateFlags;
+        let flags = persisted_window_state();
+        assert!(flags.contains(StateFlags::SIZE | StateFlags::POSITION));
+        assert!(!flags.contains(StateFlags::VISIBLE));
+        assert!(!flags.contains(StateFlags::MAXIMIZED));
+        assert!(!flags.contains(StateFlags::FULLSCREEN));
+    }
 
     #[test]
     fn config_declares_ticker_and_settings_windows() {
