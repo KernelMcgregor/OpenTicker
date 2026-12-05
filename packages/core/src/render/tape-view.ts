@@ -106,6 +106,7 @@ export class TapeView {
   private animation: Animation | undefined;
   private canvases: HTMLCanvasElement[] = [];
   private items: readonly TickerItem[] = [];
+  private stale: ReadonlySet<TickerItem> = new Set();
   private paused = false;
   private readonly compositor: Compositor;
   /** LEDs per second (spec default 40). */
@@ -128,16 +129,24 @@ export class TapeView {
     container.append(this.wrapper);
   }
 
-  /** Lays the strip out for the container's current size and starts it scrolling. */
-  layout(items: readonly TickerItem[] = this.items, now = new Date()): void {
+  /**
+   * Lays the strip out for the container's current size and starts it scrolling. Items in `stale`
+   * draw dimmed with a mark (design.md, "Stale data").
+   */
+  layout(
+    items: readonly TickerItem[] = this.items,
+    now = new Date(),
+    stale: ReadonlySet<TickerItem> = this.stale,
+  ): void {
     this.items = items;
+    this.stale = stale;
     const g = tapeGeometry(
       this.container.clientWidth,
       this.container.clientHeight,
       window.devicePixelRatio,
       this.strip.rows,
     );
-    this.strip.layout(g.viewCols, items, now);
+    this.strip.layout(g.viewCols, items, now, stale);
     this.wrapper.style.top = `${g.cssTop}px`;
     const board = this.strip.board;
     const pitch = renderPitch(board.cols, board.rows, g.devPitch);
@@ -165,7 +174,7 @@ export class TapeView {
   /** Repaints when the minute changes (clocks); lays out again if the loop length changed. */
   tick(now = new Date()): void {
     const change = this.strip.tick(now);
-    if (change === "relayout") this.layout(this.items, now);
+    if (change === "relayout") this.layout(this.items, now, this.stale);
     else if (change === "repaint") this.paint();
   }
 

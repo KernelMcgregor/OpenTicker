@@ -47,6 +47,8 @@ export interface DrawSpriteOptions {
   readonly color?: Rgb;
   /** RGB mode: the color for `#` pixels (white if not given). */
   readonly boardColor?: Rgb;
+  /** Scales every pixel's color, 0 to 1 (stale items draw at 0.5). */
+  readonly brightness?: number;
 }
 
 const WHITE: Rgb = [255, 255, 255];
@@ -55,10 +57,11 @@ const WHITE: Rgb = [255, 255, 255];
 export function pixelColor(key: string, options: DrawSpriteOptions = {}): Rgb {
   const entry = PALETTE[key];
   // sprite() only accepts palette keys, so `entry` is always defined; the check is for the types.
-  return (
+  const color =
     options.color ??
-    (entry === "board" || entry === undefined ? (options.boardColor ?? WHITE) : entry)
-  );
+    (entry === "board" || entry === undefined ? (options.boardColor ?? WHITE) : entry);
+  const k = options.brightness ?? 1;
+  return k === 1 ? color : [color[0] * k, color[1] * k, color[2] * k];
 }
 
 /** Draws `s` with its top-left at (`x`, `y`), on whole LEDs, clipped to the board. */
@@ -168,6 +171,12 @@ export const WEATHER = {
 export function weatherIcon(name: string): Sprite | undefined {
   return Object.hasOwn(WEATHER, name) ? WEATHER[name as keyof typeof WEATHER] : undefined;
 }
+
+/**
+ * The stale mark, 2 x 2: drawn raised, right after a stale item (design.md, "Stale data"), so it
+ * can't be mistaken for the centred separator dot.
+ */
+export const STALE_DOT = sprite(["##", "##"]);
 
 /** Price arrows, 5 x 5: 4x6 has no ▲ / ▼ glyphs. */
 export const ARROWS = {

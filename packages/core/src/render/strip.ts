@@ -1,5 +1,5 @@
 import type { Rgb } from "../led/framebuffer";
-import { ARROWS, weatherIcon } from "../led/sprites";
+import { ARROWS, STALE_DOT, weatherIcon } from "../led/sprites";
 import type { TickerItem } from "../types";
 import type { Target } from "./target";
 
@@ -39,30 +39,47 @@ function clockText(tz: string, hour12: boolean, now: Date): string {
   return format ? format.format(now) : "--:--";
 }
 
+/** How bright a stale item is drawn (design.md: 50%). */
+export const STALE_BRIGHTNESS = 0.5;
+
+/** LEDs between a stale item and its mark. */
+export const STALE_MARK_GAP = 1;
+
+const NONE: ReadonlySet<TickerItem> = new Set();
+
+const scaled = (color: Rgb, k: number): Rgb => [color[0] * k, color[1] * k, color[2] * k];
+
 /**
  * Draws `items` in one row from `x` (in LED units), with a dim separator between them, and returns
- * the total width. A stand-in for the strip layout until the layout engine (#58); like it, it
- * dispatches on `item.kind` only (ADR 0004).
+ * the total width. Items in `stale` draw at half brightness with a small mark after them. A
+ * stand-in for the strip layout until the layout engine (#58); like it, it dispatches on
+ * `item.kind` only (ADR 0004).
  */
 export function paintStrip(
   target: Target,
   items: readonly TickerItem[],
   x: number,
   now: Date,
+  stale: ReadonlySet<TickerItem> = NONE,
 ): number {
   const y = 0;
   let pen = x;
+  /** The current item's brightness. */
+  let k = 1;
   const text = (s: string, color: Rgb) => {
-    pen += target.drawText(pen, y, s, color);
+    pen += target.drawText(pen, y, s, k === 1 ? color : scaled(color, k));
   };
   const icon = (sprite: { width: number; height: number } & Parameters<Target["drawIcon"]>[2]) => {
-    target.drawIcon(pen + 1, Math.floor((target.lineHeight - sprite.height) / 2), sprite);
+    target.drawIcon(pen + 1, Math.floor((target.lineHeight - sprite.height) / 2), sprite, {
+      brightness: k,
+    });
     pen += sprite.width + 2;
   };
 
   let painted = false;
   for (const item of items) {
     const before = pen;
+    k = stale.has(item) ? STALE_BRIGHTNESS : 1;
     // The separator goes in only if this item paints something (unknown kinds don't).
     const separatorAt = pen;
     if (painted) pen += target.measureText("  ·  ");
@@ -107,6 +124,11 @@ export function paintStrip(
         // A kind this version doesn't know (spec: unknown kinds never crash): skip it.
         pen = before;
         continue;
+    }
+    if (k !== 1) {
+      // A small raised dot against the item, unlike the centred separator (design.md).
+      target.drawIcon(pen + STALE_MARK_GAP, 1, STALE_DOT, { color: scaled(VALUE, k) });
+      pen += STALE_MARK_GAP + STALE_DOT.width;
     }
     if (painted) target.drawText(separatorAt, y, "  ·  ", DIM);
     painted = true;

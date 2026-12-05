@@ -9,7 +9,7 @@ import {
   parseBdf,
   TapeView,
 } from "@openticker/core";
-import type { DisplayConfig, ItemsUpdate } from "@openticker/core/types";
+import type { DisplayConfig, ItemsUpdate, TickerItem } from "@openticker/core/types";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import font5x7 from "../../../../assets/fonts/5x7.bdf?raw";
@@ -51,7 +51,18 @@ let view = makeView(rows);
 // In the app, items come from the core (below); in a plain browser (screenshots), demo items.
 const inTauri = "__TAURI_INTERNALS__" in window;
 let items: Parameters<TapeView["layout"]>[0] = inTauri ? [] : DEMO_ITEMS;
+/** Items whose source's data has gone stale: drawn dimmed (design.md). */
+let stale: ReadonlySet<TickerItem> = new Set();
+/** Items from the core, by source (filled in Tauri, below). */
+const store = new ItemStore();
 view.layout(items);
+
+/** Lays the strip out again with the store's items, and which of them are stale now. */
+function showStore(): void {
+  items = store.items();
+  stale = store.stale(Date.now());
+  view.layout(items, new Date(), stale);
+}
 
 /** The last warnings about unsupported settings, so each is reported when it changes. */
 let notes = "";
@@ -70,7 +81,7 @@ function applyDisplay(display: DisplayConfig): void {
   }
   view.speed = display.speed;
   view.setStyle(ledStyle(display.led));
-  view.layout(items);
+  view.layout(items, new Date(), stale);
 }
 window.addEventListener("resize", () => view.layout());
 
@@ -87,9 +98,12 @@ function watchPixelRatio(): void {
 }
 watchPixelRatio();
 
-/** Clocks show minutes: repaint when the minute turns. */
+/** Clocks show minutes: repaint when the minute turns. Data can also turn stale with no update. */
 function everyMinute(): void {
-  view.tick();
+  const staleNow = store.stale(Date.now());
+  const changed = staleNow.size !== stale.size || [...staleNow].some((item) => !stale.has(item));
+  if (changed) showStore();
+  else view.tick();
   setTimeout(everyMinute, 60_000 - (Date.now() % 60_000) + 50);
 }
 everyMinute();
@@ -133,11 +147,8 @@ if (inTauri) {
 if (inTauri) {
   // Items from the core: every update replaces its source's items. Listen first, then take the snapshot, so
   // nothing sent in between is missed; the store keeps whichever is newer.
-  const store = new ItemStore();
   const relayout = (changed: boolean) => {
-    if (!changed) return;
-    items = store.items();
-    view.layout(items);
+    if (changed) showStore();
   };
   void listen<ItemsUpdate>(ITEMS_EVENT, (event) => relayout(store.apply(event.payload)))
     .then(() => invoke<ItemsUpdate[]>("items_snapshot"))

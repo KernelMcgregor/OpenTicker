@@ -30,7 +30,7 @@ A real LED sign on your desktop: the sportsbook board, the stock-exchange crawl,
 | Down / loss | Red | ▼ arrow |
 | Live | Pulsing dot | Pulsing dot |
 | Final | Dimmed, winner at full brightness | Same |
-| Stale data | 50% brightness + a small `·` mark | Same |
+| Stale data | 50% brightness + a small raised dot right after the item (2 × 2 LEDs, at the top), so it can't be mistaken for the centred separator | Same |
 | Changed value | Brief flash (300 ms) | Same |
 
 ## Motion
