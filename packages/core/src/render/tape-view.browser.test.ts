@@ -43,4 +43,22 @@ describe("TapeView", () => {
     view.setPaused(true);
     expect(animations[0]?.playState).toBe("paused");
   });
+
+  it("holds its position while paused and continues from it", async () => {
+    const box = document.createElement("div");
+    Object.assign(box.style, { position: "relative", width: "480px", height: "48px" });
+    document.body.replaceChildren(box);
+    const view = new TapeView(box, new LedStrip(parseBdf(font9x15), 16), compositor);
+    view.layout(DEMO_ITEMS, GOLDEN_NOW);
+    const [animation] = box.getAnimations({ subtree: true });
+    await new Promise((r) => setTimeout(r, 150));
+    view.setPaused(true);
+    await animation?.ready; // pausing settles on the next frame
+    const held = Number(animation?.currentTime);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(Number(animation?.currentTime)).toBe(held);
+    view.setPaused(false);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(Number(animation?.currentTime)).toBeGreaterThan(held);
+  });
 });

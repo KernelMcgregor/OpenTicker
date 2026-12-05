@@ -2,6 +2,7 @@
 // the strip once into canvas tiles and scrolls it with a compositor transform in whole-LED steps,
 // so nothing runs per frame (#135).
 import { Compositor, LedStrip, parseBdf, TapeView } from "@openticker/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import font9x15 from "../../../../assets/fonts/9x15.bdf?raw";
 import { DEMO_ITEMS } from "./demo-items";
@@ -63,10 +64,22 @@ document.body.addEventListener("mouseleave", () => {
 // Tauri only: the page also runs in a plain browser for screenshots and the playground.
 if ("__TAURI_INTERNALS__" in window) {
   enableWindowDrag(document.body);
-  // Pause from the tray (PAUSED_EVENT in src-tauri/src/tray.rs; keep the names in step).
-  void listen<boolean>("ticker:paused", (event) => {
-    trayPaused = event.payload;
+  const setTrayPaused = (paused: boolean) => {
+    trayPaused = paused;
     applyPause();
-    document.body.dataset.paused = String(event.payload);
+    document.body.dataset.paused = String(paused);
+  };
+  // Pause from the tray (PAUSED_EVENT in src-tauri/src/tray.rs; keep the names in step), and the
+  // current state on load, so a reloaded page matches the tray's checkmark (#100).
+  // An event is newer than the startup reply, so once one arrives the reply is ignored.
+  let heard = false;
+  void listen<boolean>("ticker:paused", (event) => {
+    heard = true;
+    setTrayPaused(event.payload);
   });
+  invoke<boolean>("ticker_paused")
+    .then((paused) => {
+      if (!heard) setTrayPaused(paused);
+    })
+    .catch((err: unknown) => console.error("reading the pause state failed", err));
 }

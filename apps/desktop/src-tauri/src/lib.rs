@@ -33,6 +33,27 @@ fn refresh_login_item<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     }
 }
 
+/// Whether the ticker is paused from the tray. The tray's checkmark sets it; the ticker page reads
+/// it on load (`ticker_paused`), so a reload doesn't lose it.
+#[derive(Default)]
+pub(crate) struct PauseState(std::sync::atomic::AtomicBool);
+
+impl PauseState {
+    pub(crate) fn set(&self, paused: bool) {
+        self.0.store(paused, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn get(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// The tray's pause state, for the ticker page when it loads.
+#[tauri::command]
+fn ticker_paused(state: tauri::State<'_, PauseState>) -> bool {
+    state.get()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     use tauri::Manager;
@@ -45,6 +66,7 @@ pub fn run() {
                 .app_name(LOGIN_ITEM)
                 .build(),
         )
+        .invoke_handler(tauri::generate_handler![ticker_paused])
         .setup(|app| {
             // Live in the menu bar only: no Dock icon, no app-switcher entry (spec, "How it runs").
             #[cfg(target_os = "macos")]
@@ -52,6 +74,7 @@ pub fn run() {
             // Managed before restoring, because restoring moves windows and their Moved events
             // save through it.
             app.manage(Store::new(app.handle())?);
+            app.manage(PauseState::default());
             let store = app.state::<Store>();
             // The ticker starts hidden (tauri.conf.json) so it never flashes in the wrong place.
             for label in PLACED_WINDOWS {
@@ -136,6 +159,16 @@ mod tests {
                 "{policy}: {all}"
             );
         }
+    }
+
+    #[test]
+    fn pause_state_round_trips() {
+        let state = PauseState::default();
+        assert!(!state.get());
+        state.set(true);
+        assert!(state.get());
+        state.set(false);
+        assert!(!state.get());
     }
 
     #[test]
