@@ -17,7 +17,7 @@ These need the computer's location. Get it once from the OS (Core Location on Ma
 | **Sunrise, sunset, golden hour, moon phase** | Today's times and a moon sprite | Computed locally (no network) | S |
 | **Weather alerts** | Official warnings for your area, as a breaking-style interruption | NWS alerts API (US, no key) | S |
 | **Air quality and pollen** | AQI with a color band, top pollen | Open-Meteo Air Quality API (no key, non-commercial) | S |
-| **Transit departures** | Next trains or buses at a stop you choose, like a station sign | GTFS-realtime feeds from local agencies (many free; some need a free key) | M |
+| **Transit departures** | Next trains at your stop, "leave in 4 min", and alerts for your lines, like a station sign; channel shown only in your commute windows | NYC subway: MTA GTFS-realtime, no key (buses need a free Bus Time key). DC Metro: WMATA API, free developer key required (keychain, optional provider; the demo key is not for apps). Elsewhere: any agency's GTFS-realtime feed | M |
 
 ## Sports extras
 
@@ -28,7 +28,7 @@ These need the computer's location. Get it once from the OS (Core Location on Ma
 | **Line movement** | ▲ / ▼ next to a spread or total that moved since open | Store the first-seen line locally | S |
 | **Rankings and standings** | AP Top 25, conference standings, playoff picture | ESPN rankings and standings endpoints | S |
 | **Golf, F1, NASCAR leaderboards** | Top 5 with position changes; F1 lights-out countdown | ESPN leaderboard endpoints | M |
-| **Fantasy matchup** | Your score vs your opponent's, live | Sleeper API (public, no key, read-only); ESPN fantasy for public leagues | M |
+| **Fantasy matchup** | Your score vs your opponent's, live, then each starter: position, game state, stat line, points | Sleeper API (`/league/{id}/matchups/{week}`; read-only, no key; stay under 1000 calls/min; no projections endpoint). ESPN fantasy: public leagues need nothing; private leagues need the user's `espn_s2` and `SWID` cookies (keychain only) | M |
 | **On this day in sports** | One line of history | Wikipedia "On this day" feed (free) | S |
 | **Goal / touchdown celebration** | A short full-board pixel animation in team colors when a followed team scores | Score-change events already planned | S |
 

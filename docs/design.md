@@ -121,6 +121,16 @@ Row numbers are from the top. Each card has 1 LED of padding left and right. Wid
 
 **Flight overhead** (see `docs/ideas.md`): plane sprite and a direction arrow (from you to the plane) with its compass point; `JFK → ATL` in Title; airline and flight number in Body cyan; altitude and distance in Body muted; aircraft type in Small.
 
+**Fantasy: head-to-head** (later, see `docs/ideas.md`): framed like a game matchup, your team on top. Each row: a 14×14 avatar tile in the team's color with its two-letter tag (Sleeper avatars when set), team name in Body white, `2 LIVE · 3 LEFT` in Small muted; points in Big, the leader's green. Right column: `UP 5.7` / `DN 5.7` in Body green / red, `PROJ 121-112` in Small muted, win chance in Small cyan.
+
+**Fantasy: starter**: one card per starter, in lineup order after the head-to-head. Position tag 15×11 in the position's color (QB pink, RB teal, WR blue, TE orange, K lavender, DEF brown, FLEX grey) with the player's NFL team logo under it; name in Title; game state in Body (red live dot and clock while live, muted `FINAL`, or kickoff time); stat line in Small muted (`2 TD 241 YD`); points in Big cyan. A scoring play adds `+6.0` in Body yellow for 10 s. A player yet to play is dimmed, showing kickoff and projection.
+
+**Transit departures** (later): a station sign for one stop and direction. Line bullet 20×20: a round bullet in the line's color for NYC (letter or number in Title), a square tile for DC Metro (`RD`, `OR`, `SV`, `BL`...). Destination in Title, stop in Body muted, direction or car count in Small. The next train's minutes in Big (yellow at 2 minutes or less), `MIN` in Small, the two after it in Body muted. Line colors are the agencies' published colors, not recolored.
+
+**Transit: leave now**: line bullet; `LEAVE IN` in Body muted, minutes in Big yellow, `5:42P TO 8 AV · WALK 5 MIN` in Small. Minutes = next catchable departure − your walk time.
+
+**Transit: service alert**: line bullet; `SERVICE ALERT` in Body red, the alert's header text in Title (text only, length-capped). Only for lines you follow.
+
 **My bet** (later, see `docs/ideas.md`): team logo; pick in Title (`BUF -2.5`); odds and stake in Body muted; game state in Body muted; status in Title: `COVERING` green, `NEEDS 14` yellow, `LOSING` red, `WON +$28.75` green.
 
 ## News pages

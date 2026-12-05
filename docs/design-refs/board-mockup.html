@@ -488,6 +488,105 @@ function launchCard(fb, x, l) {
   return p + Math.max(w1, w2, w3) - x + 1;
 }
 
+
+// ---------- fantasy ----------
+const POS = { QB: [255, 90, 120], RB: [40, 220, 180], WR: [80, 160, 255], TE: [255, 160, 40], K: [190, 150, 255], DEF: [170, 120, 80], FLX: [200, 200, 210] };
+const FANTASY = {
+  week: 14, me: { name: "GRIDIRON GHOSTS", tag: "GG", color: "#6A4CFF", pts: "98.4", left: 3, live: 2, proj: "121" },
+  opp: { name: "TACO TUESDAY", tag: "TT", color: "#FF6B35", pts: "104.1", left: 1, live: 1, proj: "112" },
+  lineup: [
+    { pos: "QB", name: "J. CARTER", team: "BUF", status: "Q3 4:12", live: true, line: "2 TD 241 YD", pts: "21.64", delta: "+6.0" },
+    { pos: "RB", name: "D. MOORE", team: "KC", status: "FINAL", line: "88 RU 1 TD", pts: "16.80" },
+    { pos: "RB", name: "T. ALLEN", team: "PHI", status: "SUN 8:20P", line: "PROJ 14.2", pts: "0.00", pre: true },
+    { pos: "WR", name: "M. REED", team: "DAL", status: "Q2 0:41", live: true, line: "5 REC 61 YD", pts: "11.10" },
+    { pos: "WR", name: "K. HAYES", team: "BUF", status: "Q3 4:12", live: true, line: "3 REC 40 YD", pts: "7.00" },
+    { pos: "TE", name: "B. LOWE", team: "KC", status: "FINAL", line: "4 REC 52 YD", pts: "9.20" },
+    { pos: "FLX", name: "R. PRICE", team: "DAL", status: "Q2 0:41", live: true, line: "6 RU 22 YD", pts: "4.20" },
+    { pos: "K", name: "S. ORTIZ", team: "PHI", status: "SUN 8:20P", line: "PROJ 8.1", pts: "0.00", pre: true },
+    { pos: "DEF", name: "BILLS", team: "BUF", status: "Q3 4:12", live: true, line: "2 SACK 1 INT", pts: "8.46" },
+  ],
+};
+function avatar(fb, x, y, s, t) { tile(fb, x, y, s, { c1: t.color, abbr: t.tag }); }
+/** Head-to-head: my team over theirs in one frame, like a game matchup. */
+function fantasyMatchup(fb, x, f) {
+  let p = x + 3; const T = [f.me, f.opp], Y = [1, 17];
+  T.forEach((t, i) => { const c = ledSafe(t.color); for (let j = 0; j < 14; j++) for (let k = 0; k < 14; k++) if (!((j === 0 || j === 13) && (k === 0 || k === 13))) setPx(fb, p + k, Y[i] + j, c); text(fb, p + 1 + Math.round((12 - measure(t.tag, "5x7", TITLE)) / 2), Y[i] + 4, t.tag, "5x7", BLACK, TITLE); });
+  p += 18;
+  const wN = Math.max(...T.map((t, i) => Math.max(text(fb, p, Y[i] + 1, t.name, "5x7", WHITE), text(fb, p, Y[i] + 9, `${t.live} LIVE · ${t.left} LEFT`, "4x6", DIM))));
+  p += wN + 7;
+  const lead = parseFloat(f.me.pts) >= parseFloat(f.opp.pts);
+  const sw = Math.max(measure(f.me.pts, "5x7", BIG), measure(f.opp.pts, "5x7", BIG));
+  T.forEach((t, i) => text(fb, p + sw - measure(t.pts, "5x7", BIG), Y[i], t.pts, "5x7", (i === 0) === lead ? GREEN : WHITE, BIG));
+  p += sw + 8;
+  const diff = Math.abs(parseFloat(f.me.pts) - parseFloat(f.opp.pts)).toFixed(1);
+  let w = text(fb, p, 3, (lead ? "UP " : "DN ") + diff, "5x7", lead ? GREEN : RED);
+  w = Math.max(w, text(fb, p, 13, "PROJ " + f.me.proj + "-" + f.opp.proj, "4x6", DIM));
+  w = Math.max(w, text(fb, p, 22, "WIN 41%", "4x6", CYAN));
+  p += w;
+  const W = p - x + 4; strokeRect(fb, x, 0, W, 32, FRAME); return W;
+}
+/** One starter: position tag, name, NFL team and game state, stat line, points. */
+function playerCard(fb, x, pl) {
+  let p = x + 1;
+  const pc = POS[pl.pos], tw = 15;
+  fillRect(fb, p, 2, tw, 11, pc);
+  text(fb, p + Math.round((tw - measure(pl.pos, "5x7", TITLE)) / 2), 4, pl.pos, "5x7", BLACK, TITLE);
+  logo(fb, p + 2, 17, 11, pl.team);
+  p += tw + 4;
+  const a = text(fb, p, 1, pl.name, "6x10", pl.pre ? DIM : WHITE, TITLE);
+  let b;
+  if (pl.live) { fillRect(fb, p, 15, 2, 2, RED); b = 4 + text(fb, p + 4, 13, pl.status, "5x7", RED); }
+  else b = text(fb, p, 13, pl.status, "5x7", DIM);
+  const c = text(fb, p, 24, pl.line, "4x6", DIM);
+  p += Math.max(a, b, c) + 6;
+  const d = text(fb, p, 9, pl.pts, "5x7", pl.pre ? DIM : CYAN, BIG);
+  if (pl.delta) text(fb, p + d + 2, 9, pl.delta, "5x7", YELLOW);
+  return p + d + (pl.delta ? measure(pl.delta, "5x7") + 3 : 0) - x + 1;
+}
+
+// ---------- transit ----------
+const LINES = { L: [167, 169, 172], A: [0, 98, 207], G: [108, 190, 69], "4": [0, 147, 60], RD: [191, 13, 62], OR: [237, 139, 0], SV: [145, 157, 157], BL: [0, 158, 222] };
+const TRANSIT = [
+  { kind: "dep", sys: "nyc", line: "L", stop: "BEDFORD AV", dest: "8 AV", dir: "MANHATTAN", mins: [3, 9, 15] },
+  { kind: "dep", sys: "nyc", line: "L", stop: "BEDFORD AV", dest: "CANARSIE", dir: "BROOKLYN", mins: [6, 14, 22] },
+  { kind: "leave", line: "L", sys: "nyc", leave: 4, train: "5:42P", dest: "8 AV", walk: "WALK 5 MIN" },
+  { kind: "alert", sys: "nyc", line: "A", text: "DELAYS: SIGNAL PROBLEMS AT 59 ST" },
+  { kind: "dep", sys: "dc", line: "RD", stop: "DUPONT CIR", dest: "SHADY GRV", dir: "6 CARS", mins: [2, 7, 13] },
+  { kind: "dep", sys: "dc", line: "OR", stop: "METRO CTR", dest: "VIENNA", dir: "8 CARS", mins: [5, 12, 19] },
+];
+function bullet(fb, x, y, d, t) {   // NYC: a round line bullet; DC: a square line tile
+  const c = LINES[t.line] || WHITE, r = d / 2;
+  for (let j = 0; j < d; j++) for (let i = 0; i < d; i++) {
+    const inside = t.sys === "nyc" ? Math.hypot(i - r + 0.5, j - r + 0.5) <= r - 0.2 : !((i === 0 || i === d - 1) && (j === 0 || j === d - 1));
+    if (inside) setPx(fb, x + i, y + j, c);
+  }
+  const font = t.line.length > 1 ? "5x7" : "6x10", o = t.line.length > 1 ? {} : TITLE, w = measure(t.line, font, o);
+  text(fb, x + Math.round((d - w) / 2), y + Math.round((d - FONTS[font].ascent) / 2), t.line, font, t.line === "L" || t.line === "SV" ? BLACK : WHITE, o);
+}
+function transitCard(fb, x, t) {
+  let p = x + 1;
+  bullet(fb, p, 6, 20, t); p += 24;
+  if (t.kind === "dep") {
+    const a = text(fb, p, 1, t.dest, "6x10", WHITE, TITLE);
+    const b = text(fb, p, 14, t.stop, "5x7", DIM);
+    const c = text(fb, p, 25, t.dir, "4x6", DIM);
+    p += Math.max(a, b, c) + 8;
+    const m = text(fb, p, 2, String(t.mins[0]), "5x7", t.mins[0] <= 2 ? YELLOW : WHITE, BIG);
+    text(fb, p + m + 2, 9, "MIN", "4x6", DIM);
+    const rest = text(fb, p, 22, t.mins.slice(1).join(", "), "5x7", DIM);
+    return p + Math.max(m + 16, rest) - x + 1;
+  }
+  if (t.kind === "leave") {
+    const a = text(fb, p, 1, "LEAVE IN", "5x7", DIM);
+    const b = text(fb, p, 10, t.leave + " MIN", "5x7", YELLOW, BIG);
+    const c = text(fb, p, 26, `${t.train} TO ${t.dest} · ${t.walk}`, "4x6", DIM);
+    return p + Math.max(a, b, c) - x + 1;
+  }
+  const a = text(fb, p, 3, "SERVICE ALERT", "5x7", RED);
+  const b = text(fb, p, 14, t.text, "6x10", WHITE, TITLE);
+  return p + Math.max(a, b) - x + 1;
+}
+
 // ---------- 16-row compact cards ----------
 function compact(fb, x, c) {
   let p = x + 1;
@@ -589,6 +688,9 @@ function inlineItem(fb, x, y, c) {
   else if (c.type === "flight") { sprite(fb, p, y + 4, PLANE, { "#": WHITE }); p += 10; t(c.from + "-" + c.to, WHITE, TITLE); t(c.alt, DIM, {}, "5x7", 4); }
   else if (c.type === "bet") { logo(fb, p, y + 1, 14, c.key); p += 17; t(c.pick, WHITE, TITLE); t(c.status, c.c, TITLE); }
   else if (c.type === "launch") { t(c.rocket, DIM, {}, "5x7", 4); t(c.t, ORANGE, TITLE); }
+  else if (c.type === "fmatch") { t(c.me.tag + " " + c.me.pts, GREEN, TITLE); t("-", DIM); t(c.opp.pts + " " + c.opp.tag, WHITE, TITLE); }
+  else if (c.type === "player") { fillRect(fb, p, y + 3, 15, 10, POS[c.pos]); text(fb, p + 1, y + 5, c.pos, "5x7", BLACK); p += 18; t(c.name, WHITE, TITLE); t(c.pts, c.pre ? DIM : CYAN, TITLE); }
+  else if (c.type === "transit") { bullet(fb, p, y + 1, 14, c); p += 17; if (c.kind === "dep") { t(c.dest, WHITE, TITLE); t(c.mins.join(", ") + " MIN", YELLOW, {}, "5x7", 4); } else if (c.kind === "leave") t("LEAVE IN " + c.leave + " MIN", YELLOW, TITLE); else t(c.text, WHITE, {}, "5x7", 4); }
   else if (c.type === "news") { const tw = measure(c.src, "5x7", TITLE) + 4; fillRect(fb, p, y + 2, tw, 11, CAT[c.cat] || WHITE); text(fb, p + 2, y + 4, c.src, "5x7", BLACK, TITLE); p += tw + 4; t(c.text.toUpperCase(), WHITE); }
   return p - x + 1;
 }
@@ -606,10 +708,12 @@ const CHANNELS = [
   { id: "weather", label: "WEATHER", short: "WX", color: CYAN, kind: "cards", items: () => WEATHER.map(w => ({ ...w, type: "weather" })) },
   { id: "overhead", label: "OVERHEAD", short: "SKY", color: [120, 200, 255], kind: "cards", items: () => [...FLIGHTS.map(f => ({ ...f, type: "flight" })), ...LAUNCHES.map(l => ({ ...l, type: "launch" }))] },
   { id: "bets", label: "MY BETS", short: "BETS", color: [255, 214, 0], kind: "cards", items: () => BETS.map(b => ({ ...b, type: "bet" })) },
+  { id: "fantasy", label: "FANTASY", short: "FAN", color: [106, 76, 255], kind: "cards", items: () => [{ ...FANTASY, type: "fmatch" }, ...FANTASY.lineup.map(p => ({ ...p, type: "player" }))] },
+  { id: "transit", label: "TRANSIT", short: "TRN", color: [167, 169, 172], kind: "cards", items: () => TRANSIT.map(t => ({ ...t, type: "transit" })) },
   { id: "times", label: "TIMES", short: "TIME", color: [190, 150, 255], kind: "cards", items: () => CLOCKS.map(c => ({ ...c, type: "clock" })) },
 ];
 const on = Object.fromEntries(CHANNELS.map(c => [c.id, c.id !== "bets"]));
-const DRAW = { game: matchup, quote: stockCard, weather: weatherCard, clock: clockCard, flight: flightCard, bet: betCard, launch: launchCard };
+const DRAW = { fmatch: fantasyMatchup, player: playerCard, transit: transitCard, game: matchup, quote: stockCard, weather: weatherCard, clock: clockCard, flight: flightCard, bet: betCard, launch: launchCard };
 const draw32 = (fb, x, c) => DRAW[c.type](fb, x, c);
 
 // ---------- looks ----------
@@ -877,6 +981,13 @@ function gallery() {
     ["Weather", "Icon, place, big temperature, high and low.", fb => weatherCard(fb, 0, WEATHER[0])],
     ["World clock", "City, big local time (live), day.", fb => clockCard(fb, 0, CLOCKS[3])],
   ];
+  items.push(["Fantasy: head-to-head", "Your team over your opponent's in one frame: points (leader green), players live and left, projection; margin and win chance.", fb => fantasyMatchup(fb, 0, FANTASY)]);
+  items.push(["Fantasy: starter, live", "Position tag, NFL team, game state in red while live, stat line, points; the yellow +6.0 flashes after a score.", fb => playerCard(fb, 0, FANTASY.lineup[0])]);
+  items.push(["Fantasy: starter, yet to play", "Dimmed until kickoff, with the start time and projection.", fb => playerCard(fb, 0, FANTASY.lineup[2])]);
+  items.push(["Transit: NYC departures", "A station sign for your stop: line bullet, destination, the next train in big minutes, the two after.", fb => transitCard(fb, 0, TRANSIT[0])]);
+  items.push(["Transit: leave now", "Next departure minus your walk: when to get up from the desk.", fb => transitCard(fb, 0, TRANSIT[2])]);
+  items.push(["Transit: service alert", "Delays and suspensions on your lines only.", fb => transitCard(fb, 0, TRANSIT[3])]);
+  items.push(["Transit: DC Metro", "Square line tiles in Metro colors; car count where WMATA gives it.", fb => transitCard(fb, 0, TRANSIT[4])]);
   items.push(["Flight overhead", "Nearest aircraft to your location: route, airline and flight, altitude and distance, direction from you, aircraft type.", fb => flightCard(fb, 0, FLIGHTS[0])]);
   items.push(["Launch countdown", "Next rocket launch: vehicle, mission, live countdown, site.", fb => launchCard(fb, 0, LAUNCHES[0])]);
   for (const b of BETS) items.push([`My bets: ${b.status.toLowerCase().split(" ")[0]}`, "Bets you enter by hand, tracked live against the game: pick, odds, stake, where it stands.", fb => betCard(fb, 0, b)]);
