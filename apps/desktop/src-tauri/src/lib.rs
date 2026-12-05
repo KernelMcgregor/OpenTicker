@@ -49,5 +49,8 @@ mod tests {
         ] {
             assert_eq!(ticker[key], want, "ticker window `{key}`");
         }
+        // Smallest size the spec allows (docs/spec.md, section 1.1.1).
+        assert_eq!(ticker["minWidth"], 120);
+        assert_eq!(ticker["minHeight"], 24);
     }
 }

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ticker-window",
+  "description": "The frameless ticker window moves and resizes itself from the page",
+  "windows": ["ticker"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-start-resize-dragging"]
+}
