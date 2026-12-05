@@ -75,7 +75,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
    3. Size snaps to whole LED pixels, so the dot grid never smears while resizing.
 2. Placement
    1. Drag anywhere on the ticker to move it; hold a modifier key (⌥ / Alt) to stop clicks going through to items.
-   2. Snap presets from the tray menu: top edge, bottom edge, left edge, right edge, centered square, full screen, custom.
+   2. Snap presets from the tray menu: top edge, bottom edge, left edge, right edge, centered square, full screen. Anywhere else the user drags it is "custom".
    3. Always on top (toggle), visible on all Spaces / virtual desktops (toggle), multi-monitor aware.
    4. Click-through mode: the ticker ignores the mouse, so it can sit over other apps.
    5. Remembers size, position and monitor per profile.
