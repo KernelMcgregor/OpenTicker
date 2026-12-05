@@ -1,4 +1,12 @@
-# Listed explicitly, not globbed. Phase 0 adds each TypeScript package here as it gets a
-# package.json: apps/desktop, packages/core, packages/plugin-sdk, then each plugins/<name>.
+# Listed explicitly, not globbed. Add each TypeScript package here as it gets a package.json,
+# then each plugins/<name> as it is built.
 packages:
   - apps/desktop
+  - packages/core
+  - packages/plugin-sdk
+  - plugins/clocks
+
+# Shared tool versions, referenced from package.json as "catalog:".
+catalog:
+  typescript: ~6.0.3
+  vitest: ^5.1.2
