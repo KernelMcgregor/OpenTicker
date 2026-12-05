@@ -16,6 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+fastrand = "2.5"
 governor = "0.10.4"
 httpdate = "1"
 reqwest = { version = "0.12", default-features = false, features = ["gzip", "rustls-tls-native-roots"] }
@@ -26,12 +27,12 @@ sha2 = "0.11"
 tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
-tokio = { version = "1", features = ["rt", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 ts-rs = "12"
 url = "2"
 
 [dev-dependencies]
 flate2 = "1.1.11"
 tempfile = "3.27.0"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
 wiremock = "0.6.5"
