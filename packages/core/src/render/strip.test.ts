@@ -102,6 +102,13 @@ describe("paintStrip", () => {
     expect(rome).toBe(50);
   });
 
+  it("shows seconds when a clock asks for them", () => {
+    const target = new LedTarget(new Framebuffer(10, 8), font);
+    const clock: TickerItem = { ...(items[0] as TickerItem), seconds: true } as TickerItem;
+    // "ROME 13:00:00": 13 characters of 5 LEDs.
+    expect(paintStrip(target, [clock], 0, NOON_UTC)).toBe(65);
+  });
+
   it("caps very long untrusted text and survives a bad time zone", () => {
     const target = new LedTarget(new Framebuffer(10, 8), font);
     const long: TickerItem = { ...base, id: "t", kind: "text", text: "A".repeat(5000) };

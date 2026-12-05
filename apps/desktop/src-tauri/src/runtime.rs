@@ -336,7 +336,7 @@ mod tests {
             .into_iter()
             .find(|p| p.id == "clocks")
             .unwrap();
-        assert_eq!(default_config(&clocks)["zones"][1]["label"], "ROME");
+        assert_eq!(default_config(&clocks)["zones"][1]["label"], "LONDON");
         let mut bare = (*clocks).clone();
         bare.config_schema = None;
         assert_eq!(default_config(&bare), serde_json::json!({}));

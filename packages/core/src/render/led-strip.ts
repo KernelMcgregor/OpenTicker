@@ -7,7 +7,8 @@ import { LedTarget } from "./target";
 /**
  * A scrolling LED strip's content as a "tape": the items painted once, repeated so that one loop
  * (content plus gap) plus a full window is always there, at any scroll offset. `TapeView` shows
- * and scrolls it. Repainted only for new items or when the minute changes (clocks).
+ * and scrolls it. Repainted only for new items or when the clocks' time changes: every minute, or
+ * every second while a clock shows seconds.
  */
 export class LedStrip {
   private tape: Framebuffer;
@@ -16,7 +17,10 @@ export class LedStrip {
   private stale: ReadonlySet<TickerItem> = new Set();
   private viewCols = 1;
   private width = 0;
-  private minute = -1;
+  /** The last painted time, in `tickMs` steps. */
+  private step = -1;
+  /** How often the clocks' text changes: every second while a clock shows seconds. */
+  tickMs = 60_000;
   /** One loop of the strip: content plus gap, in LEDs. */
   period = 0;
 
@@ -47,17 +51,18 @@ export class LedStrip {
   ): number {
     this.items = items;
     this.stale = stale;
+    this.tickMs = items.some((item) => item.kind === "clock" && item.seconds) ? 1_000 : 60_000;
     this.viewCols = Math.max(1, Math.ceil(viewCols));
     this.build(now);
     return this.width;
   }
 
   /**
-   * Repaints when the minute changes. Returns `"same"`, `"repaint"` (same size), or `"relayout"`
+   * Repaints when the clocks' time changes (see `tickMs`). Returns `"same"`, `"repaint"` (same size), or `"relayout"`
    * when the content's width changed (a clock went 9:59 to 10:00), so the loop length changed.
    */
   tick(now: Date): "same" | "repaint" | "relayout" {
-    if (Math.floor(now.getTime() / 60_000) === this.minute) return "same";
+    if (Math.floor(now.getTime() / this.tickMs) === this.step) return "same";
     const before = this.period;
     this.build(now);
     return this.period === before ? "repaint" : "relayout";
@@ -79,6 +84,6 @@ export class LedStrip {
     for (let x = 0; this.period > 0 && x < this.tape.cols; x += this.period) {
       paintStrip(this.target, this.items, x, now, this.stale);
     }
-    this.minute = Math.floor(now.getTime() / 60_000);
+    this.step = Math.floor(now.getTime() / this.tickMs);
   }
 }

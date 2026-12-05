@@ -76,7 +76,7 @@ The item model that used to be step 1 is now Phase 2, step 0, so this list start
 
 The first two real sources, drawn by the strip renderer we already have. The board look comes next, in phase 5; the data work here doesn't wait for it.
 
-1. **Clocks (#35):** a list of `{label, tz}` entries, formatted with `Intl.DateTimeFormat`; ticks locally every second. Default zones: New York, London, Tokyo (spec, Content modules).
+1. **Clocks (#35):** a list of `{label, tz}` entries, formatted with `Intl.DateTimeFormat`; ticks locally every minute, or every second when seconds are on. Default zones: New York, London, Tokyo (spec, Content modules).
 2. **Headlines, RSS / Atom (#36):** parsed by `feed-rs` in the Rust core behind `ctx.http.getFeed` (ADR 0014); the default feeds from `docs/data-sources.md` (Google News Top, AP, NPR, BBC, Politico); per-feed source tag; a category per item (top, world, US, politics, business, tech, sports) for the news colors in `docs/design.md`; dedupe near-identical titles; round-robin mix; age filter.
 3. **Clicks reach items (#97), then open a headline's link (#39)** with `tauri-plugin-opener`, `http(s)` only.
 4. Record error responses as fixtures (#178), so adapters are tested on failures too.

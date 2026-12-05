@@ -19,7 +19,7 @@ fn the_spec_example_parses() {
     assert!(config.modules.len() >= 2);
     assert_eq!(
         config.module("clocks").unwrap().config["zones"][1]["label"],
-        "ROME"
+        "LONDON"
     );
     let rss = config.module("rss").unwrap();
     assert!(!rss.enabled);

@@ -10,6 +10,10 @@ export interface ClockZone {
 }
 
 export interface ClocksConfig {
+  /** 12-hour clocks for every zone that doesn't set its own; 24-hour by default. */
+  readonly hour12?: boolean;
+  /** Show seconds; off by default, since the board then repaints every second. */
+  readonly seconds?: boolean;
   readonly zones: readonly ClockZone[];
 }
 
@@ -31,13 +35,18 @@ export default defineSource<ClocksConfig>({
   async fetch(ctx, config) {
     const items: TickerItem[] = [];
     const zones = Array.isArray(config?.zones) ? config.zones : [];
+    const hour12 = config?.hour12 === true;
+    const seconds = config?.seconds === true;
     for (const zone of zones) {
       if (typeof zone?.tz !== "string" || !knownZone(zone.tz)) {
         ctx.log.warn(`skipping unknown time zone ${JSON.stringify(zone?.tz)?.slice(0, 64)}`);
         continue;
       }
+      // A blank label falls back to the zone's city ("America/New_York" -> "NEW YORK").
+      const given = String(zone.label ?? "").trim();
+      const city = (zone.tz.split("/").pop() ?? zone.tz).replaceAll("_", " ").toUpperCase();
       // By code point, so a cap never splits a character.
-      const label = Array.from(String(zone.label ?? "").trim())
+      const label = Array.from(given || city)
         .slice(0, MAX_LABEL)
         .join("");
       items.push({
@@ -47,7 +56,8 @@ export default defineSource<ClocksConfig>({
         kind: "clock",
         label,
         tz: zone.tz,
-        hour12: zone.hour12 ?? false,
+        hour12: typeof zone.hour12 === "boolean" ? zone.hour12 : hour12,
+        ...(seconds && { seconds }),
       });
     }
     return { items };

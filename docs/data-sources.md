@@ -105,7 +105,7 @@ Feed URLs from Feeder's checked lists ([news feeds](https://feeder.co/knowledge-
 | Stocks | Market closed | 30 min | Holds the closing price |
 | Weather | Any | 15 min | Forecast models update about hourly |
 | Headlines, Hacker News | Any | 10 min | `ETag` / `If-Modified-Since` to skip unchanged feeds |
-| Clocks | Any | 1 h (the renderer ticks every second) | Local, no network: the plugin only re-emits the configured zones |
+| Clocks | Any | 1 h (the renderer ticks every minute, or every second when seconds are on) | Local, no network: the plugin only re-emits the configured zones |
 
 Scheduler rules:
 

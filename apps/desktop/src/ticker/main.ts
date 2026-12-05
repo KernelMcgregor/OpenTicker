@@ -62,6 +62,8 @@ function showStore(): void {
   items = store.items();
   stale = store.stale(Date.now());
   view.layout(items, new Date(), stale);
+  // A clock may have turned seconds on or off: tick at the new rate from now.
+  if (view.tickMs !== tickMs) scheduleTick();
 }
 
 /** The last warnings about unsupported settings, so each is reported when it changes. */
@@ -78,6 +80,7 @@ function applyDisplay(display: DisplayConfig): void {
     view.dispose();
     view = makeView(rows);
     applyPause();
+    scheduleTick();
   }
   view.speed = display.speed;
   view.setStyle(ledStyle(display.led));
@@ -98,15 +101,27 @@ function watchPixelRatio(): void {
 }
 watchPixelRatio();
 
-/** Clocks show minutes: repaint when the minute turns. Data can also turn stale with no update. */
-function everyMinute(): void {
+/**
+ * Clocks show minutes, or seconds when asked: repaint when the shown time turns, so the default
+ * board wakes once a minute. Data can also turn stale with no update.
+ */
+function everyTick(): void {
   const staleNow = store.stale(Date.now());
   const changed = staleNow.size !== stale.size || [...staleNow].some((item) => !stale.has(item));
   if (changed) showStore();
   else view.tick();
-  setTimeout(everyMinute, 60_000 - (Date.now() % 60_000) + 50);
+  scheduleTick();
 }
-everyMinute();
+
+let tickTimer: ReturnType<typeof setTimeout> | undefined;
+/** The rate `tickTimer` was set for. */
+let tickMs = 0;
+function scheduleTick(): void {
+  clearTimeout(tickTimer);
+  tickMs = view.tickMs;
+  tickTimer = setTimeout(everyTick, tickMs - (Date.now() % tickMs) + 20);
+}
+everyTick();
 
 // Pause on hover (spec 2.1) and from the tray.
 let hover = false;

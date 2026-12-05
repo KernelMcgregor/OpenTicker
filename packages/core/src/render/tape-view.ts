@@ -171,7 +171,12 @@ export class TapeView {
     this.setPaused(this.paused);
   }
 
-  /** Repaints when the minute changes (clocks); lays out again if the loop length changed. */
+  /** How often to call `tick`: every second while a clock shows seconds, else every minute. */
+  get tickMs(): number {
+    return this.strip.tickMs;
+  }
+
+  /** Repaints when the clocks' time changes; lays out again if the loop length changed. */
   tick(now = new Date()): void {
     const change = this.strip.tick(now);
     if (change === "relayout") this.layout(this.items, now, this.stale);
