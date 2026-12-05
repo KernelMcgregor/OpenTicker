@@ -43,7 +43,7 @@ pub struct WindowConfig {
 impl Default for WindowConfig {
     fn default() -> Self {
         WindowConfig {
-            preset: Preset::Top,
+            preset: Preset::default(),
             layout: Layout::Auto,
             always_on_top: true,
             all_spaces: true,
@@ -53,10 +53,11 @@ impl Default for WindowConfig {
 }
 
 /// A snap preset (spec 1.2.2); `custom` is anywhere the user dragged it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema, Default)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
 pub enum Preset {
+    #[default]
     Top,
     Bottom,
     Left,

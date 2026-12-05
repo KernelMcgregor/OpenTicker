@@ -1,6 +1,7 @@
 //! Snap presets: place the ticker along an edge, as a centred square, or over the whole work
 //! area of its current monitor (docs/spec.md, section 1.2.2).
 
+use crate::model::config;
 use crate::window::placement::{self, Placement};
 
 /// Where to snap the ticker.
@@ -10,8 +11,48 @@ pub enum Preset {
     Bottom,
     Left,
     Right,
+    /// A centred square: config.json's `center`.
     Square,
     FullScreen,
+}
+
+impl Preset {
+    /// The snap for config.json's `window.preset`; `None` for `custom` (wherever it was dragged).
+    pub fn from_config(preset: config::Preset) -> Option<Preset> {
+        match preset {
+            config::Preset::Top => Some(Preset::Top),
+            config::Preset::Bottom => Some(Preset::Bottom),
+            config::Preset::Left => Some(Preset::Left),
+            config::Preset::Right => Some(Preset::Right),
+            config::Preset::Center => Some(Preset::Square),
+            config::Preset::FullScreen => Some(Preset::FullScreen),
+            config::Preset::Custom => None,
+        }
+    }
+
+    /// This snap as config.json's `window.preset`.
+    pub fn to_config(self) -> config::Preset {
+        match self {
+            Preset::Top => config::Preset::Top,
+            Preset::Bottom => config::Preset::Bottom,
+            Preset::Left => config::Preset::Left,
+            Preset::Right => config::Preset::Right,
+            Preset::Square => config::Preset::Center,
+            Preset::FullScreen => config::Preset::FullScreen,
+        }
+    }
+}
+
+/// How far a window may be from a preset's rectangle and still count as at it, in desktop units
+/// (rounding between points and pixels).
+pub const TOLERANCE: f64 = 2.0;
+
+/// Whether placement `p` is `rect`, within [`TOLERANCE`].
+pub fn is_close(rect: Rect, p: Placement) -> bool {
+    (f64::from(rect.x) - p.x).abs() <= TOLERANCE
+        && (f64::from(rect.y) - p.y).abs() <= TOLERANCE
+        && (f64::from(rect.width) - p.width).abs() <= TOLERANCE
+        && (f64::from(rect.height) - p.height).abs() <= TOLERANCE
 }
 
 /// A rectangle in desktop units (points on macOS, physical pixels elsewhere). `x` / `y` can be
@@ -96,13 +137,8 @@ pub fn apply<R: tauri::Runtime>(
     apply_on(window, preset, &monitor)
 }
 
-/// Snaps `window` to `preset` on `monitor`, and shows it. Works in desktop units (points on
-/// macOS), so it lands right even when the window's current scale differs from the monitor's.
-pub fn apply_on<R: tauri::Runtime>(
-    window: &tauri::WebviewWindow<R>,
-    preset: Preset,
-    monitor: &tauri::Monitor,
-) -> tauri::Result<()> {
+/// The rectangle `preset` gives on `monitor`, in desktop units.
+fn rect_on(preset: Preset, monitor: &tauri::Monitor) -> Rect {
     let area = placement::work_area_of(monitor);
     // In points, the monitor's scale is already applied.
     let scale = if placement::IN_POINTS {
@@ -110,7 +146,7 @@ pub fn apply_on<R: tauri::Runtime>(
     } else {
         monitor.scale_factor()
     };
-    let rect = preset_rect(
+    preset_rect(
         preset,
         Rect {
             x: area.x.round() as i32,
@@ -119,7 +155,31 @@ pub fn apply_on<R: tauri::Runtime>(
             height: area.height.round() as u32,
         },
         scale,
-    );
+    )
+}
+
+/// Whether `window` is where `preset` puts it on its current monitor.
+pub fn is_at<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    preset: Preset,
+) -> tauri::Result<bool> {
+    let Some(monitor) = window.current_monitor()?.or(window.primary_monitor()?) else {
+        return Ok(true); // Nothing to compare with: leave the preset alone.
+    };
+    Ok(is_close(
+        rect_on(preset, &monitor),
+        placement::read(window)?,
+    ))
+}
+
+/// Snaps `window` to `preset` on `monitor`, and shows it. Works in desktop units (points on
+/// macOS), so it lands right even when the window's current scale differs from the monitor's.
+pub fn apply_on<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    preset: Preset,
+    monitor: &tauri::Monitor,
+) -> tauri::Result<()> {
+    let rect = rect_on(preset, monitor);
     placement::write(
         window,
         Placement {
@@ -277,5 +337,41 @@ mod tests {
             let r = preset_rect(preset, narrow, 1.0);
             assert!(r.width > 3 * r.height, "{preset:?}: {r:?}");
         }
+    }
+
+    #[test]
+    fn every_snap_maps_to_a_config_preset_and_back() {
+        for snap in [
+            Preset::Top,
+            Preset::Bottom,
+            Preset::Left,
+            Preset::Right,
+            Preset::Square,
+            Preset::FullScreen,
+        ] {
+            assert_eq!(Preset::from_config(snap.to_config()), Some(snap));
+        }
+        assert_eq!(Preset::from_config(config::Preset::Custom), None);
+        assert_eq!(Preset::Square.to_config(), config::Preset::Center);
+    }
+
+    #[test]
+    fn a_window_counts_as_at_its_preset_within_rounding() {
+        let rect = Rect {
+            x: 0,
+            y: 25,
+            width: 1440,
+            height: 48,
+        };
+        let at = |x: f64, y: f64, width: f64, height: f64| Placement {
+            x,
+            y,
+            width,
+            height,
+        };
+        assert!(is_close(rect, at(0.0, 25.0, 1440.0, 48.0)));
+        assert!(is_close(rect, at(1.5, 24.0, 1441.0, 49.5)), "rounding");
+        assert!(!is_close(rect, at(0.0, 40.0, 1440.0, 48.0)), "dragged down");
+        assert!(!is_close(rect, at(0.0, 25.0, 1440.0, 120.0)), "resized");
     }
 }

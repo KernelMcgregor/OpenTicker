@@ -163,7 +163,7 @@ impl Debounce {
 /// Whether this platform's desktop is laid out in points (see the module docs).
 pub(crate) const IN_POINTS: bool = cfg!(target_os = "macos");
 
-fn read<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<Placement> {
+pub(crate) fn read<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<Placement> {
     let pos = window.outer_position()?;
     let size = window.inner_size()?;
     let per_unit = if IN_POINTS {
@@ -307,6 +307,12 @@ impl Store {
             let store = app.state::<Store>();
             if store.debounce.is_latest(&label, ticket) {
                 store.save(&app, &[label.as_str()]);
+                if label == crate::TICKER_WINDOW {
+                    // Reads and maybe writes config.json: off the async workers.
+                    let app = app.clone();
+                    let _ =
+                        tokio::task::spawn_blocking(move || crate::window::note_moved(&app)).await;
+                }
             }
         });
     }
