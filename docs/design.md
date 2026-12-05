@@ -22,7 +22,7 @@ What makes the reference work, and what we copy:
 ## LED style (default)
 
 - **Grid first.** Everything sits on whole LEDs. No anti-aliased text, no half-pixel offsets, no smooth gradients inside a glyph.
-- **Full RGB by default** (ADR 0014). Single color (amber `#FFB000`, red, green, white) stays a setting. In single-color mode, meaning comes from shape and position, never from hue.
+- **Full RGB by default** (ADR 0017). Single color (amber `#FFB000`, red, green, white) stays a setting. In single-color mode, meaning comes from shape and position, never from hue.
 - **Square dots by default**, matching the reference: a gap of 22% of the pitch. Round dots are a setting.
 - **Unlit LEDs are just visible.** Default unlit brightness 5%: the board reads as hardware without greying the black.
 - **Flat dots, no glow by default** (ADR 0013). Glow stays an option.
@@ -75,7 +75,7 @@ Every size comes from the bundled public-domain bitmap fonts (`assets/fonts`), u
 
 ## Looks
 
-The same channels and data can be shown four ways (ADR 0017). The user picks a look in Settings; the default follows the window's shape.
+The same channels and data can be shown four ways (ADR 0020). The user picks a look in Settings; the default follows the window's shape. The MVP builds **Cards** only (ADR 0021); the other three come in build-plan phase 8.
 
 | Look | Modeled on | How it moves | Best for |
 | --- | --- | --- | --- |
@@ -92,7 +92,7 @@ The same channels and data can be shown four ways (ADR 0017). The user picks a l
 
 ## Channels
 
-The board plays **channels**, one at a time (ADR 0016). A channel is one module or league: NEWS, NFL, NCAAF, NBA, NCAAB, NHL, MLB, STOCKS, CRYPTO, WEATHER, TIMES, OVERHEAD, MY BETS. The user picks which channels play and in what order.
+The board plays **channels**, one at a time (ADR 0019). A channel is one module or league: NEWS, NFL, NCAAF, NBA, NCAAB, NHL, MLB, STOCKS, CRYPTO, WEATHER, TIMES, OVERHEAD, MY BETS. The user picks which channels play and in what order.
 
 - **Side label:** the left 10 columns (8 on the compact board) are a solid block in the channel's color with its name in black, set vertically in the 4×6 font, reading bottom to top. On the compact board it uses a short name (`CFB`, `CBB`, `MKT`, `WX`).
 - **Content:** to the right of the label, 2 columns in. Score and market channels scroll their cards across once; news shows one story at a time.

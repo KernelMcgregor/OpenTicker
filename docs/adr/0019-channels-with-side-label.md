@@ -1,4 +1,4 @@
-# 16. The board plays channels, with a vertical side label
+# 19. The board plays channels, with a vertical side label
 
 Date: 2026-12-05
 

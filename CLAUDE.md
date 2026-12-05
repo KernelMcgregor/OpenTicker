@@ -76,7 +76,7 @@ Only `Closes`, `Fixes` or `Resolves` followed by `#N` link a PR to an issue. Wri
 | `area: release` | Packaging, signing, notarization, auto-update, CI release workflow |
 | `area: project` | README, docs, licence, repo tooling, landing page |
 
-**Milestones** are the build phases (`Phase 0 · Project setup` … `Phase 10 · Packaging and release`). Every issue gets exactly one. If a milestone and `docs/build-plan.md` disagree, the build plan wins; say so in your plan.
+**Milestones** are the build phases (`Phase 0 · Project setup` … `Phase 12 · Packaging and release`). Every issue gets exactly one. If a milestone and `docs/build-plan.md` disagree, the build plan wins; say so in your plan.
 
 ### Before you plan
 
@@ -124,7 +124,7 @@ cargo fmt --all -- --check        # Rust format check
 cargo clippy --all-targets -- -D warnings
 cargo test                        # Rust tests
 pnpm gen:types                    # regenerate TS types from the Rust model (ts-rs; cargo test also does it)
-pnpm tauri build --bundles app,dmg   # a local Mac build, unsigned (first checked in #15; Phase 10 adds signing)
+pnpm tauri build --bundles app,dmg   # a local Mac build, unsigned (first checked in #15; Phase 12 adds signing)
 pnpm fixtures:record <plugin>     # save fresh real responses listed in fixtures/<plugin>/cases.json (by hand, never in CI)
 ```
 

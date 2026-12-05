@@ -1,6 +1,6 @@
 ---
 name: release
-description: Use for packaging, code signing, notarization, installers, auto-update and the release workflow (Phase 10, and any change to them after).
+description: Use for packaging, code signing, notarization, installers, auto-update and the release workflow (Phase 12, and any change to them after).
 ---
 
 # Release

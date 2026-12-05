@@ -1,4 +1,4 @@
-# 15. Logos are fetched at runtime, turned into LED art, and cached; never bundled
+# 18. Logos are fetched at runtime, turned into LED art, and cached; never bundled
 
 Date: 2026-12-05
 

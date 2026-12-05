@@ -1,4 +1,4 @@
-# 14. A full-color, 32-row board of cards is the default look
+# 17. A full-color, 32-row board of cards is the default look
 
 Date: 2026-12-05
 
@@ -18,5 +18,5 @@ The owner shared the look they want (`docs/design-refs/reference-led-bars.png`):
 ## Consequences
 - The layout engine (Phase 7) and the game and quote layouts (Phases 5 and 6) build cards, not a sentence. `paintStrip` stays as the compact board's starting point.
 - The item model gains optional fields the cards need (team logo, colors, record, rank; quote name, market cap, logo, rank). Non-breaking, through the Rust model (ADR 0010).
-- Logos become a first-class part of the look: see ADR 0015 and `docs/logos.md`.
+- Logos become a first-class part of the look: see ADR 0018 and `docs/logos.md`.
 - Golden images for the renderer are re-recorded once against the new defaults.

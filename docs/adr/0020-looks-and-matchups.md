@@ -1,9 +1,9 @@
-# 17. Four looks; games are framed matchups; the board never runs out into black
+# 20. Four looks; games are framed matchups; the board never runs out into black
 
 Date: 2026-12-05
 
 ## Status
-Accepted (refines ADR 0014 and ADR 0016)
+Accepted (refines ADR 0017 and ADR 0019)
 
 ## Context
 Two problems showed up in the mockup. Games laid out side by side (logo, score, logo, score, next game's logo…) didn't read as pairs: you couldn't tell which teams were playing each other. And a scroll that runs until the last card leaves the screen ends on a black or nearly black board. Real tickers avoid both: sportsbook boards and out-of-town scoreboards stack the two teams of a game, ESPN's BottomLine flips full pages, and financial tickers loop without gaps.

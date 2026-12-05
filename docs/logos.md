@@ -1,6 +1,6 @@
 # Logos
 
-Where team, company, crypto and league logos come from, how they become 24×24 LED art, and the rules that keep that legal and polite. Read with `docs/design.md` (Logos) and ADR 0015.
+Where team, company, crypto and league logos come from, how they become 24×24 LED art, and the rules that keep that legal and polite. Read with `docs/design.md` (Logos) and ADR 0018.
 
 ## The short version
 
