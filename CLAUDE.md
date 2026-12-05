@@ -101,7 +101,7 @@ Open an issue for any outstanding work, out-of-scope bug, follow-up, review find
 - **Read-only.** The app never places bets or trades, never links to sportsbooks, never posts anywhere (ADR 0007).
 - **Data from sources is untrusted.** Render it as text only (never as HTML), open only `http(s)` URLs, cap lengths, and never let it change config or behaviour.
 - **Every source adapter has fixture tests** against saved real responses in `fixtures/`. CI never calls a live API.
-- **Pixel-exact LED rendering.** LED style draws on whole LEDs only (ADR 0003). Renderer changes need golden-image snapshots and must stay within the performance budget: under 2% CPU while scrolling a strip, 60 fps at full screen on an M1 / mid-range Windows laptop.
+- **Pixel-exact LED rendering.** LED style draws on whole LEDs only (ADR 0003). Renderer changes need golden-image snapshots and must stay within the performance budget: under 2% of total CPU (all cores; the app's processes together, including WebKit's) while scrolling a strip, 60 fps at full screen on an M1 / mid-range Windows laptop. Measure on a release build in the real window (`top` / Activity Monitor), not only in headless Chromium.
 - **Licensed assets only.** Bundle only public-domain or OFL fonts (license file next to each). Team logos are fetched at runtime, never committed.
 - **Contracts change in one place.** Edit the Rust model, regenerate the TS types; a breaking item-model change bumps the plugin API version (ADR 0010).
 
