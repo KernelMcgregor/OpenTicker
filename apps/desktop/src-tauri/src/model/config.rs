@@ -85,8 +85,8 @@ pub struct DisplayConfig {
     /// Scroll speed in LED pixels per second.
     #[schemars(range(min = 1, max = 400))]
     pub speed: u32,
-    /// The board's height in LEDs.
-    #[schemars(range(min = 8, max = 64))]
+    /// The board's height in LEDs: 8, 16 or 32 (the renderer's sizes).
+    #[schemars(extend("enum" = [8, 16, 32]))]
     pub led_rows: u32,
     pub led: LedConfig,
 }
@@ -245,8 +245,8 @@ impl Config {
         if !(1..=400).contains(&d.speed) {
             return bad("display.speed must be 1 to 400".into());
         }
-        if !(8..=64).contains(&d.led_rows) {
-            return bad("display.ledRows must be 8 to 64".into());
+        if ![8, 16, 32].contains(&d.led_rows) {
+            return bad("display.ledRows must be 8, 16 or 32".into());
         }
         let l = &d.led;
         for (name, value, max) in [

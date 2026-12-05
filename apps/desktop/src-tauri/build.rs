@@ -5,6 +5,7 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "ticker_paused",
             "items_snapshot",
+            "display_config",
             "plugin_http",
             "plugin_result",
             "plugin_host_ready",

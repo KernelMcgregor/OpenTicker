@@ -65,6 +65,11 @@ fn rejects_bad_configs_with_a_reason() {
             "ledRows",
         ),
         (
+            "rows the renderer can't draw",
+            json!({ "display": { "ledRows": 24 } }),
+            "ledRows",
+        ),
+        (
             "glow over 1",
             json!({ "display": { "led": { "glow": 1.5 } } }),
             "glow",

@@ -65,6 +65,16 @@ fn ticker_paused(state: tauri::State<'_, PauseState>) -> bool {
 /// TS). Keep in step with `ITEMS_EVENT` in src/ticker/main.ts.
 pub const ITEMS_EVENT: &str = "items:updated";
 
+/// The event that carries the `display` section of config.json to the ticker. Keep in step with
+/// `DISPLAY_EVENT` in src/ticker/main.ts.
+pub const DISPLAY_EVENT: &str = "config:display";
+
+/// The current `display` settings, for a ticker page that just loaded.
+#[tauri::command]
+fn display_config(core: tauri::State<'_, runtime::CoreState>) -> model::config::DisplayConfig {
+    core.config().display
+}
+
 /// The latest items of every source, for a ticker page that just loaded.
 #[tauri::command]
 fn items_snapshot(board: tauri::State<'_, runtime::Board>) -> Vec<scheduler::Update> {
@@ -166,8 +176,14 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
             })
         };
         let core = runtime::Core::new(cache, http, dispatch, sink);
+        let config = store.current();
+        let display = config.display.clone();
         app.state::<runtime::CoreState>()
-            .set_core(std::sync::Arc::new(core), store.current());
+            .set_core(std::sync::Arc::new(core), config);
+        // A page that asked before the config loaded got the defaults.
+        if let Err(err) = app.emit_to(TICKER_WINDOW, DISPLAY_EVENT, display) {
+            eprintln!("sending display settings failed: {err}");
+        }
 
         // Re-applied live: each settled change that validates is applied; an invalid one is
         // reported and ignored. Reload and apply run together on the watcher's one thread, so
@@ -177,10 +193,15 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
             let (app, store) = (app.clone(), std::sync::Arc::clone(&store));
             move || {
                 if let Some(config) = store.reload() {
-                    let app = app.clone();
-                    tauri::async_runtime::block_on(async move {
-                        app.state::<runtime::CoreState>().set_config(config);
-                    });
+                    let state = app.state::<runtime::CoreState>();
+                    let display_changed = state.config().display != config.display;
+                    let display = config.display.clone();
+                    tauri::async_runtime::block_on(async { state.set_config(config) });
+                    if display_changed
+                        && let Err(err) = app.emit_to(TICKER_WINDOW, DISPLAY_EVENT, display)
+                    {
+                        eprintln!("sending display settings failed: {err}");
+                    }
                 }
             }
         };
@@ -209,6 +230,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ticker_paused,
             items_snapshot,
+            display_config,
             plugin_http,
             plugin_result,
             plugin_host_ready
