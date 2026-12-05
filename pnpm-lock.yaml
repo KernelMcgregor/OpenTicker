@@ -186,7 +186,7 @@ importers:
   .:
     devDependencies:
       '@biomejs/biome':
-        specifier: ^2.6.8
+        specifier: 2.6.10
         version: 2.6.10
       turbo:
         specifier: ^2.11.13
