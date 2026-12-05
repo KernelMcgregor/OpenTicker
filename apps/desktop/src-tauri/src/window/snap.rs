@@ -1,6 +1,8 @@
 //! Snap presets: place the ticker along an edge, as a centred square, or over the whole work
 //! area of its current monitor (docs/spec.md, section 1.2.2).
 
+use crate::window::placement::{self, Placement};
+
 /// Where to snap the ticker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Preset {
@@ -12,7 +14,8 @@ pub enum Preset {
     FullScreen,
 }
 
-/// A rectangle in physical pixels. `x` / `y` can be negative on secondary monitors.
+/// A rectangle in desktop units (points on macOS, physical pixels elsewhere). `x` / `y` can be
+/// negative on secondary monitors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
@@ -26,8 +29,8 @@ pub const STRIP_THICKNESS: f64 = 48.0;
 /// Width of a left or right column, in points.
 pub const COLUMN_THICKNESS: f64 = 240.0;
 
-/// The ticker's rectangle for `preset` inside a monitor's `work_area` (both in physical pixels),
-/// for a monitor with the given `scale` factor.
+/// The ticker's rectangle for `preset` inside a monitor's `work_area`, for a monitor with the
+/// given `scale` factor (1 when `work_area` is already in points).
 ///
 /// Strips stay wider than 3:1 and columns taller than 1:3, so the layout engine always reads them
 /// as a strip and a column (docs/spec.md, section 1.1.2), even on small or scaled screens.
@@ -90,23 +93,42 @@ pub fn apply<R: tauri::Runtime>(
         eprintln!("no monitor found for {}; not snapping", window.label());
         return Ok(());
     };
-    let area = monitor.work_area();
+    apply_on(window, preset, &monitor)
+}
+
+/// Snaps `window` to `preset` on `monitor`, and shows it. Works in desktop units (points on
+/// macOS), so it lands right even when the window's current scale differs from the monitor's.
+pub fn apply_on<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    preset: Preset,
+    monitor: &tauri::Monitor,
+) -> tauri::Result<()> {
+    let area = placement::work_area_of(monitor);
+    // In points, the monitor's scale is already applied.
+    let scale = if placement::IN_POINTS {
+        1.0
+    } else {
+        monitor.scale_factor()
+    };
     let rect = preset_rect(
         preset,
         Rect {
-            x: area.position.x,
-            y: area.position.y,
-            width: area.size.width,
-            height: area.size.height,
+            x: area.x.round() as i32,
+            y: area.y.round() as i32,
+            width: area.width.round() as u32,
+            height: area.height.round() as u32,
         },
-        monitor.scale_factor(),
+        scale,
     );
-    let size = tauri::PhysicalSize::new(rect.width, rect.height);
-    window.set_size(size)?;
-    window.set_position(tauri::PhysicalPosition::new(rect.x, rect.y))?;
-    // On Windows, passing over a monitor with another DPI on the way can rescale the window;
-    // setting the size again once it's in place undoes that.
-    window.set_size(size)?;
+    placement::write(
+        window,
+        Placement {
+            x: f64::from(rect.x),
+            y: f64::from(rect.y),
+            width: f64::from(rect.width),
+            height: f64::from(rect.height),
+        },
+    )?;
     window.show()
 }
 

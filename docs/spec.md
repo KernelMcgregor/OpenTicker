@@ -78,7 +78,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
    2. Snap presets from the tray menu: top edge, bottom edge, left edge, right edge, centered square, full screen. Anywhere else the user drags it is "custom".
    3. Always on top (toggle), visible on all Spaces / virtual desktops (toggle), multi-monitor aware.
    4. Click-through mode: the ticker ignores the mouse, so it can sit over other apps.
-   5. Remembers size, position and monitor per profile.
+   5. Remembers size, position and monitor per profile, saved shortly after each move and kept on-screen when monitors change (ADR 0012).
    6. **Later:** on Windows, dock as a real AppBar so maximized windows stop at its edge.
 3. Appearance
    1. Background opacity 0–100%, and an optional frame / bezel that looks like an LED sign housing.
@@ -191,7 +191,7 @@ Data flows one way: sources → core → plugin host → items → ticker. Setti
 1. **Tauri v2** (Rust + system webview): small installers, native tray, global shortcuts, window control on Mac and Windows. Linux comes almost free.
 2. **TypeScript** for the renderer, layout engine, settings UI and plugins.
 3. **Rust crates:** `reqwest` (HTTP), `tokio` (async), `governor` (rate limits), `rusqlite` (cache), `keyring` (secrets), `feed-rs` (RSS), `serde` + `ts-rs` (shared types).
-4. **Tauri plugins:** window-state, global-shortcut, autostart, opener, updater.
+4. **Tauri plugins:** global-shortcut, autostart, opener, updater. Window placement is saved by the core itself (ADR 0012).
 
 ### The item model
 

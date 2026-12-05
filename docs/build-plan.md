@@ -30,7 +30,7 @@ The framework is already in the repo: `CLAUDE.md`, `.claude/` skills and agents,
 2. Make the window draggable from anywhere (`data-tauri-drag-region` or `startDragging()` on mouse-down) and resizable from edges with an invisible 6 px hit border.
 3. Tray / menu-bar icon (Tauri `TrayIconBuilder`) with Show / Hide, Pause, Settings, Quit.
 4. Snap presets in Rust: read the current monitor's work area and set position and size for top, bottom, left, right, square and full screen.
-5. Persist window state with `tauri-plugin-window-state`.
+5. Persist each window's size and position in desktop units (points on macOS), kept on-screen when monitors change (ADR 0012; the first version used `tauri-plugin-window-state`, which restored off-screen on mixed-DPI Macs).
 6. Toggles: always on top, all Spaces (`setVisibleOnAllWorkspaces`), click-through (`setIgnoreCursorEvents`).
 7. Global hotkey with `tauri-plugin-global-shortcut`; launch at login with `tauri-plugin-autostart`.
 8. Test a release build (`tauri build`) early, because transparency bugs have shown up only in bundled Mac builds.
