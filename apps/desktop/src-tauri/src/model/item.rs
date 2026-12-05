@@ -197,6 +197,47 @@ pub struct ClockItem {
     pub hour12: bool,
 }
 
+/// The item kinds this version knows, as `kind` values. Kept in step with `ItemContent` by a
+/// test that fails to compile when a variant is added.
+const KNOWN_KINDS: [&str; 6] = ["game", "quote", "headline", "weather", "clock", "text"];
+
+/// Fields an unknown kind's text is taken from, in order.
+const TEXT_FIELDS: [&str; 5] = ["title", "text", "label", "name", "headline"];
+
+impl TickerItem {
+    /// An item from JSON this version didn't write (a plugin's output, an older or newer cache).
+    /// A `kind` this version doesn't know becomes a `text` item from its first title-like field,
+    /// so newer data never crashes older code (spec, "The item model"); anything else that
+    /// doesn't parse is `None`. It doesn't cap or clean anything: plugin output goes through
+    /// `plugins::validate::items`, which does, and calls this.
+    pub fn from_untrusted(value: serde_json::Value) -> Option<TickerItem> {
+        let kind = value
+            .get("kind")
+            .and_then(|k| k.as_str())
+            .map(str::to_owned);
+        match serde_json::from_value::<TickerItem>(value.clone()) {
+            Ok(item) => Some(item),
+            Err(_) if kind.as_deref().is_some_and(|k| !KNOWN_KINDS.contains(&k)) => {
+                let text = TEXT_FIELDS
+                    .iter()
+                    .find_map(|field| value.get(*field)?.as_str())
+                    .filter(|text| !text.trim().is_empty())?
+                    .to_owned();
+                let mut fallback = serde_json::Map::new();
+                for field in ["id", "source", "group", "priority", "url", "updatedAt"] {
+                    if let Some(v) = value.get(field) {
+                        fallback.insert(field.into(), v.clone());
+                    }
+                }
+                fallback.insert("kind".into(), "text".into());
+                fallback.insert("text".into(), text.into());
+                serde_json::from_value(fallback.into()).ok()
+            }
+            Err(_) => None,
+        }
+    }
+}
+
 /// Fixed text, and the fallback for kinds a renderer doesn't know.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -211,6 +252,81 @@ pub struct TextItem {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_unknown_kind_becomes_text_from_its_first_title_like_field() {
+        let base = json!({ "id": "x", "source": "future", "updatedAt": 5, "kind": "hologram",
+                           "url": "https://example.com/x", "priority": 2 });
+        for field in TEXT_FIELDS {
+            let mut value = base.clone();
+            value[field] = json!(format!("from {field}"));
+            let item = TickerItem::from_untrusted(value).expect(field);
+            assert_eq!(
+                item.content,
+                ItemContent::Text(TextItem {
+                    text: format!("from {field}"),
+                    icon: None
+                })
+            );
+            assert_eq!(
+                (item.id.as_str(), item.updated_at, item.priority),
+                ("x", 5, Some(2))
+            );
+            assert_eq!(item.url.as_deref(), Some("https://example.com/x"));
+        }
+        // "title" wins over "name".
+        let mut both = base.clone();
+        both["name"] = json!("name");
+        both["title"] = json!("title");
+        let ItemContent::Text(text) = TickerItem::from_untrusted(both).unwrap().content else {
+            panic!("text");
+        };
+        assert_eq!(text.text, "title");
+    }
+
+    #[test]
+    fn known_kinds_cover_every_variant() {
+        // Adding a variant breaks this match: add its `kind` to KNOWN_KINDS then.
+        fn kind(content: &ItemContent) -> &'static str {
+            match content {
+                ItemContent::Game(_) => "game",
+                ItemContent::Quote(_) => "quote",
+                ItemContent::Headline(_) => "headline",
+                ItemContent::Weather(_) => "weather",
+                ItemContent::Clock(_) => "clock",
+                ItemContent::Text(_) => "text",
+            }
+        }
+        let text = ItemContent::Text(TextItem {
+            text: "t".into(),
+            icon: None,
+        });
+        assert!(KNOWN_KINDS.contains(&kind(&text)));
+        assert_eq!(KNOWN_KINDS.len(), 6, "one per ItemContent variant");
+    }
+
+    #[test]
+    fn an_unknown_kind_with_a_bad_envelope_is_dropped_like_a_known_one() {
+        let value = json!({ "id": "x", "source": "s", "updatedAt": 1, "kind": "hologram",
+                            "title": "t", "priority": "high" });
+        assert_eq!(TickerItem::from_untrusted(value), None);
+    }
+
+    #[test]
+    fn unknown_kinds_without_text_and_broken_known_kinds_are_dropped() {
+        let no_text = json!({ "id": "x", "source": "s", "updatedAt": 1, "kind": "hologram",
+                              "title": "  " });
+        assert_eq!(TickerItem::from_untrusted(no_text), None);
+        // A known kind with a bad field is an error, not a different kind.
+        let bad_clock = json!({ "id": "x", "source": "s", "updatedAt": 1, "kind": "clock",
+                                "title": "ROME" });
+        assert_eq!(TickerItem::from_untrusted(bad_clock), None);
+        // No kind at all.
+        assert_eq!(
+            TickerItem::from_untrusted(json!({ "id": "x", "title": "t" })),
+            None
+        );
+    }
 
     fn item(content: ItemContent) -> TickerItem {
         TickerItem {

@@ -284,15 +284,33 @@ impl From<Connection> for Cache {
     }
 }
 
-/// Items as cached, or `None` (logged) if they no longer parse, e.g. an unknown kind (#116).
+/// Items as cached, each read on its own: an unknown kind becomes text, a broken item is skipped
+/// (logged); `None` if the row isn't a JSON list or none of its items can be read.
 fn parse_items(source: &str, json: &str, fetched_at: i64) -> Option<CachedItems> {
-    match serde_json::from_str(json) {
-        Ok(items) => Some(CachedItems { items, fetched_at }),
+    let values: Vec<serde_json::Value> = match serde_json::from_str(json) {
+        Ok(values) => values,
         Err(err) => {
             eprintln!("ignoring unreadable cached items for {source}: {err}");
-            None
+            return None;
         }
+    };
+    // Item by item, so one an older version can't read (after a downgrade) costs only itself.
+    let total = values.len();
+    let items: Vec<TickerItem> = values
+        .into_iter()
+        .filter_map(TickerItem::from_untrusted)
+        .collect();
+    if items.len() < total {
+        eprintln!(
+            "skipped {} unreadable cached items for {source}",
+            total - items.len()
+        );
     }
+    // None readable is no cache: the source fetches at once instead of showing nothing first.
+    if items.is_empty() && total > 0 {
+        return None;
+    }
+    Some(CachedItems { items, fetched_at })
 }
 
 /// Creates or checks the schema. The version is read before anything changes the file; a newer
