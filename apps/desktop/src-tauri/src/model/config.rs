@@ -20,6 +20,8 @@ pub struct Config {
     pub schema: Option<String>,
     pub window: WindowConfig,
     pub display: DisplayConfig,
+    /// How often sources refresh, overall (docs/data-sources.md, "Refresh speed setting").
+    pub refresh_speed: RefreshSpeed,
     /// The modules, in the order they're shown.
     pub modules: Vec<ModuleConfig>,
     pub profiles: ProfilesConfig,
@@ -173,6 +175,32 @@ pub enum LedColor {
 pub enum Dot {
     Round,
     Square,
+}
+
+/// The refresh speed setting: one control that scales every source's interval (never below its
+/// minimum).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema, Default)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum RefreshSpeed {
+    /// Twice as often, for game days.
+    Live,
+    /// As each source's own interval: the default.
+    #[default]
+    Normal,
+    /// A third as often, for battery.
+    Saver,
+}
+
+impl RefreshSpeed {
+    /// The factor every wait is multiplied by.
+    pub fn factor(self) -> f64 {
+        match self {
+            RefreshSpeed::Live => 0.5,
+            RefreshSpeed::Normal => 1.0,
+            RefreshSpeed::Saver => 3.0,
+        }
+    }
 }
 
 /// One module: a plugin, whether it's on, and its own settings.

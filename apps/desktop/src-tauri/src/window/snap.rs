@@ -172,8 +172,10 @@ pub fn is_at<R: tauri::Runtime>(
     ))
 }
 
-/// Snaps `window` to `preset` on `monitor`, and shows it. Works in desktop units (points on
-/// macOS), so it lands right even when the window's current scale differs from the monitor's.
+/// Snaps `window` to `preset` on `monitor`. It doesn't show the window: a re-snap from a config
+/// change must not un-hide a ticker the user hid; the tray's Snap shows it itself. Works in desktop
+/// units (points on macOS), so it lands right even when the window's current scale differs from
+/// the monitor's.
 pub fn apply_on<R: tauri::Runtime>(
     window: &tauri::WebviewWindow<R>,
     preset: Preset,
@@ -188,8 +190,7 @@ pub fn apply_on<R: tauri::Runtime>(
             width: f64::from(rect.width),
             height: f64::from(rect.height),
         },
-    )?;
-    window.show()
+    )
 }
 
 #[cfg(test)]
