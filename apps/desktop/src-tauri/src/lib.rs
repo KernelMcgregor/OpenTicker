@@ -1,5 +1,6 @@
 pub mod hotkey;
 pub mod model;
+pub mod net;
 pub mod tray;
 pub mod window;
 
