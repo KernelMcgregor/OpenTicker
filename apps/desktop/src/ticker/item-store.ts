@@ -1,0 +1,32 @@
+// The ticker's items, by source: each `items:updated` replaces its source's items whole. Pure, so
+// it's tested without Tauri.
+import type { ItemsUpdate, TickerItem } from "@openticker/core/types";
+
+export class ItemStore {
+  /** The latest update per source, in the order sources first arrived. */
+  private readonly sources = new Map<string, ItemsUpdate>();
+
+  /**
+   * Applies `update` unless the store already has it, or one fetched later, for its source (a
+   * snapshot and an event can race, usually carrying the same update). Returns whether anything
+   * changed.
+   */
+  apply(update: ItemsUpdate): boolean {
+    const current = this.sources.get(update.source);
+    if (current && current.fetchedAt >= update.fetchedAt) return false;
+    this.sources.set(update.source, update);
+    return true;
+  }
+
+  /** Applies several updates; returns whether any changed the store. */
+  applyAll(updates: readonly ItemsUpdate[]): boolean {
+    let changed = false;
+    for (const update of updates) changed = this.apply(update) || changed;
+    return changed;
+  }
+
+  /** Every item, source by source in arrival order (module order from config.json comes with #32). */
+  items(): TickerItem[] {
+    return [...this.sources.values()].flatMap((update) => update.items);
+  }
+}

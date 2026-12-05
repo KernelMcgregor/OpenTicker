@@ -14,6 +14,7 @@ export type { HttpAuth as WireHttpAuth } from "./generated/HttpAuth";
 export type { HttpErrorData } from "./generated/HttpErrorData";
 export type { HttpErrorKind } from "./generated/HttpErrorKind";
 export type { ItemContent } from "./generated/ItemContent";
+export type { ItemsUpdate } from "./generated/ItemsUpdate";
 export type { Line } from "./generated/Line";
 export { PLUGIN_API_VERSION } from "./generated/PluginApiVersion";
 export type { PluginManifest } from "./generated/PluginManifest";

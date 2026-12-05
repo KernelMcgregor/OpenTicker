@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ticker-window",
-  "description": "The ticker window: moves and resizes itself, reads the tray's pause state, and runs the plugin host (ADR 0014)",
+  "description": "The ticker window: moves and resizes itself, reads the tray's pause state and the items, and runs the plugin host (ADR 0014)",
   "windows": [
     "ticker"
   ],
@@ -9,6 +9,7 @@
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
     "allow-ticker-paused",
+    "allow-items-snapshot",
     "allow-plugin-http",
     "allow-plugin-result",
     "allow-plugin-host-ready"

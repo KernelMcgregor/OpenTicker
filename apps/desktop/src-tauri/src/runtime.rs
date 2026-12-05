@@ -3,13 +3,41 @@
 //! ticker page's plugin host says it's ready, whichever comes last, so no fetch is sent before
 //! anything listens.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use crate::cache::Cache;
 use crate::model::manifest::PluginManifest;
 use crate::net::HttpClient;
 use crate::plugins::{self, Bridge, Dispatch, WorkerSource};
-use crate::scheduler::{Scheduler, Sink};
+use crate::scheduler::{Scheduler, Sink, Update};
+
+/// The latest update per source, so a ticker page that (re)loads gets everything at once
+/// (`items_snapshot`) instead of waiting for each source's next refresh.
+#[derive(Default)]
+pub struct Board(Mutex<BTreeMap<String, Update>>);
+
+impl Board {
+    fn latest(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Update>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Keeps `update` as its source's latest, unless one fetched later is already there.
+    pub fn record(&self, update: &Update) {
+        let mut latest = self.latest();
+        if latest
+            .get(&update.source)
+            .is_none_or(|old| old.fetched_at <= update.fetched_at)
+        {
+            latest.insert(update.source.clone(), update.clone());
+        }
+    }
+
+    /// The latest update of every source.
+    pub fn snapshot(&self) -> Vec<Update> {
+        self.latest().values().cloned().collect()
+    }
+}
 
 /// The running data core.
 pub struct Core {
@@ -94,6 +122,48 @@ impl CoreState {
         if let Some(core) = &inner.core {
             core.start_plugins();
         }
+    }
+}
+
+#[cfg(test)]
+mod board_tests {
+    use super::*;
+
+    fn update(source: &str, fetched_at: i64) -> Update {
+        Update {
+            source: source.into(),
+            items: Vec::new(),
+            fetched_at,
+            stale_after: fetched_at + 1,
+            cached: false,
+        }
+    }
+
+    #[test]
+    fn keeps_the_latest_update_per_source() {
+        let board = Board::default();
+        board.record(&update("weather", 5));
+        board.record(&update("clocks", 10));
+        board.record(&update("clocks", 20));
+        // An older one (a cached update arriving late) never replaces a newer one.
+        board.record(&update("clocks", 15));
+        let snapshot = board.snapshot();
+        let seen: Vec<(&str, i64)> = snapshot
+            .iter()
+            .map(|u| (u.source.as_str(), u.fetched_at))
+            .collect();
+        assert_eq!(seen, [("clocks", 20), ("weather", 5)]);
+    }
+
+    #[test]
+    fn serializes_as_the_generated_ts_type() {
+        let json = serde_json::to_value(update("clocks", 7)).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "source": "clocks", "items": [], "fetchedAt": 7, "staleAfter": 8, "cached": false
+            })
+        );
     }
 }
 

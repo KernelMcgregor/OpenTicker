@@ -2,12 +2,17 @@
 // the strip once into canvas tiles and scrolls it with a compositor transform in whole-LED steps,
 // so nothing runs per frame (#135).
 import { Compositor, LedStrip, parseBdf, TapeView } from "@openticker/core";
+import type { ItemsUpdate } from "@openticker/core/types";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import font9x15 from "../../../../assets/fonts/9x15.bdf?raw";
 import { startPluginHost } from "../plugin-host/host";
 import { DEMO_ITEMS } from "./demo-items";
+import { ItemStore } from "./item-store";
 import { enableWindowDrag } from "./window-drag";
+
+/** Carries a source's items from the core. Keep in step with `ITEMS_EVENT` in src-tauri/src/lib.rs. */
+const ITEMS_EVENT = "items:updated";
 
 /** The spec's default board: 16 LED rows, the 9x15 font. */
 const ROWS = 16;
@@ -25,8 +30,9 @@ const view = new TapeView(
     }),
 );
 
-// When items start arriving from the core (Phase 3), call view.layout(items) on every update.
-view.layout(DEMO_ITEMS);
+// In the app, items come from the core (below); in a plain browser (screenshots), demo items.
+const inTauri = "__TAURI_INTERNALS__" in window;
+view.layout(inTauri ? [] : DEMO_ITEMS);
 window.addEventListener("resize", () => view.layout());
 
 /** Moving to a monitor with another scale changes the pixel ratio without a resize event. */
@@ -63,7 +69,7 @@ document.body.addEventListener("mouseleave", () => {
 });
 
 // Tauri only: the page also runs in a plain browser for screenshots and the playground.
-if ("__TAURI_INTERNALS__" in window) {
+if (inTauri) {
   enableWindowDrag(document.body);
   const setTrayPaused = (paused: boolean) => {
     trayPaused = paused;
@@ -85,6 +91,20 @@ if ("__TAURI_INTERNALS__" in window) {
     .catch((err: unknown) => console.error("reading the pause state failed", err));
 }
 
-// Plugins run in a worker; the core sends their fetches there (ADR 0014). Items reach the strip
-// with the event bus (#31).
-startPluginHost().catch((error: unknown) => console.error("the plugin host didn't start:", error));
+if (inTauri) {
+  // Items from the core: every update replaces its source's items. Listen first, then take the snapshot, so
+  // nothing sent in between is missed; the store keeps whichever is newer.
+  const store = new ItemStore();
+  const relayout = (changed: boolean) => {
+    if (changed) view.layout(store.items());
+  };
+  void listen<ItemsUpdate>(ITEMS_EVENT, (event) => relayout(store.apply(event.payload)))
+    .then(() => invoke<ItemsUpdate[]>("items_snapshot"))
+    .then((snapshot) => relayout(store.applyAll(snapshot)))
+    .catch((error: unknown) => console.error("receiving items failed:", error));
+
+  // Plugins run in a worker; the core sends their fetches there (ADR 0014).
+  startPluginHost().catch((error: unknown) =>
+    console.error("the plugin host didn't start:", error),
+  );
+}
