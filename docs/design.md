@@ -109,8 +109,9 @@ Row numbers are from the top. Each card has 1 LED of padding left and right. Wid
 2. Left column: away logo 14×14 at row 1, home logo 14×14 at row 17.
 3. **Pre-game:** next to each logo, that team's rank and record (Small), its own spread (Body yellow: `-2.5` / `+2.5`) and its win probability (Body cyan: `57%` / `43%`), like two lines on a betting board. Right column: start time in Title (row 2), day and network in Small (row 14), `O/U 48.5` in Body (row 23).
 4. **Live:** each team's score in Big beside its logo (rows 1 and 17); the ball sprite after the score of the team with possession (bases and outs for baseball). Right column: red live dot + period and clock (Body, row 1), situation in Title yellow (row 11), detail in Small muted (row 24).
-5. **Final:** the loser's score muted, a small white arrow after the winner's score; `FINAL` or `F/OT` in Title. A followed team's win can add the two-line banner card after the matchup.
+5. **Final:** the loser's score muted, a small white arrow after the winner's score; `FINAL`, `F/OT`, or the final's own note (`F/SO`, `F/10`) in Title. A followed team's win can add the two-line banner card after the matchup.
 6. **One-line matchup** (16-row boards and the tape look): away logo, `27 - 24`, home logo, status, inside a 16-row frame. The dash between the scores makes it read as one result.
+7. **Not played as scheduled** (ADR 0030): the logos and the frame, then the status label (`PPD`, `CANC`) in Title muted at row 11, where the score goes. No score, time, record or line. On the one-line matchup: away logo, `@`, home logo, the label in Title muted where the start time goes.
 
 **Stock**: rank box (optional) 12×15; logo 24×24; `$SYMBOL` in Title white + market cap in Body yellow (row 1); arrow and change % in Body green / red (row 10); price at row 17 as a small Body `$` top-aligned, then the digits in Big cyan. Never scale the `$` itself; doubled, it turns into a smudge.
 

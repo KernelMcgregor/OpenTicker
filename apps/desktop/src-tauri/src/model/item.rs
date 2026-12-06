@@ -75,6 +75,17 @@ pub struct GameItem {
     /// The game went past regulation (ESPN `status.period` vs regulation periods).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overtime: Option<bool>,
+    /// How a final went past regulation, as the source writes it after `Final/`: `"OT"`,
+    /// `"2OT"`, `"SO"`, `"10"` (innings). The card shows `F/SO`; without it, `F/OT` or `FINAL`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub final_note: Option<String>,
+    /// A game that isn't being played as scheduled: `"PPD"`, `"CANC"`, `"SUSP"`, `"FFT"`,
+    /// `"ABD"`. The card shows it in place of the start time or score, and no score (ADR 0030).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_label: Option<String>,
+    /// One TV network, short, e.g. `"CBS"`; shown after the day on the pre-game card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub broadcast: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -486,6 +497,9 @@ mod tests {
                     source: WinProbSource::Kalshi,
                 }),
                 overtime: Some(true),
+                final_note: Some("2OT".into()),
+                status_label: None,
+                broadcast: Some("CBS".into()),
             })))
         };
         assert_json(
@@ -502,9 +516,27 @@ mod tests {
                 "detail": "2nd & 5 at DAL 14", "possession": "home",
                 "line": { "spread": "NYG -3.5", "total": 44.5 },
                 "winProb": { "home": 0.62, "away": 0.38, "source": "kalshi" },
-                "overtime": true
+                "overtime": true, "finalNote": "2OT", "broadcast": "CBS"
             }),
         );
+    }
+
+    #[test]
+    fn a_game_not_played_as_scheduled_keeps_its_state_and_reads_its_label() {
+        let item = TickerItem::from_untrusted(json!({
+            "id": "test:1", "source": "test", "updatedAt": 1, "kind": "game", "league": "MLB",
+            "state": "post", "startTime": "2026-09-27T17:35:00Z", "statusLabel": "CANC",
+            "home": { "id": "10", "abbreviation": "NYY", "name": "Yankees" },
+            "away": { "id": "1", "abbreviation": "BAL", "name": "Orioles" }
+        }))
+        .expect("a labelled game parses");
+        let ItemContent::Game(game) = item.content else {
+            panic!("not a game: {item:?}");
+        };
+        assert_eq!(game.state, GameState::Post);
+        assert_eq!(game.status_label.as_deref(), Some("CANC"));
+        assert_eq!(game.final_note, None);
+        assert_eq!(game.broadcast, None);
     }
 
     #[test]
