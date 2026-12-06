@@ -215,9 +215,12 @@ type TickerItem = {
 } & (
   | { kind: "game"; league: string; state: "pre" | "in" | "post";
       home: Team; away: Team; startTime: string;
-      clock?: string; period?: string; detail?: string;   // "2nd & 5 at DET 14"
+      clock?: string; period?: string;   // "4:12", "Q3"; baseball "TOP 5"; soccer clock "66'"
+      detail?: string;      // the situation: "2nd & 5", the count "2-1"
+      subDetail?: string;   // its second line: "at DET 14", "1 out"
       possession?: "home" | "away"; bases?: [boolean, boolean, boolean];
-      outs?: number; line?: { spread?: string; total?: number; provider?: string };
+      outs?: number; redZone?: boolean;
+      line?: { spread?: string; total?: number; provider?: string };
       winProb?: { home: number; away: number; source: "kalshi" | "polymarket" };
       overtime?: boolean;
       finalNote?: string;     // how a final went past regulation: "SO", "2OT", "10"

@@ -61,7 +61,7 @@ import nhlLive from "../../../fixtures/espn-scores/nhl-scoreboard-live-2026-12-0
   type: "json",
 };
 import type { League } from "./espn";
-import { MAX_ABBREVIATION, MAX_NAME, normalize } from "./normalize";
+import { MAX_ABBREVIATION, MAX_DETAIL, MAX_NAME, normalize } from "./normalize";
 
 /** Shortly after the fixtures were recorded. */
 const NOW = Date.UTC(2026, 11, 6, 18, 0);
@@ -120,6 +120,35 @@ function edited(edit: (event: Record<string, any>) => void): unknown {
   board.events = board.events.filter((e: { id: string }) => e.id === "401873103");
   edit(board.events[0]);
   return board;
+}
+
+/**
+ * One recorded event, put in progress: its status set from `status` (in progress unless a `name`
+ * says otherwise), and its situation replaced by `situation` when one is given.
+ */
+function liveFrom(
+  board: unknown,
+  eventId: string,
+  status: { period: number; name?: string; shortDetail?: string },
+  situation?: Record<string, unknown>,
+): unknown {
+  const copy = JSON.parse(JSON.stringify(board));
+  copy.events = copy.events.filter((e: { id: string }) => e.id === eventId);
+  const competition = copy.events[0].competitions[0];
+  competition.status = {
+    ...competition.status,
+    period: status.period,
+    type: {
+      name: status.name ?? "STATUS_IN_PROGRESS",
+      state: "in",
+      completed: false,
+      ...(status.shortDetail
+        ? { detail: status.shortDetail, shortDetail: status.shortDetail }
+        : {}),
+    },
+  };
+  if (situation) competition.situation = situation;
+  return copy;
 }
 
 describe("normalize", () => {
@@ -246,11 +275,175 @@ describe("normalize", () => {
     });
   });
 
-  it("leaves the soccer minute and baseball innings for the per-sport details (#43)", () => {
+  it("gives a live football game its down and distance, field position and the ball", () => {
+    // ATL (home, ESPN id 1) has the ball at the DET 48; CIN (away, id 4) at its own 11.
+    expect(game(nflToday, NFL, "401873098")).toMatchObject({
+      period: "Q1",
+      clock: "5:20",
+      detail: "2nd & 10",
+      subDetail: "at DET 48",
+      possession: "home",
+    });
+    const cin = game(nflToday, NFL, "401873097");
+    expect(cin).toMatchObject({ detail: "1st & 10", subDetail: "at CIN 11", possession: "away" });
+    expect(cin.redZone).toBeUndefined();
+    expect(game(nflToday, NFL, "401873099")).toMatchObject({
+      detail: "3rd & 6",
+      subDetail: "at GB 38",
+      possession: "away",
+    });
+  });
+
+  it("keeps the ball and the red zone through a timeout, with no down to show", () => {
+    // NYG in the red zone during an official timeout: ESPN sends `down: -1` and no text.
+    const timeout = game(nflToday, NFL, "401873095");
+    expect(timeout).toMatchObject({ possession: "home", redZone: true });
+    expect(timeout.detail).toBeUndefined();
+    expect(timeout.subDetail).toBeUndefined();
+  });
+
+  it("drops the football situation at halftime, when it no longer applies", () => {
+    const half = game(
+      liveFrom(nflToday, "401873098", { period: 2, name: "STATUS_HALFTIME" }),
+      NFL,
+      "401873098",
+    );
+    expect(half.period).toBe("HALF");
+    for (const field of ["detail", "subDetail", "possession", "redZone"] as const)
+      expect(half[field]).toBeUndefined();
+  });
+
+  it("adds nothing ESPN doesn't send to live basketball and hockey: period and clock only", () => {
+    for (const g of [
+      game(nbaLive, NBA, "401937096"),
+      game(nhlLive, NHL, "401892871"),
+      game(ncaabToday, NCAAB, "401906776"),
+    ]) {
+      for (const field of [
+        "detail",
+        "subDetail",
+        "possession",
+        "redZone",
+        "bases",
+        "outs",
+      ] as const)
+        expect(g[field]).toBeUndefined();
+    }
+  });
+
+  it("shows the soccer minute, and HALF at halftime", () => {
     const soccer = game(mlsToday, MLS, "401937455");
-    expect(soccer).toMatchObject({ state: "in", home: { score: 1 }, away: { score: 0 } });
+    expect(soccer).toMatchObject({ state: "in", clock: "66'", home: { score: 1 } });
     expect(soccer.period).toBeUndefined();
-    expect(soccer.clock).toBeUndefined();
+    const half = game(
+      liveFrom(mlsToday, "401937455", { period: 1, name: "STATUS_HALFTIME", shortDetail: "HT" }),
+      MLS,
+      "401937455",
+    );
+    expect(half.period).toBe("HALF");
+    expect(half.clock).toBeUndefined();
+  });
+
+  // No live MLB board is recorded yet (#237): these edit the real World Series final into an
+  // inning in progress, with the situation fields ESPN sends for a live game.
+  it("gives a live baseball game its inning and half, count, outs and runners", () => {
+    const g = game(
+      liveFrom(
+        mlbSeries,
+        "401908046",
+        { period: 5, shortDetail: "Top 5th" },
+        { balls: 2, strikes: 1, outs: 1, onFirst: true, onSecond: false, onThird: true },
+      ),
+      MLB,
+      "401908046",
+    );
+    expect(g).toMatchObject({
+      state: "in",
+      period: "TOP 5",
+      detail: "2-1",
+      subDetail: "1 out",
+      outs: 1,
+      bases: [true, false, true],
+    });
+    expect(g.clock).toBeUndefined();
+    expect(g.overtime).toBeUndefined();
+  });
+
+  it("shows the middle and end of an inning without a count, and extra innings", () => {
+    for (const [shortDetail, period] of [
+      ["Mid 6th", "MID 6"],
+      ["End 6th", "END 6"],
+    ] as const) {
+      const between = game(
+        liveFrom(mlbSeries, "401908046", { period: 6, shortDetail }, { outs: 3 }),
+        MLB,
+        "401908046",
+      );
+      expect(between.period).toBe(period);
+      for (const field of ["detail", "subDetail", "outs", "bases"] as const)
+        expect(between[field]).toBeUndefined();
+    }
+    const extras = game(
+      liveFrom(
+        mlbSeries,
+        "401908046",
+        { period: 10, shortDetail: "Bot 10th" },
+        { balls: 0, strikes: 0, outs: 2, onFirst: false, onSecond: false, onThird: false },
+      ),
+      MLB,
+      "401908046",
+    );
+    expect(extras).toMatchObject({
+      period: "BOT 10",
+      detail: "0-0",
+      subDetail: "2 outs",
+      outs: 2,
+      bases: [false, false, false],
+      overtime: true,
+    });
+  });
+
+  it("drops a situation it can't read, and caps its text", () => {
+    const g = game(
+      liveFrom(
+        mlbSeries,
+        "401908046",
+        { period: 3, shortDetail: "Top 3rd" },
+        { balls: 9, strikes: "x", outs: 7, onFirst: "yes", onSecond: false, onThird: false },
+      ),
+      MLB,
+      "401908046",
+    );
+    expect(g.period).toBe("TOP 3");
+    for (const field of ["detail", "subDetail", "outs", "bases"] as const)
+      expect(g[field]).toBeUndefined();
+    const odd = game(
+      liveFrom(mlbSeries, "401908046", { period: 3, shortDetail: "<b>Top</b> 3rd" }, { outs: 1 }),
+      MLB,
+      "401908046",
+    );
+    expect(odd.period).toBeUndefined();
+    const football = game(
+      liveFrom(
+        nflToday,
+        "401873098",
+        { period: 1 },
+        {
+          down: 1,
+          shortDownDistanceText: `<script>${"&".repeat(10_000)}`,
+          possessionText: "Z".repeat(10_000),
+          possession: "not a team",
+          isRedZone: "true",
+        },
+      ),
+      NFL,
+      "401873098",
+    );
+    expect(Array.from(football.detail ?? "").length).toBeLessThanOrEqual(MAX_DETAIL);
+    expect(football.detail?.startsWith("<script>")).toBe(true); // plain text, drawn as is
+    expect(Array.from(football.subDetail ?? "").length).toBeLessThanOrEqual(MAX_DETAIL);
+    expect(football.possession).toBeUndefined();
+    expect(football.redZone).toBeUndefined();
   });
 
   it("marks games that went past regulation, in every sport", () => {
