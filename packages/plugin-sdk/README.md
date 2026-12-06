@@ -2,6 +2,8 @@
 
 What a plugin author imports: `defineSource()`, the `ctx` types (`ctx.http`, `ctx.log`; keys are named in `ctx.http` options, never read, ADR 0014), item builder helpers, and a local runner that prints a plugin's items from a fixture or a live call (`npx openticker-plugin run ./my-plugin`).
 
+Module interfaces live beside it, one file each, so providers of one module share their item and pacing without importing each other (ADR 0004): `@openticker/plugin-sdk/stocks` has the stocks module's `QuoteProvider` (read one symbol into a `Quote`) and `defineQuoteSource()`, which turns any provider into a source: the watchlist, change and percent from the previous close, rank, and one request per symbol spread across the interval.
+
 Built-in plugins in `plugins/` use exactly this package, nothing more, so they double as examples.
 
 Must not: give plugins raw `fetch`, file, shell or Tauri access (ADR 0005), or re-declare types that `packages/core/src/generated` owns. A breaking change bumps the plugin API version.

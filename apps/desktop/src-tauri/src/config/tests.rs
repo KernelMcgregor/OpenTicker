@@ -188,7 +188,7 @@ fn a_new_built_in_module_is_added_to_an_existing_file_once() {
     assert!(added.module("clocks").unwrap().config.is_null());
     assert_eq!(
         added.offered_modules,
-        ["clocks", "rss-headlines", "espn-scores"]
+        ["clocks", "rss-headlines", "espn-scores", "yahoo-stocks"]
     );
     assert_eq!(
         Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap(),
