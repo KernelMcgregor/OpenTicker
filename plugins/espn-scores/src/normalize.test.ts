@@ -27,6 +27,9 @@ import nbaFinals from "../../../fixtures/espn-scores/nba-20261123-2026-12-06.jso
 import nbaToday from "../../../fixtures/espn-scores/nba-scoreboard-2026-12-06.json" with {
   type: "json",
 };
+import nbaLive from "../../../fixtures/espn-scores/nba-scoreboard-live-2026-12-06.json" with {
+  type: "json",
+};
 import ncaabFinals from "../../../fixtures/espn-scores/ncaab-20261205-2026-12-06.json" with {
   type: "json",
 };
@@ -52,6 +55,9 @@ import nhlFinals from "../../../fixtures/espn-scores/nhl-20261201-2026-12-06.jso
   type: "json",
 };
 import nhlToday from "../../../fixtures/espn-scores/nhl-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import nhlLive from "../../../fixtures/espn-scores/nhl-scoreboard-live-2026-12-06.json" with {
   type: "json",
 };
 import type { League } from "./espn";
@@ -80,10 +86,12 @@ const BOARDS: readonly (readonly [string, unknown, League, string])[] = [
   ["ncaaf army-navy", ncaafArmyNavy, NCAAF, "NCAAF"],
   ["nba today", nbaToday, NBA, "NBA"],
   ["nba finals", nbaFinals, NBA, "NBA"],
+  ["nba live", nbaLive, NBA, "NBA"],
   ["ncaab today", ncaabToday, NCAAB, "NCAAB"],
   ["ncaab finals", ncaabFinals, NCAAB, "NCAAB"],
   ["nhl today", nhlToday, NHL, "NHL"],
   ["nhl finals", nhlFinals, NHL, "NHL"],
+  ["nhl live", nhlLive, NHL, "NHL"],
   ["mlb today", mlbToday, MLB, "MLB"],
   ["mlb world series", mlbSeries, MLB, "MLB"],
   ["mlb last day", mlbLastDay, MLB, "MLB"],
