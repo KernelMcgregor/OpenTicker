@@ -230,6 +230,20 @@ describe("normalize", () => {
     });
     expect(live.overtime).toBeUndefined();
     expect(live.away.rank).toBeUndefined();
+    expect(game(nbaLive, NBA, "401937096")).toMatchObject({
+      state: "in",
+      period: "Q2",
+      clock: "3:13",
+      away: { abbreviation: "PHX", score: 40 },
+      home: { abbreviation: "HOU", score: 58 },
+    });
+    expect(game(nhlLive, NHL, "401892871")).toMatchObject({
+      state: "in",
+      period: "P2",
+      clock: "3:22",
+      away: { abbreviation: "SJ", score: 2 },
+      home: { abbreviation: "PIT", score: 1 },
+    });
   });
 
   it("leaves the soccer minute and baseball innings for the per-sport details (#43)", () => {

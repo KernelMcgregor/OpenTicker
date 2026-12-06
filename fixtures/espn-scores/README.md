@@ -6,6 +6,8 @@ Every file is one ESPN scoreboard (`site.api.espn.com/apis/site/v2/sports/{sport
 
 A `-scoreboard` case holds whatever is on when it's run. Re-running `cases.json` on another day records different games under the same names.
 
+A `-scoreboard-live` case is the same board, recorded while a game is in progress. Only record it then, from a temporary `cases.json` holding just that case, so the day's other files aren't overwritten.
+
 **States** counts each file's events by `status.type.state` (`pre`, `in`, `post`). Ranked means a `curatedRank` of 25 or better.
 
 | File | League | States | Worth testing | Status | Recorded |
