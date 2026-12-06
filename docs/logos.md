@@ -65,7 +65,7 @@ One function in `packages/core`, `ledLogo(image, box)`, pure and tested on synth
 
 Until a logo is ready, or if it never is, the card draws its placeholder (`drawBadge` for a team: a disc in its LED-safe color with a ring in its alternate color and the abbreviation in white; `drawTile` for a quote: a square with cut corners in its brand color with the first letter in bold black). Both are in `packages/core/src/led/placeholder.ts`, drawn as in `docs/design-refs/cards/matchup-final.png` and `stock.png`.
 
-The playground gets a logo page: drop any PNG on it and see the result at every size, next to the placeholder. Tune the thresholds there with real logos locally, then commit only the numbers.
+The playground's logo page (`pnpm playground`, then `/logos.html`): drop any PNG on it and see the result at every size, next to the placeholder. The file is read in the page only, never uploaded or saved. Tune the thresholds there with real logos locally, then commit only the numbers (and bump `LOGO_PIPELINE_VERSION` if the output changes); never a real logo, or a screenshot of one.
 
 ## Caching and refresh
 

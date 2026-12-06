@@ -117,7 +117,7 @@ pnpm format                       # Biome, formats only (lint fixes: pnpm exec b
 pnpm typecheck                    # tsc in every package (Turborepo)
 pnpm test                         # Vitest in every package (Turborepo)
 pnpm --filter @openticker/core test   # one package only
-pnpm playground                   # renderer playground: every style × size, scrolling (perf: /perf.html)
+pnpm playground                   # renderer playground: every style × size, scrolling (perf: /perf.html, logos: /logos.html)
 pnpm --filter @openticker/core test:browser   # renderer golden PNGs in headless Chromium (-u to update)
 pnpm --dir apps/desktop build     # needed once on a fresh clone before cargo: Tauri checks apps/desktop/dist exists
 cargo fmt --all -- --check        # Rust format check
