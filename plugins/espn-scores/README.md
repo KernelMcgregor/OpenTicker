@@ -10,7 +10,12 @@ Module: scores, lines (default). Built in: Phase 6.
 
 - Teams: abbreviation, short name, score (none before the game), logo, `color` and `alternateColor` as `#rrggbb`, overall record, poll rank (1–25; ESPN's 99 is unranked).
 - State `pre` / `in` / `post`; start time as ISO 8601; `overtime` when `status.period` passed regulation (4 quarters, 2 halves in NCAAB, 3 periods, 9 innings, 2 halves); `finalNote` from a final's `Final/SO`, `Final/10` (`status.type.shortDetail`, up to 4 letters or digits).
-- Live: period and clock for football, basketball and hockey (`Q3 4:12`, `H2`, `P1`, `OT`, `HALF`). Down and distance, baseball inning, count and runners, and the soccer minute are #43, in `live()`.
+- Live, by sport, in `live()` (from `status` and `competitions[0].situation`):
+  - Football, basketball, hockey: period and clock (`Q3 4:12`, `H2`, `P1`, `OT`, `END Q1`, `HALF`).
+  - Football also: `detail` the down and distance (`2nd & 10`), `subDetail` the ball's spot (`at DET 48`), `possession` (the side whose team id is `situation.possession`) and `redZone`. A timeout sends `down: -1` and no text, so only the ball and the red zone stay; at halftime the situation is dropped.
+  - Baseball: `period` the inning and half from `Top 5th`, `Bot 10th`, `Mid 6th`, `End 6th` (`TOP 5`); while a half is played, `detail` the count (`2-1`), `outs` with `subDetail` (`1 out`), and `bases`. Between halves the count and outs are left out (they're the last batter's). No live MLB board is recorded yet, so the tests edit a real final into an inning in progress.
+  - Soccer: `clock` the minute (`66'`), `HALF` at halftime.
+  - The scoreboard has no basketball bonus or hockey power play, so neither is filled; those, football timeouts and soccer red cards are #259.
 - `line`: ESPN's one book, with the spread as `<favorite> -x` (`DEN -16.5`), or `EVEN` for a pick'em, from `pointSpread`, the total and the book's name. ESPN's `details` text is not used: for hockey and soccer it's the moneyline. Bet links are never read (ADR 0007).
 - Postponed, canceled, suspended, forfeited and abandoned games keep ESPN's state and get a `statusLabel` (`PPD`, `CANC`, `SUSP`, `FFT`, `ABD`), with no scores, period, clock, overtime or final note (ADR 0030).
 - `broadcast`: one TV network from `competitions[0].broadcasts[].names`, a national one first, the first name of at most 12 characters (a longer one is skipped, not cut).

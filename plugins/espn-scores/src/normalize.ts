@@ -16,6 +16,8 @@ export interface Options {
 /** The longest team name and abbreviation kept: the cards draw far less. */
 export const MAX_NAME = 40;
 export const MAX_ABBREVIATION = 8;
+/** The longest situation line kept (`2nd & 10`, `at DET 48`): what the card draws. */
+export const MAX_DETAIL = 24;
 const MAX_RECORD = 12;
 const MAX_LEAGUE = 12;
 const MAX_PROVIDER = 24;
@@ -38,7 +40,7 @@ const LABELS: Readonly<Record<string, string>> = {
 /** How a sport counts its periods: how many make regulation, and how a live one is labeled. */
 interface Periods {
   readonly regulation: number;
-  /** `Q3`, `H2`, `P1`; none for sports whose live detail is per-sport (#43). */
+  /** `Q3`, `H2`, `P1`; none where the live period is the inning or the minute. */
   readonly prefix?: string;
 }
 
@@ -46,7 +48,6 @@ const PERIODS: Readonly<Record<Sport, Periods>> = {
   football: { regulation: 4, prefix: "Q" },
   basketball: { regulation: 4, prefix: "Q" },
   hockey: { regulation: 3, prefix: "P" },
-  // Innings and the soccer minute are the per-sport live details (#43).
   baseball: { regulation: 9 },
   soccer: { regulation: 2 },
 };
@@ -200,21 +201,86 @@ function extraPeriod(league: League, extra: number, seasonType: unknown): string
 }
 
 /**
- * The period and clock of a live game. Down and distance, the baseball count and runners and the
- * soccer minute are the per-sport live details (#43); they go here, by sport.
+ * Down and distance (`2nd & 10`), the ball's spot (`at DET 48`), who has the ball and the red
+ * zone. A timeout sends `down: -1` and no text, so only the ball and the red zone stay.
  */
-function live(league: League, status: Json, seasonType: unknown): Partial<Game> {
+function footballSituation(situation: Json, competitors: readonly Json[]): Partial<Game> {
+  const down = num(situation.down);
+  const hasDown = down !== undefined && Number.isInteger(down) && down >= 1 && down <= 4;
+  const spot = hasDown ? capped(situation.possessionText, MAX_DETAIL - 3) : undefined;
+  const ball = str(situation.possession);
+  const holder =
+    ball === undefined
+      ? undefined
+      : competitors.find((c) => str(c.id ?? obj(c.team).id) === ball)?.homeAway;
+  const side: Game["possession"] = holder === "home" || holder === "away" ? holder : undefined;
+  return defined({
+    detail: hasDown ? capped(situation.shortDownDistanceText, MAX_DETAIL) : undefined,
+    subDetail: spot && `at ${spot}`,
+    possession: side,
+    redZone: situation.isRedZone === true || undefined,
+  });
+}
+
+/** A whole number from `min` to `max`, else undefined. */
+const whole = (value: unknown, min: number, max: number): number | undefined => {
+  const n = num(value);
+  return n !== undefined && Number.isInteger(n) && n >= min && n <= max ? n : undefined;
+};
+
+/**
+ * The inning and half from ESPN's `Top 5th`, `Bot 10th`, `Mid 6th`, `End 6th` (`TOP 5`), and,
+ * while a half is being played, the count (`2-1`), outs and runners. Between halves ESPN's
+ * count and outs are the last batter's, so they're left out.
+ */
+function baseball(status: Json, situation: Json): Partial<Game> {
+  const match = /^(top|bot|bottom|mid|middle|end) (\d{1,2})(?:st|nd|rd|th)$/i.exec(
+    str(obj(status.type).shortDetail) ?? "",
+  );
+  if (!match) return {};
+  const half = (match[1] ?? "").slice(0, 3).toUpperCase();
+  const period = `${half} ${Number(match[2])}`;
+  if (half === "MID" || half === "END") return { period };
+  const balls = whole(situation.balls, 0, 3);
+  const strikes = whole(situation.strikes, 0, 2);
+  const outs = whole(situation.outs, 0, 2);
+  const runners = [situation.onFirst, situation.onSecond, situation.onThird];
+  return defined({
+    period,
+    detail: balls !== undefined && strikes !== undefined ? `${balls}-${strikes}` : undefined,
+    subDetail: outs === undefined ? undefined : `${outs} ${outs === 1 ? "out" : "outs"}`,
+    outs,
+    bases: runners.every((r) => typeof r === "boolean")
+      ? (runners as [boolean, boolean, boolean])
+      : undefined,
+  });
+}
+
+/**
+ * A live game's period, clock and situation, by sport: the quarter or period and clock, with
+ * football's down and distance; the inning, count and runners; the soccer minute.
+ */
+function live(
+  league: League,
+  status: Json,
+  situation: Json,
+  competitors: readonly Json[],
+  seasonType: unknown,
+): Partial<Game> {
+  const name = obj(status.type).name;
+  if (name === "STATUS_HALFTIME") return { period: "HALF" };
+  if (league.sport === "baseball") return baseball(status, situation);
+  if (league.sport === "soccer") return defined({ clock: capped(status.displayClock, 8) });
   const periods = periodsOf(league);
   const period = num(status.period);
-  const name = obj(status.type).name;
   if (!periods.prefix || period === undefined || period < 1) return {};
   const label =
     period > periods.regulation
       ? extraPeriod(league, period - periods.regulation, seasonType)
       : `${periods.prefix}${period}`;
-  if (name === "STATUS_HALFTIME") return { period: "HALF" };
-  if (name === "STATUS_END_PERIOD") return { period: `END ${label}` };
-  return defined({ period: label, clock: capped(status.displayClock, 8) });
+  const more = league.sport === "football" ? footballSituation(situation, competitors) : {};
+  if (name === "STATUS_END_PERIOD") return { period: `END ${label}`, ...more };
+  return defined({ period: label, clock: capped(status.displayClock, 8), ...more });
 }
 
 /** How a final went past regulation, from ESPN's `Final/SO`, `Final/10`: the part after the slash. */
@@ -309,7 +375,9 @@ function game(event: Json, league: League, label: string, now: number): Game | u
     startTime: start.toISOString(),
     away,
     home,
-    ...(played && state === "in" ? live(league, status, seasonType) : {}),
+    ...(played && state === "in"
+      ? live(league, status, obj(competition.situation), competitors, seasonType)
+      : {}),
     line: line(competition.odds, home, away),
     overtime: overtime || undefined,
     finalNote: played && state === "post" ? finalNote(type) : undefined,

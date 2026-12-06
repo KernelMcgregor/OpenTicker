@@ -14,13 +14,23 @@ export type GameItem = { league: string, state: GameState, home: Team, away: Tea
  */
 startTime: string, clock?: string, period?: string, 
 /**
- * Situation text, e.g. `"2nd & 5 at DET 14"`.
+ * The live situation, e.g. `"2nd & 5"` (football), `"2-1"` (the baseball count). The card
+ * draws it in Title yellow under the period and clock.
  */
-detail?: string, possession?: Side, 
+detail?: string, 
+/**
+ * The situation's second line, e.g. `"at DET 14"`, `"1 out"`, `"NYR 5-on-4"`; Small muted
+ * on the card (`docs/design.md`, Game; drawn from #257).
+ */
+subDetail?: string, possession?: Side, 
 /**
  * First, second, third base occupied.
  */
-bases?: [boolean, boolean, boolean], outs?: number, line?: Line, winProb?: WinProb, 
+bases?: [boolean, boolean, boolean], outs?: number, 
+/**
+ * Football: the team with the ball is inside the opponent's 20. Its look is #258.
+ */
+redZone?: boolean, line?: Line, winProb?: WinProb, 
 /**
  * The game went past regulation (ESPN `status.period` vs regulation periods).
  */

@@ -58,9 +58,14 @@ pub struct GameItem {
     pub clock: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub period: Option<String>,
-    /// Situation text, e.g. `"2nd & 5 at DET 14"`.
+    /// The live situation, e.g. `"2nd & 5"` (football), `"2-1"` (the baseball count). The card
+    /// draws it in Title yellow under the period and clock.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// The situation's second line, e.g. `"at DET 14"`, `"1 out"`, `"NYR 5-on-4"`; Small muted
+    /// on the card (`docs/design.md`, Game; drawn from #257).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sub_detail: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub possession: Option<Side>,
     /// First, second, third base occupied.
@@ -68,6 +73,9 @@ pub struct GameItem {
     pub bases: Option<[bool; 3]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outs: Option<u8>,
+    /// Football: the team with the ball is inside the opponent's 20. Its look is #258.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub red_zone: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<Line>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -482,10 +490,12 @@ mod tests {
                 start_time: "2026-12-06T18:00:00Z".into(),
                 clock: Some("4:12".into()),
                 period: Some("Q3".into()),
-                detail: Some("2nd & 5 at DAL 14".into()),
+                detail: Some("2nd & 5".into()),
+                sub_detail: Some("at DAL 14".into()),
                 possession: Some(Side::Home),
                 bases: None,
                 outs: None,
+                red_zone: Some(true),
                 line: Some(Line {
                     spread: Some("NYG -3.5".into()),
                     total: Some(44.5),
@@ -513,7 +523,8 @@ mod tests {
                           "record": "9-3", "rank": 4 },
                 "away": { "id": "6", "abbreviation": "DAL", "name": "Cowboys", "score": 17 },
                 "startTime": "2026-12-06T18:00:00Z", "clock": "4:12", "period": "Q3",
-                "detail": "2nd & 5 at DAL 14", "possession": "home",
+                "detail": "2nd & 5", "subDetail": "at DAL 14", "possession": "home",
+                "redZone": true,
                 "line": { "spread": "NYG -3.5", "total": 44.5 },
                 "winProb": { "home": 0.62, "away": 0.38, "source": "kalshi" },
                 "overtime": true, "finalNote": "2OT", "broadcast": "CBS"
