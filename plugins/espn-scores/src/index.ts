@@ -8,8 +8,11 @@ export interface ScoresConfig {
   readonly leagues: readonly League[];
 }
 
-/** The most leagues read per refresh (the core allows 32 requests per fetch). */
-export const MAX_LEAGUES = 16;
+/**
+ * The most leagues read per refresh. At ESPN's 1 request a second the last one starts about 10 s
+ * in, well inside the core's 30 s fetch timeout.
+ */
+export const MAX_LEAGUES = 10;
 
 export default defineSource<ScoresConfig>({
   id: "espn-scores",
@@ -23,6 +26,16 @@ export default defineSource<ScoresConfig>({
     if (settled.every((s) => s.status === "rejected")) {
       const first = settled[0] as PromiseRejectedResult;
       throw first.reason ?? new HttpError("network", "no scoreboard could be read");
+    }
+    // Every league is on one host, so a 429 on one is a 429 for all: fail the refresh, so the core
+    // backs off (and honours Retry-After) instead of polling on at the usual pace.
+    for (const outcome of settled) {
+      if (
+        outcome.status === "rejected" &&
+        isHttpError(outcome.reason) &&
+        outcome.reason.kind === "rate-limited"
+      )
+        throw outcome.reason;
     }
     const now = ctx.now();
     return {

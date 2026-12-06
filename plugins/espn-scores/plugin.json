@@ -14,7 +14,7 @@
     "properties": {
       "leagues": {
         "type": "array",
-        "maxItems": 16,
+        "maxItems": 10,
         "items": {
           "type": "object",
           "additionalProperties": false,

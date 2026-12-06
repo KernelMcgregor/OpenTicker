@@ -255,7 +255,7 @@ New kinds can be added later; unknown kinds fall back to a `text` rendering so o
   "id": "espn-scores",
   "name": "Sports scores (ESPN)",
   "module": "scores",
-  "hosts": ["site.api.espn.com"],
+  "hosts": ["site.api.espn.com", "a.espncdn.com"],
   "needsKey": false,
   "refreshMs": 120000,
   "minRefreshMs": 10000,

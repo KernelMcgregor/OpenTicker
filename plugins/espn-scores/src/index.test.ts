@@ -75,6 +75,12 @@ describe("espn-scores plugin", () => {
     await expect(scores.fetch(ctx, both)).rejects.toBe(limited);
   });
 
+  it("fails the whole refresh when ESPN rate-limits any league, so the core backs off", async () => {
+    const limited = new HttpError("rate-limited", "HTTP 429", 429, 30_000);
+    const ctx = fakeContext({ responses: { [NFL]: nfl, [NHL]: limited }, now: NOW });
+    await expect(scores.fetch(ctx, both)).rejects.toBe(limited);
+  });
+
   it("skips leagues it can't put in a URL, and asks for nothing without leagues", async () => {
     const ctx = fakeContext({ responses: { [NHL]: nhl }, now: NOW });
     const config = {
