@@ -1,0 +1,74 @@
+[
+  {
+    "name": "nfl-scoreboard",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
+  },
+  {
+    "name": "ncaaf-scoreboard",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard"
+  },
+  {
+    "name": "nba-scoreboard",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+  },
+  {
+    "name": "ncaab-scoreboard",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
+  },
+  {
+    "name": "nhl-scoreboard",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard"
+  },
+  {
+    "name": "mlb-scoreboard",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard"
+  },
+  {
+    "name": "mls-scoreboard",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1/scoreboard"
+  },
+  {
+    "name": "epl-scoreboard",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard"
+  },
+  {
+    "name": "nfl-20261129",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=20261129"
+  },
+  {
+    "name": "ncaaf-20261128",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=20261128"
+  },
+  {
+    "name": "ncaaf-20261212",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=20261212"
+  },
+  {
+    "name": "nba-20261123",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261123"
+  },
+  {
+    "name": "ncaab-20261205",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?dates=20261205"
+  },
+  {
+    "name": "nhl-20261201",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=20261201"
+  },
+  {
+    "name": "mlb-20261028",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard?dates=20261028"
+  },
+  {
+    "name": "mlb-20260927",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard?dates=20260927"
+  },
+  {
+    "name": "mls-20261205",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1/scoreboard?dates=20261205"
+  },
+  {
+    "name": "epl-20261212",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=20261212"
+  }
+]
