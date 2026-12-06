@@ -2,7 +2,7 @@ import { type Compositor, DEFAULT_LED_STYLE, type LedStyle } from "../led/compos
 import { Framebuffer } from "../led/framebuffer";
 import type { TypeLadder } from "../led/type";
 import type { TickerItem } from "../types";
-import type { CardRows } from "./cards";
+import type { CardRows, LogoLookup } from "./cards";
 import {
   type Channel,
   type ChannelProgram,
@@ -69,6 +69,8 @@ export class ChannelView {
   speed = 32;
   /** The time clocks show when a channel starts on its own (tests fix it). */
   now: () => Date = () => new Date();
+  /** Where cards get their logos (the ticker's `LogoStore`); placeholders without it. */
+  logo: LogoLookup | undefined;
 
   constructor(
     private readonly container: HTMLElement,
@@ -118,6 +120,15 @@ export class ChannelView {
       channel.items.some((item) => item.kind === "clock" && item.seconds === true),
     );
     return seconds ? 1_000 : 60_000;
+  }
+
+  /**
+   * Logos became ready: every channel is laid out again when next shown, the one on screen now,
+   * in place (a logo takes its placeholder's box, so nothing moves).
+   */
+  redraw(now = this.now()): void {
+    this.laid.clear();
+    if (this.current && !this.incoming) this.refresh(now);
   }
 
   /** The clocks turned: the channel on screen is laid out again if it shows the time. */
@@ -307,6 +318,7 @@ export class ChannelView {
       ladder: this.ladder,
       now,
       width,
+      logo: this.logo,
     });
     if (!program) {
       this.laid.delete(channel.key);

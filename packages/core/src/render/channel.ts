@@ -8,7 +8,7 @@ import { COLORS } from "../led/palette";
 import { drawSprite, STALE_DOT } from "../led/sprites";
 import { measureType, type TypeLadder } from "../led/type";
 import type { TickerItem } from "../types";
-import { type CardRows, layoutCard } from "./cards";
+import { type CardRows, type LogoLookup, layoutCard } from "./cards";
 import { STALE_BRIGHTNESS, STALE_MARK_GAP } from "./strip";
 
 /** What a channel is, whatever fills it. */
@@ -124,6 +124,8 @@ export interface TapeContext {
   readonly now: Date;
   /** LEDs to the right of the label: page cards (headlines) fill it; a short tape is centered. */
   readonly width: number;
+  /** Where cards get their logos; placeholders without it. */
+  readonly logo?: LogoLookup | undefined;
 }
 
 /**
@@ -133,7 +135,7 @@ export interface TapeContext {
  */
 export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | undefined {
   const width = Math.max(1, Math.floor(ctx.width));
-  const cardCtx = { rows: ctx.rows, ladder: ctx.ladder, now: ctx.now, width };
+  const cardCtx = { rows: ctx.rows, ladder: ctx.ladder, now: ctx.now, width, logo: ctx.logo };
   const placed: {
     x: number;
     width: number;

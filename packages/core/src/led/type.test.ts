@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import matchupRef from "../../../../docs/design-refs/cards/matchup-live-football.png?inline";
 import stockRef from "../../../../docs/design-refs/cards/stock.png?inline";
 import { decodePng, mismatches } from "../testing/png";
-import { LADDER as ladder, matchupSpecimen, stockSpecimen } from "../testing/specimens";
+import { LADDER as ladder, stockSpecimen } from "../testing/specimens";
 import { Framebuffer } from "./framebuffer";
 import { COLORS } from "./palette";
 import { measureText } from "./text";
@@ -59,7 +58,8 @@ describe("the type ladder", () => {
 
 // The card text in docs/design-refs/cards/, drawn with the ladder at the mockup's positions
 // (src/testing/specimens.ts). Proves the ladder and palette draw what the reference shows, LED for LED.
-// The clock and news cards are checked against theirs in render/cards.test.ts.
+// The clock and news cards are checked against theirs in render/cards.test.ts, the matchups in
+// render/game-card.test.ts.
 describe("matches the design pixel references", () => {
   const blank = (cols: number) => new Framebuffer(cols, 32);
 
@@ -68,12 +68,5 @@ describe("matches the design pixel references", () => {
     stockSpecimen(fb, 0);
     // The lettermark tile stands in for a logo (#188).
     expect(mismatches(fb, await decodePng(stockRef), [[17, 4, 24, 24]])).toEqual([]);
-  });
-
-  it("live matchup: scores in Big, clock in Body, situation in Title, detail in Small", async () => {
-    const fb = blank(95);
-    matchupSpecimen(fb, 0);
-    // Team discs stand in for logos (#188).
-    expect(mismatches(fb, await decodePng(matchupRef), [[3, 1, 14, 30]])).toEqual([]);
   });
 });

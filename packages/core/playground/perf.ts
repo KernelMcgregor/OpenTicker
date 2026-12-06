@@ -1,7 +1,8 @@
 // Perf page (CLAUDE.md budget: under 2% CPU scrolling a strip, 60 fps at full screen).
 // ?scene=strip (default): a 1920×48 strip at 16 rows. ?scene=board: the full window at 32 rows.
 // ?scene=channels: TIMES and NEWS as channels (#63) on a 1920×96 strip at 32 rows, the default
-// window; ?scene=channels-board: the same filling the window.
+// window; ?scene=channels-board: the same filling the window. ?scene=games and games-board: an
+// NFL channel of matchup cards (#45), long enough to scroll, the same two ways.
 // Uses the ticker window's paths (tiles moved by compositor animations), so no JavaScript runs per
 // frame; CPU has to be read from the OS (Activity Monitor / top) on the browser or ticker process.
 // This page reports the layout and paint time and the frame rate it sees.
@@ -12,13 +13,14 @@ import { COLORS } from "../src/led/palette";
 import { ChannelView } from "../src/render/channel-view";
 import { LedStrip } from "../src/render/led-strip";
 import { TapeView } from "../src/render/tape-view";
+import { SAMPLE_GAMES } from "../src/testing/games";
 import { LADDER, SAMPLE_CLOCKS, SAMPLE_HEADLINES } from "../src/testing/specimens";
 import { DEMO_ITEMS } from "./scenes";
 
-const SCENES = ["strip", "board", "channels", "channels-board"] as const;
+const SCENES = ["strip", "board", "channels", "channels-board", "games", "games-board"] as const;
 const asked = new URLSearchParams(location.search).get("scene");
 const scene = SCENES.find((s) => s === asked) ?? "strip";
-const fills = scene === "board" || scene === "channels-board";
+const fills = scene === "board" || scene === "channels-board" || scene === "games-board";
 const box = document.getElementById("perf");
 const stats = document.getElementById("stats");
 if (!box || !stats) throw new Error("perf page is missing elements");
@@ -26,7 +28,7 @@ Object.assign(box.style, {
   position: "relative",
   overflow: "hidden",
   width: fills ? "100vw" : "1920px",
-  height: fills ? "100vh" : scene === "channels" ? "96px" : "48px",
+  height: fills ? "100vh" : scene === "channels" || scene === "games" ? "96px" : "48px",
 });
 
 const compositor = () =>
@@ -39,12 +41,29 @@ const compositor = () =>
 
 /** Lays the scene out and starts it moving; returns how many LEDs wide its tape is. */
 function start(): number {
-  if (scene === "channels" || scene === "channels-board") {
+  if (scene !== "strip" && scene !== "board") {
     const view = new ChannelView(box as HTMLElement, 32, LADDER, compositor);
-    view.setChannels([
-      { key: "times", label: "TIMES", short: "TIME", color: [190, 150, 255], items: SAMPLE_CLOCKS },
-      { key: "news", label: "NEWS", short: "NEWS", color: COLORS.text, items: SAMPLE_HEADLINES },
-    ]);
+    const games = Array.from({ length: 3 }, () => SAMPLE_GAMES).flat();
+    view.setChannels(
+      scene === "games" || scene === "games-board"
+        ? [{ key: "nfl", label: "NFL", short: "NFL", color: [255, 70, 60], items: games }]
+        : [
+            {
+              key: "times",
+              label: "TIMES",
+              short: "TIME",
+              color: [190, 150, 255],
+              items: SAMPLE_CLOCKS,
+            },
+            {
+              key: "news",
+              label: "NEWS",
+              short: "NEWS",
+              color: COLORS.text,
+              items: SAMPLE_HEADLINES,
+            },
+          ],
+    );
     setInterval(() => view.tick(), 1000);
     // The tape on screen, in LEDs: its tiles together.
     const tape = (box as HTMLElement).querySelectorAll<HTMLCanvasElement>(

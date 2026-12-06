@@ -8,6 +8,7 @@ import {
   type LedRows,
   LedStrip,
   type LedStyle,
+  type LogoLookup,
   parseBdf,
   TapeView,
   type TickerItem,
@@ -39,6 +40,8 @@ export interface Board {
   itemAt(clientX: number, clientY: number): TickerItem | null;
   setPaused(paused: boolean): void;
   setStyle(style: LedStyle): void;
+  /** Logos became ready: lay the cards out again, in place. */
+  redraw(): void;
   dispose(): void;
 }
 
@@ -65,10 +68,16 @@ function compositor(): Compositor {
   });
 }
 
-/** A board `rows` LEDs tall in `container`. */
-export function makeBoard(container: HTMLElement, rows: LedRows, style: LedStyle): Board {
+/** A board `rows` LEDs tall in `container`; cards get their logos from `logo`. */
+export function makeBoard(
+  container: HTMLElement,
+  rows: LedRows,
+  style: LedStyle,
+  logo?: LogoLookup,
+): Board {
   if (rows === 16 || rows === 32) {
     const view = new ChannelView(container, rows, theLadder(), compositor, style);
+    view.logo = logo;
     return {
       get speed() {
         return view.speed;
@@ -85,6 +94,7 @@ export function makeBoard(container: HTMLElement, rows: LedRows, style: LedStyle
       itemAt: (x, y) => view.itemAt(x, y),
       setPaused: (paused) => view.setPaused(paused),
       setStyle: (s) => view.setStyle(s),
+      redraw: () => view.redraw(),
       dispose: () => view.dispose(),
     };
   }
@@ -110,6 +120,8 @@ export function makeBoard(container: HTMLElement, rows: LedRows, style: LedStyle
     itemAt: (x, y) => view.itemAt(x, y),
     setPaused: (paused) => view.setPaused(paused),
     setStyle: (s) => view.setStyle(s),
+    // The strip draws no logos.
+    redraw: () => {},
     dispose: () => view.dispose(),
   };
 }

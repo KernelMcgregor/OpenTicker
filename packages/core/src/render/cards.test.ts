@@ -221,7 +221,7 @@ describe("page hold", () => {
 });
 
 describe("layoutCard", () => {
-  it("has no card yet for games, quotes, weather and text, and skips unknown kinds", () => {
+  it("has no card yet for text, and skips unknown kinds", () => {
     const other = [
       { ...base, id: "t", kind: "text", text: "hi" },
       { ...base, id: "u", kind: "toString" },
