@@ -11,7 +11,7 @@ Owns:
 - The clean renderer: the same cells drawn with vector text.
 - `src/render/target.ts`: the `Target` interface the layout draws through, with `LedTarget` (framebuffer + bitmap font) and `CleanTarget` (canvas text). Both measure with the LED font, so cells match.
 - Animations and transitions, the interruption queue, reduce-motion fallbacks.
-- The renderer playground (`pnpm playground`), its `/perf` page, and the golden-image tests.
+- The renderer playground (`pnpm playground`), its `/perf` page, its `/logos` page (drop a logo, see `ledLogo` at every size; the file never leaves the page), and the golden-image tests.
 
 Plugins and the SDK import only `@openticker/core/types` (the item contract), never the renderer, which needs the DOM.
 
