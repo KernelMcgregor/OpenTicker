@@ -3,9 +3,9 @@
 
 use std::collections::HashSet;
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
-use crate::model::item::TickerItem;
+use crate::model::item::{ItemContent, TickerItem};
 
 /// The most items one fetch may return; the rest are dropped.
 pub const MAX_ITEMS: usize = 500;
@@ -13,8 +13,8 @@ pub const MAX_ITEMS: usize = 500;
 /// The longest any string in an item may be, in characters.
 pub const MAX_STRING: usize = 512;
 
-/// The longest click URL kept. A URL is never truncated (that would point somewhere else): a
-/// longer one is dropped.
+/// The longest click or logo URL kept. A URL is never truncated (that would point somewhere
+/// else): a longer one is dropped.
 pub const MAX_URL: usize = 2048;
 
 /// The longest group label, in characters: it's a separator on the strip.
@@ -27,7 +27,7 @@ pub const PRIORITY_RANGE: (i32, i32) = (-10, 10);
 /// The valid items in `raw`, at most [`MAX_ITEMS`]:
 /// - every string capped and stripped of control characters;
 /// - `source` set to `plugin`;
-/// - a `url` that isn't http(s), or is too long, removed;
+/// - a `url` or logo URL that isn't http(s), or is too long, removed;
 /// - `group` capped and `priority` clamped;
 /// - items with an empty or repeated `id` dropped.
 ///
@@ -45,12 +45,25 @@ pub fn items(plugin: &str, raw: Vec<Value>) -> Vec<TickerItem> {
             item.insert("source".into(), Value::String(plugin.to_owned()));
         }
         // The URL is checked whole, before any capping, and then left out of it.
-        let url = match value.as_object_mut().and_then(|item| item.remove("url")) {
-            Some(Value::String(url)) if url.chars().count() <= MAX_URL && is_http_url(&url) => {
-                Some(url)
-            }
-            _ => None,
+        let url = value.as_object_mut().and_then(|item| take_url(item, "url"));
+        // So are logo URLs. A quote's logo may be a key instead (`docs/spec.md`): one that
+        // isn't a URL stays, and is capped like any other string.
+        let team_logo = |value: &mut Value, side: &str| {
+            value
+                .get_mut(side)
+                .and_then(Value::as_object_mut)
+                .and_then(|team| take_url(team, "logo"))
         };
+        let home_logo = team_logo(&mut value, "home");
+        let away_logo = team_logo(&mut value, "away");
+        let quote_logo = value.as_object_mut().and_then(|item| {
+            let is_url = item.get("kind").and_then(Value::as_str) == Some("quote")
+                && item
+                    .get("logo")
+                    .and_then(Value::as_str)
+                    .is_some_and(|logo| url::Url::parse(logo).is_ok());
+            if is_url { take_url(item, "logo") } else { None }
+        });
         clean_strings(&mut value);
         // An unknown kind becomes text; anything else that doesn't parse is dropped.
         let Some(mut item) = TickerItem::from_untrusted(value) else {
@@ -62,6 +75,14 @@ pub fn items(plugin: &str, raw: Vec<Value>) -> Vec<TickerItem> {
             continue;
         }
         item.url = url;
+        match &mut item.content {
+            ItemContent::Game(game) => {
+                game.home.logo = home_logo;
+                game.away.logo = away_logo;
+            }
+            ItemContent::Quote(quote) if quote_logo.is_some() => quote.logo = quote_logo,
+            _ => {}
+        }
         item.group = item
             .group
             .map(|group| group.chars().take(MAX_GROUP).collect());
@@ -77,6 +98,17 @@ pub fn items(plugin: &str, raw: Vec<Value>) -> Vec<TickerItem> {
         eprintln!("{plugin}: dropped {dropped} invalid items");
     }
     out
+}
+
+/// Takes `key` out of `object`: the URL if it's a string of at most [`MAX_URL`] characters that
+/// [`is_http_url`] accepts, otherwise nothing.
+fn take_url(object: &mut Map<String, Value>, key: &str) -> Option<String> {
+    match object.remove(key) {
+        Some(Value::String(url)) if url.chars().count() <= MAX_URL && is_http_url(&url) => {
+            Some(url)
+        }
+        _ => None,
+    }
 }
 
 /// Caps every string in `value` at [`MAX_STRING`] characters and turns control characters
