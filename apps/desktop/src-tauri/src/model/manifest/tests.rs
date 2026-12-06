@@ -42,8 +42,26 @@ fn parses_a_valid_manifest() {
         Some(ChannelLabel {
             label: "STOCKS".into(),
             short: "MKT".into(),
-            color: "#28E65A".into()
+            color: "#28E65A".into(),
+            groups: None,
         })
+    );
+    // A label per group: one channel per league (ADR 0032).
+    let grouped = manifest(|m| {
+        m["channel"] = serde_json::json!({
+            "label": "SCORES", "short": "SCOR", "color": "#F0F0F5",
+            "groups": [{ "group": "NCAAF", "label": "NCAAF", "short": "CFB", "color": "#FFD600" }]
+        })
+    });
+    let parsed = PluginManifest::parse(&grouped).unwrap();
+    assert_eq!(
+        parsed.channel.and_then(|c| c.groups),
+        Some(vec![GroupLabel {
+            group: "NCAAF".into(),
+            label: "NCAAF".into(),
+            short: "CFB".into(),
+            color: "#FFD600".into(),
+        }])
     );
 }
 
@@ -217,6 +235,52 @@ fn rejects_malformed_manifests() {
             manifest(|m| {
                 m["channel"] =
                     json!({ "label": "STOCKS", "short": "MKT", "color": "#28E65A", "html": "<b>" })
+            }),
+        ),
+        (
+            "a group label too long for the side label",
+            manifest(|m| {
+                m["channel"] = json!({ "label": "SCORES", "short": "SCOR", "color": "#F0F0F5",
+                    "groups": [{ "group": "NCAAF", "label": "NCAA FOOTBALL", "short": "CFB", "color": "#FFD600" }] })
+            }),
+        ),
+        (
+            "a group color that isn't #rrggbb",
+            manifest(|m| {
+                m["channel"] = json!({ "label": "SCORES", "short": "SCOR", "color": "#F0F0F5",
+                    "groups": [{ "group": "NFL", "label": "NFL", "short": "NFL", "color": "red" }] })
+            }),
+        ),
+        (
+            "an empty group",
+            manifest(|m| {
+                m["channel"] = json!({ "label": "SCORES", "short": "SCOR", "color": "#F0F0F5",
+                    "groups": [{ "group": "", "label": "NFL", "short": "NFL", "color": "#FF463C" }] })
+            }),
+        ),
+        (
+            "a group listed twice",
+            manifest(|m| {
+                let nfl =
+                    json!({ "group": "NFL", "label": "NFL", "short": "NFL", "color": "#FF463C" });
+                m["channel"] = json!({ "label": "SCORES", "short": "SCOR", "color": "#F0F0F5",
+                    "groups": [nfl.clone(), nfl] })
+            }),
+        ),
+        (
+            "too many groups",
+            manifest(|m| {
+                let groups: Vec<_> = (0..=MAX_GROUPS)
+                    .map(|i| json!({ "group": format!("G{i}"), "label": "G", "short": "G", "color": "#FF463C" }))
+                    .collect();
+                m["channel"] = json!({ "label": "SCORES", "short": "SCOR", "color": "#F0F0F5", "groups": groups })
+            }),
+        ),
+        (
+            "a group with an unknown field",
+            manifest(|m| {
+                m["channel"] = json!({ "label": "SCORES", "short": "SCOR", "color": "#F0F0F5",
+                    "groups": [{ "group": "NFL", "label": "NFL", "short": "NFL", "color": "#FF463C", "html": "<b>" }] })
             }),
         ),
     ];

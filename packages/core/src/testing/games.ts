@@ -28,6 +28,10 @@ const LAD = team("LAD", "Dodgers", "#005A9C", "#EF3E42", { record: "93-69" });
 const SF = team("SF", "Giants", "#FD5A1E", "#27251F", { record: "81-81" });
 const BAL = team("BAL", "Orioles", "#DF4601", "#000000", { record: "75-87" });
 const NYY = team("NYY", "Yankees", "#003087", "#E4002C", { record: "94-68" });
+const MIA_NFL = team("MIA", "Dolphins", "#008E97", "#FC4C02", { record: "7-5" });
+const DAL = team("DAL", "Cowboys", "#003594", "#869397", { record: "6-6" });
+const NYG = team("NYG", "Giants", "#0B2265", "#A71930", { record: "3-9" });
+const PHI = team("PHI", "Eagles", "#004C54", "#A5ACAF", { record: "9-3" });
 
 const game = (
   id: string,
@@ -70,6 +74,21 @@ export const NFL_LIVE = game("kc-buf", "nfl", score(KC, 17), score(BUF, 20), {
 export const NFL_FINAL = game("kc-buf", "nfl", score(KC, 27), score(BUF, 24), {
   state: "post",
   overtime: true,
+});
+
+/** MIA at DAL late in the second quarter, MIA with the ball (`board-cards-32-nfl.png`). */
+export const NFL_LIVE_MIA_DAL = game("mia-dal", "nfl", score(MIA_NFL, 14), score(DAL, 3), {
+  state: "in",
+  period: "Q2",
+  clock: "0:41",
+  detail: "3rd & 8",
+  subDetail: "at DAL 22",
+  possession: "away",
+});
+
+/** NYG at PHI, over: the rest of an NFL channel after the live games. */
+export const NFL_FINAL_NYG_PHI = game("nyg-phi", "nfl", score(NYG, 13), score(PHI, 30), {
+  state: "post",
 });
 
 /** NYK at MIA in the fourth (`matchup-live-basketball.png`). */

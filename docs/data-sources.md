@@ -94,7 +94,7 @@ Feed URLs from Feeder's checked lists ([news feeds](https://feeder.co/knowledge-
 
 | Data | State | Interval | How |
 | --- | --- | --- | --- |
-| Scores | A followed game is live | 10–15 s | Poll the scoreboard per league |
+| Scores | A game in a followed league is live | 10–15 s | Poll the scoreboard per league |
 | Scores | Game day, nothing live | 2 min | Speeds up 10 min before the first start |
 | Scores | No games today | 30 min | Plus one fetch of yesterday's finals each morning |
 | Sportsbook lines (ESPN) | Any | With scores | Same response, no extra requests |

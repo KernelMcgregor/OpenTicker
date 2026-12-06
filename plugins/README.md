@@ -29,7 +29,7 @@ plugins/<id>/
 └── README.md       # source, endpoints, terms, limits, refresh, what it must not do
 ```
 
-`plugin.json` is defined in Rust (`apps/desktop/src-tauri/src/model/manifest.rs`, ADR 0010) and checked by a test for every plugin here. Point `"$schema"` at `../../packages/core/src/generated/plugin-manifest.schema.json` for editor checks. `hosts` is required (empty for no network): the core lets `ctx.http` reach those hosts only (ADR 0014). `refreshMs` is the usual interval when `fetch` doesn't return `nextRefreshMs`; neither may go below `minRefreshMs`. `channel` (optional) is the module's side label on the board: `{ "label": "TIMES", "short": "TIME", "color": "#BE96FF" }` (docs/spec.md, The plugin contract).
+`plugin.json` is defined in Rust (`apps/desktop/src-tauri/src/model/manifest.rs`, ADR 0010) and checked by a test for every plugin here. Point `"$schema"` at `../../packages/core/src/generated/plugin-manifest.schema.json` for editor checks. `hosts` is required (empty for no network): the core lets `ctx.http` reach those hosts only (ADR 0014). `refreshMs` is the usual interval when `fetch` doesn't return `nextRefreshMs`; neither may go below `minRefreshMs`. `channel` (optional) is the module's side label on the board: `{ "label": "TIMES", "short": "TIME", "color": "#BE96FF" }` (docs/spec.md, The plugin contract). Add `groups` (`[{ "group", "label", "short", "color" }]`) to play one channel per item `group` instead, as `espn-scores` does per league; return each group's items together, in the order they should play (ADR 0032).
 
 Fixtures live in `fixtures/<id>/`, not in the plugin folder, so the Rust tests can read them too.
 

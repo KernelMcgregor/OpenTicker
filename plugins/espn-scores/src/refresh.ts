@@ -36,8 +36,8 @@ function dayFormat(timeZone: string | undefined): Intl.DateTimeFormat {
  * The wait before the next refresh for these games at `now`: 15 s while any is live or within
  * 10 min of its start, 2 min if any starts today, else 30 min. A slower wait is cut short to end
  * when the next game's 10-minute window opens. "Today" is the local day in `timeZone` (the
- * system's by default). Until followed teams arrive (#236), every game shown counts as followed;
- * a postponed, suspended or canceled game counts for nothing.
+ * system's by default). Every game on a configured league's board counts, followed team or not,
+ * since each is on screen (ADR 0032); a postponed, suspended or canceled game counts for nothing.
  */
 export function nextRefreshMs(
   items: readonly TickerItem[],

@@ -109,6 +109,17 @@
           "type": "string",
           "pattern": "^#[0-9a-fA-F]{6}$"
         },
+        "groups": {
+          "description": "One channel per item `group` instead of one for the plugin (one per league, ADR 0032):\nthe labels of the groups it knows. A group it doesn't list shows its own name in `color`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/GroupLabel"
+          },
+          "maxItems": 32
+        },
         "label": {
           "description": "E.g. `\"TIMES\"`: capital letters, digits and spaces, 1 to 8.",
           "type": "string",
@@ -122,6 +133,40 @@
       },
       "additionalProperties": false,
       "required": [
+        "label",
+        "short",
+        "color"
+      ]
+    },
+    "GroupLabel": {
+      "description": "One group's channel label (ADR 0032): the channel of the items whose `group` is `group`.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "The label block's color, `#rrggbb`.",
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "group": {
+          "description": "The items' `group`, exactly, e.g. `\"NCAAF\"`.",
+          "type": "string",
+          "maxLength": 24,
+          "minLength": 1
+        },
+        "label": {
+          "description": "E.g. `\"NCAAF\"`: capital letters, digits and spaces, 1 to 8.",
+          "type": "string",
+          "pattern": "^[A-Z0-9 ]{1,8}$"
+        },
+        "short": {
+          "description": "E.g. `\"CFB\"`: the same, 1 to 4.",
+          "type": "string",
+          "pattern": "^[A-Z0-9 ]{1,4}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "group",
         "label",
         "short",
         "color"

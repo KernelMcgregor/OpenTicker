@@ -18,6 +18,7 @@ export type { FetchRequest } from "./generated/FetchRequest";
 export type { GameEvent } from "./generated/GameEvent";
 export type { GameItem } from "./generated/GameItem";
 export type { GameState } from "./generated/GameState";
+export type { GroupLabel } from "./generated/GroupLabel";
 export type { HeadlineCategory } from "./generated/HeadlineCategory";
 export type { HeadlineItem } from "./generated/HeadlineItem";
 export type { HttpAuth as WireHttpAuth } from "./generated/HttpAuth";

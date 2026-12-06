@@ -3,10 +3,13 @@
 import { defineSource, HttpError, isHttpError } from "@openticker/plugin-sdk";
 import { isLeague, type League, scoreboard } from "./espn";
 import { normalize } from "./normalize";
+import { channelOrder, myTeams } from "./order";
 import { GAME_DAY_MS, nextRefreshMs } from "./refresh";
 
 export interface ScoresConfig {
   readonly leagues: readonly League[];
+  /** Followed teams' abbreviations (`"nyg"`): their games lead their league's channel. */
+  readonly myTeams?: readonly string[];
 }
 
 /**
@@ -39,9 +42,13 @@ export default defineSource<ScoresConfig>({
         throw outcome.reason;
     }
     const now = ctx.now();
+    const followed = myTeams(config?.myTeams);
+    // League by league in config order, so the board plays them as channels in that order (each
+    // item's `group` is its league), each in channel order.
     const items = settled.flatMap((outcome, i) => {
       const league = leagues[i] as League;
-      if (outcome.status === "fulfilled") return normalize(outcome.value, { league, now });
+      if (outcome.status === "fulfilled")
+        return channelOrder(normalize(outcome.value, { league, now }), followed);
       ctx.log.warn(`${league.id}: ${isHttpError(outcome.reason) ? outcome.reason.kind : "failed"}`);
       return [];
     });

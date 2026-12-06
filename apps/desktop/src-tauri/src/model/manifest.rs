@@ -101,34 +101,89 @@ pub struct ChannelLabel {
     /// The label block's color, `#rrggbb`.
     #[schemars(regex(pattern = r"^#[0-9a-fA-F]{6}$"))]
     pub color: String,
+    /// One channel per item `group` instead of one for the plugin (one per league, ADR 0032):
+    /// the labels of the groups it knows. A group it doesn't list shows its own name in `color`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    #[schemars(length(max = MAX_GROUPS))]
+    pub groups: Option<Vec<GroupLabel>>,
+}
+
+/// The longest item `group` a group label names.
+pub const MAX_GROUP_KEY: usize = 24;
+
+/// The most group labels one plugin declares.
+pub const MAX_GROUPS: usize = 32;
+
+/// One group's channel label (ADR 0032): the channel of the items whose `group` is `group`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct GroupLabel {
+    /// The items' `group`, exactly, e.g. `"NCAAF"`.
+    #[schemars(length(min = 1, max = MAX_GROUP_KEY))]
+    pub group: String,
+    /// E.g. `"NCAAF"`: capital letters, digits and spaces, 1 to 8.
+    #[schemars(regex(pattern = r"^[A-Z0-9 ]{1,8}$"))]
+    pub label: String,
+    /// E.g. `"CFB"`: the same, 1 to 4.
+    #[schemars(regex(pattern = r"^[A-Z0-9 ]{1,4}$"))]
+    pub short: String,
+    /// The label block's color, `#rrggbb`.
+    #[schemars(regex(pattern = r"^#[0-9a-fA-F]{6}$"))]
+    pub color: String,
+}
+
+/// Checks a label's names fit the side label and its color is `#rrggbb`.
+fn validate_label(label: &str, short: &str, color: &str) -> Result<(), ManifestError> {
+    let name = |s: &str, max: usize| {
+        (1..=max).contains(&s.len())
+            && !s.trim().is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b' ')
+    };
+    if !name(label, MAX_CHANNEL_LABEL) {
+        return Err(ManifestError(format!(
+            "channel label {label:?} must be 1 to {MAX_CHANNEL_LABEL} capital letters, digits or spaces"
+        )));
+    }
+    if !name(short, MAX_CHANNEL_SHORT) {
+        return Err(ManifestError(format!(
+            "channel short name {short:?} must be 1 to {MAX_CHANNEL_SHORT} capital letters, digits or spaces"
+        )));
+    }
+    if !is_hex_color(color) {
+        return Err(ManifestError(format!(
+            "channel color {color:?} must be #rrggbb"
+        )));
+    }
+    Ok(())
 }
 
 impl ChannelLabel {
-    /// Checks the names fit the side label and the color is `#rrggbb`.
+    /// Checks the label and every group's: names that fit, `#rrggbb` colors, no group twice.
     fn validate(&self) -> Result<(), ManifestError> {
-        let name = |s: &str, max: usize| {
-            (1..=max).contains(&s.len())
-                && !s.trim().is_empty()
-                && s.bytes()
-                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b' ')
-        };
-        if !name(&self.label, MAX_CHANNEL_LABEL) {
+        validate_label(&self.label, &self.short, &self.color)?;
+        let groups = self.groups.as_deref().unwrap_or_default();
+        if groups.len() > MAX_GROUPS {
             return Err(ManifestError(format!(
-                "channel label {:?} must be 1 to {MAX_CHANNEL_LABEL} capital letters, digits or spaces",
-                self.label
+                "channel groups: at most {MAX_GROUPS}"
             )));
         }
-        if !name(&self.short, MAX_CHANNEL_SHORT) {
-            return Err(ManifestError(format!(
-                "channel short name {:?} must be 1 to {MAX_CHANNEL_SHORT} capital letters, digits or spaces",
-                self.short
-            )));
-        }
-        if !is_hex_color(&self.color) {
-            return Err(ManifestError(format!(
-                "channel color {:?} must be #rrggbb",
-                self.color
-            )));
+        for (i, group) in groups.iter().enumerate() {
+            if group.group.is_empty() || group.group.chars().count() > MAX_GROUP_KEY {
+                return Err(ManifestError(format!(
+                    "channel group {:?} must be 1 to {MAX_GROUP_KEY} characters",
+                    group.group
+                )));
+            }
+            if groups[..i].iter().any(|g| g.group == group.group) {
+                return Err(ManifestError(format!(
+                    "channel group {:?} is listed twice",
+                    group.group
+                )));
+            }
+            validate_label(&group.label, &group.short, &group.color)?;
         }
         Ok(())
     }

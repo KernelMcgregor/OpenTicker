@@ -123,7 +123,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
 
 1. **Sports scores**
    1. Leagues: NFL, NBA, MLB, NHL, college football and basketball, MLS, Premier League and other soccer leagues, more through config.
-   2. Filters: all games, my teams only, or my teams first.
+   2. Filters: all games, my teams only, or my teams first. Each league is its own channel, in config order; in each, games with a followed team (`myTeams`) come first, then live games, then the rest by start time (ADR 0032).
    3. States:
       1. Upcoming: matchup, start time in local time, TV network, line if available.
       2. Live, by sport:
@@ -281,8 +281,10 @@ type GameEvent =
   "needsKey": false,
   "refreshMs": 120000,
   "minRefreshMs": 10000,
-  "channel": { "label": "NFL", "short": "NFL", "color": "#FF463C" },
-  "configSchema": { /* JSON Schema: leagues, teams, window, myTeamsOnly */ }
+  "channel": { "label": "SCORES", "short": "SCOR", "color": "#F0F0F5", "groups": [
+    { "group": "NFL", "label": "NFL", "short": "NFL", "color": "#FF463C" },
+    { "group": "NCAAF", "label": "NCAAF", "short": "CFB", "color": "#FFD600" } ] },
+  "configSchema": { /* JSON Schema: leagues, myTeams, window, myTeamsOnly */ }
 }
 
 // index.ts: fetch and normalize, nothing else
@@ -302,7 +304,7 @@ export default defineSource({
 });
 ```
 
-- `channel` (optional) labels the module's channel on the board: `label` (1 to 8 capitals, digits or spaces), `short` for the 16-row board (1 to 4) and `color` (`#rrggbb`). Without it, the channel shows the module's name in white (ADR 0019).
+- `channel` (optional) labels the module's channel on the board: `label` (1 to 8 capitals, digits or spaces), `short` for the 16-row board (1 to 4) and `color` (`#rrggbb`). Without it, the channel shows the module's name in white (ADR 0019). With `groups`, the plugin plays one channel per item `group` (one per league), in the order its items come, each labeled by its entry (`group`, `label`, `short`, `color`); a group not listed shows its own name in `color`, and a group with no items is skipped (ADR 0032).
 - A plugin's config comes from `config.json`; until a user sets one, its `configSchema`'s standard `default` is used.
 - `ctx.http` goes through the core (rate limits, cache, allowed hosts). Plugins run in a Web Worker with no `fetch`, DOM or Tauri access (ADR 0014).
 - A plugin never reads a key: it names one in a request (`ctx.http.getJson(url, { auth: { secret: "apiKey", header: "X-Api-Key" } })`) and the core adds it from the keychain, for the plugin's declared hosts only (ADR 0008, ADR 0014).
