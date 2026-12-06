@@ -6,7 +6,7 @@ import font6x10 from "../../../../assets/fonts/6x10.bdf?raw";
 import font9x15 from "../../../../assets/fonts/9x15.bdf?raw";
 import { type BitmapFont, parseBdf } from "./bdf";
 import { Framebuffer } from "./framebuffer";
-import { drawText, measureText } from "./text";
+import { drawText, measureText, type TextStyle } from "./text";
 
 const AMBER = [0xff, 0xb0, 0x00] as const;
 const fonts: Record<string, BitmapFont> = {
@@ -79,5 +79,59 @@ describe("drawText", () => {
     const width = measureText("😀", font);
     expect(width).toBe(4); // one fallback glyph, not two halves of a surrogate pair
     expect(render("😀", font).data.some((v) => v > 0)).toBe(true);
+  });
+});
+
+describe("drawText styles", () => {
+  const font = fonts["5x7"] as BitmapFont;
+
+  function styled(text: string, style: TextStyle): Framebuffer {
+    const fb = new Framebuffer(measureText(text, font, style), font.height * (style.tall ? 2 : 1));
+    expect(drawText(fb, 0, 0, text, font, AMBER, style)).toBe(fb.cols);
+    return fb;
+  }
+
+  it("bolds by drawing each glyph twice, 1 LED apart, with 1 LED more between letters", () => {
+    // 5 + 1 per letter: "21" is 12 wide bold, 10 plain.
+    expect(measureText("21", font, { bold: true })).toBe(12);
+    expect(measureText("21", font)).toBe(10);
+    expect(measureText("", font, { bold: true })).toBe(0);
+    const plain = styled("1", {});
+    const bold = styled("1", { bold: true });
+    for (let y = 0; y < font.height; y++) {
+      for (let x = 0; x < plain.cols; x++) {
+        if (plain.isLit(x, y)) expect(bold.isLit(x, y) && bold.isLit(x + 1, y)).toBe(true);
+      }
+    }
+    expect(ascii(styled("21", { bold: true }))).toMatchSnapshot();
+  });
+
+  it("doubles rows but never columns when tall", () => {
+    expect(measureText("8:44P", font, { tall: true })).toBe(measureText("8:44P", font));
+    const plain = styled("4", {});
+    const tall = styled("4", { tall: true });
+    expect(tall.rows).toBe(14);
+    for (let y = 0; y < tall.rows; y++) {
+      for (let x = 0; x < tall.cols; x++) {
+        expect(tall.isLit(x, y)).toBe(plain.isLit(x, Math.floor(y / 2)));
+      }
+    }
+  });
+
+  it("puts a tall line's descenders below its doubled baseline", () => {
+    // 5x7 has 1 row of descent: a tall line is 14 rows with the baseline above the last 2.
+    const fb = styled("g", { tall: true });
+    expect(fb.isLit(1, 13)).toBe(true);
+  });
+
+  it("clips bold text at the left edge like plain text", () => {
+    const full = styled("HI", { bold: true });
+    const clipped = new Framebuffer(full.cols - 4, font.height);
+    drawText(clipped, -4, 0, "HI", font, AMBER, { bold: true });
+    for (let y = 0; y < clipped.rows; y++) {
+      for (let x = 0; x < clipped.cols; x++) {
+        expect(clipped.isLit(x, y)).toBe(full.isLit(x + 4, y));
+      }
+    }
   });
 });

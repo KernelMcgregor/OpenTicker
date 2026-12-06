@@ -1,5 +1,6 @@
 import type { Icon } from "../generated/Icon";
 import type { Framebuffer, Rgb } from "./framebuffer";
+import { COLORS } from "./palette";
 
 /**
  * Sprite colors by palette key; a new color gets a new key here (sprites belong to the renderer,
@@ -12,8 +13,8 @@ const PALETTE: Readonly<Record<string, Rgb | "board">> = {
   W: [230, 230, 235], // cloud, moon, snow
   B: [70, 150, 255], // rain
   S: [140, 140, 150], // fog
-  G: [40, 210, 90], // up
-  R: [240, 60, 50], // down
+  G: COLORS.up,
+  R: COLORS.down,
   N: [170, 95, 40], // ball
 };
 
@@ -178,11 +179,14 @@ export function weatherIcon(name: string): Sprite | undefined {
  */
 export const STALE_DOT = sprite(["##", "##"]);
 
-/** Price arrows, 5 x 5: 4x6 has no ▲ / ▼ glyphs. */
+/**
+ * Change arrows, 5 x 3, the mockup's (docs/design-refs/board-mockup.html, `ARROW`). Always this
+ * sprite, never a font glyph: 4x6 has no ▲ / ▼, and every size of card uses the same arrow.
+ */
 export const ARROWS = {
   // Solid triangles: at real sizes an arrow with a stem reads as a plus sign.
-  up: sprite(["..G..", "..G..", ".GGG.", ".GGG.", "GGGGG"]),
-  down: sprite(["RRRRR", ".RRR.", ".RRR.", "..R..", "..R.."]),
+  up: sprite(["..G..", ".GGG.", "GGGGG"]),
+  down: sprite(["RRRRR", ".RRR.", "..R.."]),
 } as const;
 
 /** The football possession marker, 5 x 3. */

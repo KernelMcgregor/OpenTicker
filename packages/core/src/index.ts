@@ -33,6 +33,7 @@ export {
   MAX_LOGO_BYTES,
   MAX_LOGO_SIDE,
 } from "./led/logo-decode";
+export { COLORS, LED_SAFE_MIN, ledSafe, parseHex, teamColor } from "./led/palette";
 export {
   ARROWS,
   type DrawSpriteOptions,
@@ -45,7 +46,20 @@ export {
   WEATHER,
   weatherIcon,
 } from "./led/sprites";
-export { drawText, measureText } from "./led/text";
+export { drawText, measureText, type TextStyle } from "./led/text";
+export {
+  drawPrice,
+  drawType,
+  type LadderFont,
+  measurePrice,
+  measureType,
+  TYPE_LADDER,
+  type Type,
+  type TypeLadder,
+  type TypeRole,
+  type TypeSpec,
+  typeLadder,
+} from "./led/type";
 export { LedStrip } from "./render/led-strip";
 export { Scroller } from "./render/scroller";
 export { paintStrip } from "./render/strip";

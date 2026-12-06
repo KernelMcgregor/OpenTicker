@@ -7,6 +7,13 @@ import { Compositor, DEFAULT_LED_STYLE, LED_COLORS, type LedStyle } from "../src
 import { Framebuffer, type LedRows } from "../src/led/framebuffer";
 import { paintStrip } from "../src/render/strip";
 import { CleanTarget, LedTarget } from "../src/render/target";
+import {
+  cardsSpecimen,
+  compactSpecimen,
+  ladderSpecimen,
+  newsSpecimen,
+  paletteSpecimen,
+} from "../src/testing/specimens";
 import type { TickerItem } from "../src/types";
 
 const base = { source: "playground", updatedAt: 0 };
@@ -111,6 +118,8 @@ export interface Scene {
   readonly stale?: readonly string[];
   /** Scroll offset in LEDs for the golden image, so each item kind shows up in one. */
   readonly offset?: number;
+  /** A still type specimen (specimens.ts) drawn instead of items; LED styles only. */
+  readonly specimen?: (fb: Framebuffer) => void;
 }
 
 /** The default look (ADR 0017): full RGB, flat square dots. */
@@ -192,6 +201,55 @@ export const SCENES: readonly Scene[] = [
   { name: "clean-16", rows: 16, width: 480, height: 48, style: "clean" },
   { name: "clean-16-quotes", rows: 16, width: 960, height: 48, style: "clean", offset: 560 },
   { name: "clean-8-24px", rows: 8, width: 480, height: 24, style: "clean" },
+  // The type ladder and palette (#186), as the card pictures in docs/design-refs/cards/ show them.
+  {
+    name: "type-ladder-64",
+    rows: 64,
+    width: 1152,
+    height: 384,
+    style: flat,
+    specimen: ladderSpecimen,
+  },
+  {
+    name: "type-cards-32",
+    rows: 32,
+    width: 1056,
+    height: 128,
+    style: flat,
+    specimen: cardsSpecimen,
+  },
+  {
+    name: "type-cards-32-amber",
+    rows: 32,
+    width: 1056,
+    height: 128,
+    style: amber,
+    specimen: cardsSpecimen,
+  },
+  {
+    name: "type-news-32",
+    rows: 32,
+    width: 1024,
+    height: 128,
+    style: flat,
+    specimen: (fb) => newsSpecimen(fb, 0),
+  },
+  {
+    name: "type-palette-32",
+    rows: 32,
+    width: 960,
+    height: 128,
+    style: flat,
+    specimen: paletteSpecimen,
+  },
+  {
+    name: "type-compact-16",
+    rows: 16,
+    width: 960,
+    height: 64,
+    style: flat,
+    specimen: compactSpecimen,
+  },
 ];
 
 const big = parseBdf(font9x15);
@@ -215,6 +273,15 @@ export function sceneRenderer(canvas: HTMLCanvasElement, scene: Scene) {
     if (!layerCtx) throw new Error("no 2D offscreen canvas");
     return { image: layer, ctx: layerCtx };
   });
+  const style = scene.style;
+  const specimen = scene.specimen;
+  if (specimen && style !== "clean") {
+    specimen(fb);
+    return (): number => {
+      compositor.draw(ctx, fb, style, canvas.width, canvas.height);
+      return fb.cols;
+    };
+  }
   const target =
     scene.style === "clean"
       ? new CleanTarget(ctx, fb.cols, fb.rows, canvas.width, canvas.height, font)
