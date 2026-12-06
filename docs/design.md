@@ -8,7 +8,7 @@ A real LED sign on your desktop: the sportsbook board, the stock-exchange crawl,
 
 ## The target
 
-`docs/design-refs/reference-led-bars.png` is the look we're building: a full-color LED bar made of **cards**. Each card is a logo, a stack of short lines, and one big number. `docs/design-refs/board-mockup.html` is a working mockup with the repo's real fonts: channels, every game state (pre-game, mixed, all live, all final), news pages, and a logo drop-in that runs the LED logo pipeline on real logo files. Open it in a browser.
+`docs/design-refs/reference-led-bars.png` is the look we're building: a full-color LED bar made of **cards**. Each card is a logo, a stack of short lines, and one big number. `docs/design-refs/board-mockup.html` is a working mockup with the repo's real fonts: channels, every game state (pre-game, mixed, all live, all final), news pages, and a logo drop-in that runs the LED logo pipeline on real logo files. Open it in a browser. Every card state and board frame in it is also rendered as pictures in `docs/design-refs/cards/` and `docs/design-refs/board/`, indexed by phase in `docs/design-refs/README.md`: **agents building a card, channel or look read those pictures** (and compare their golden images with the pixel references) instead of the HTML.
 
 What makes the reference work, and what we copy:
 
