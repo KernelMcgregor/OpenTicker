@@ -57,25 +57,29 @@ One function in `packages/core`, `ledLogo(image, box)`, pure and tested on synth
 1. **Decode and trim:** drop fully transparent borders.
 2. **Fit:** scale to fit the box (24×24, 22×22 or 14×14), keeping aspect ratio, with the existing area-averaging `downsample()`; center it.
 3. **Alpha:** every LED is either on or off: alpha ≥ 50% keeps the pixel (composited over black), below is off.
-4. **Lift the darks:** near-black logo pixels would vanish on the board, so pixels with brightness under 12% become `#303038`. Then lift dark colors with the same LED-safe rule as team colors.
+4. **Lift the darks:** near-black logo pixels would vanish on the board, so pixels whose brightest channel is under 12% become `#303038`. (The brightest channel, not luminance, so navy stays blue instead of turning gray.) Then lift every other dark color with the same LED-safe rule as team colors (`ledSafe`: scale until the brightest channel is at least 200).
 5. **Quantize:** at most 12 colors (median cut), so flat areas stay flat and don't shimmer.
 6. **Saturate:** +15% saturation; LEDs wash colors out.
-7. **Outline (only when it helps):** if the logo's edge LEDs are mostly dark, add a 1-LED outline in the team's alternate color or white.
-8. **Cache:** store the result as a tiny PNG keyed by `source + id + box + pipeline version`, so a pipeline change regenerates everything.
+7. **Outline (only when it helps):** if the logo's edge LEDs are mostly dark, fit it one LED smaller on each side and add a 1-LED outline in the team's alternate color or white.
+8. **Cache:** the ticker keeps the result in memory, keyed by URL, box, outline color and `LOGO_PIPELINE_VERSION`, so a pipeline change remakes everything (ADR 0026). Making it again after a restart costs well under a millisecond per logo; the slow part, the download, is cached by the core.
+
+Until a logo is ready, or if it never is, the card draws its placeholder (`drawBadge` for a team: a disc in its LED-safe color with a ring in its alternate color and the abbreviation in white; `drawTile` for a quote: a square with cut corners in its brand color with the first letter in bold black). Both are in `packages/core/src/led/placeholder.ts`, drawn as in `docs/design-refs/cards/matchup-final.png` and `stock.png`.
 
 The playground gets a logo page: drop any PNG on it and see the result at every size, next to the placeholder. Tune the thresholds there with real logos locally, then commit only the numbers.
 
 ## Caching and refresh
 
-- Cache folder: the app's cache directory, `logos/<source>/<key>@<w>x<h>.png`, plus the original download for re-processing.
-- Refresh: 30 days, with `ETag` / `If-Modified-Since`. A logo is fetched only when a card needs it, never in bulk.
-- Budget: at most 2 logo requests a second per host, queued behind data requests, so logos never delay scores.
-- Offline: cached logos keep working; missing ones show the placeholder.
+- Where: the original download, with its `ETag` / `Last-Modified`, in the core's SQLite cache (the `logos` table, at most 1,024 logos, least recently fetched dropped first), apart from data responses so logos never push them out. The LED art lives in the ticker's memory (step 8).
+- Refresh: 30 days. An older copy is still shown while it's revalidated with `ETag` / `If-Modified-Since`.
+- What's fetched: the logo a card asks for, first; then, behind those, the logos of the items on the board, which come from the modules, leagues and watchlists the user turned on. Never a whole logo set in bulk.
+- Budget: at most 2 logo requests a second per host, counted apart from the host's data budget. Logos are fetched one at a time, each only once no data request is in flight, so logos never delay scores. A 429 or 5xx pauses logo fetching (for `Retry-After`, else a minute).
+- Failures: a logo that fails isn't asked for again for 6 hours (the ticker asks the core again after 10 minutes and gets the same answer).
+- Offline: cached logos keep working, however old; missing ones show the placeholder.
 
 ## Rules
 
 - **Never commit or bundle a third-party logo** (CLAUDE.md, licensed assets). Not in `assets/`, `fixtures/`, golden images or screenshots in the repo. Tests use synthetic images; golden images use placeholders.
 - **Logos are trademarks of their owners**, shown only to identify the team or company. The About screen says so. This is not legal advice; for a public release, check with someone who knows trademark law.
 - **No scraping** of logo websites. Only the URLs above, a user's keyed provider, or a user's pack.
-- **Everything through the Rust core** and the plugin's declared hosts (ADR 0005).
+- **Everything through the Rust core** and the plugin's declared hosts (ADR 0005). Before any fetch, the core refuses a logo URL that isn't `http` / `https` (no `file:`, `data:`, `javascript:` or relative URLs), carries a user name or password, is over 2,048 bytes, or names a host the source's `plugin.json` doesn't declare; that logo shows its placeholder (#212). The ticker asks for a logo by source and URL, and the core serves only a URL that's on the board now as the logo of one of that source's items.
 - A logo never changes behavior: it's an image, checked before it's decoded, and a failed decode shows the placeholder. The core (`HttpClient::get_image`) accepts only PNG, JPEG, GIF or WebP (by `Content-Type` and by the file's header; never SVG), at most 512 KB and 4096 px a side, read from the header without decoding. The side cap is what bounds a decode (at most 64 MB, briefly; GIF frames count, not just the screen size). The ticker (`decodeLogo`) checks again and decodes with `createImageBitmap`'s resize to at most 4 pixels per LED, so the bitmap it keeps and draws is small.
