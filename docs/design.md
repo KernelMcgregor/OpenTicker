@@ -165,7 +165,7 @@ Logos are what make the board look like the reference, and what will take the mo
 
 - **Sizes:** 24×24 on stock cards, 22×22 per team on game cards, 14×14 on the compact board.
 - **Look:** a 1-LED dark outline around the shape, colors limited to about 12, saturation lifted, nothing semi-transparent.
-- **No logo yet or none found:** a placeholder that still looks designed: a lettermark tile in the brand color for stocks, a disc in the team colors with the abbreviation for teams. The mockup shows both.
+- **No logo yet or none found:** a placeholder that still looks designed: a lettermark tile in the brand color for stocks, a disc in the team colors with the abbreviation for teams. The mockup shows both. A disc's letters are white, or black when white's contrast with the fill is under 3:1 (WCAG), as on a team with no colors (neutral gray) or a light one (gold).
 
 ## Clean style
 
