@@ -1,4 +1,4 @@
-# 26. The default strip is 96 pt, for the 32-row board
+# 27. The default strip is 96 pt, for the 32-row board
 
 Date: 2026-12-06
 
