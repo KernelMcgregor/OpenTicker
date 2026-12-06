@@ -50,6 +50,53 @@ pub fn note_moved<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// The ticker settled after a move or resize: if it's `custom`, trims it to whole LEDs at its
+/// current pitch (spec 1.1.3), keeping its top-left corner. While a drag is still going the
+/// renderer shows only whole LEDs instead; presets fill their work area and aren't trimmed.
+pub fn snap_to_leds<R: Runtime>(app: &AppHandle<R>) {
+    let Some(store) = app.try_state::<std::sync::Arc<ConfigStore>>() else {
+        return;
+    };
+    let current = store.current();
+    if current.window.preset != config::Preset::Custom {
+        return;
+    }
+    let Some(ticker) = app.get_webview_window(TICKER_WINDOW) else {
+        return;
+    };
+    if let Err(err) = trim_to_leds(&ticker, current.display.led_rows) {
+        eprintln!("snapping the ticker to whole LEDs failed: {err}");
+    }
+}
+
+fn trim_to_leds<R: Runtime>(ticker: &tauri::WebviewWindow<R>, rows: u32) -> tauri::Result<()> {
+    let size = ticker.inner_size()?;
+    let scale = ticker.scale_factor()?;
+    let min = |pt: f64| (pt * scale).ceil() as u32;
+    let (width, height) = snap::whole_leds(
+        size.width,
+        size.height,
+        rows,
+        min(snap::MIN_WIDTH),
+        min(snap::MIN_HEIGHT),
+    );
+    if (width, height) == (size.width, size.height) {
+        return Ok(());
+    }
+    // Through `placement`, in desktop units: it puts the top-left corner back, which a plain
+    // resize on macOS would move (it keeps the bottom-left).
+    let per_unit = if placement::IN_POINTS { scale } else { 1.0 };
+    let p = placement::read(ticker)?;
+    placement::write(
+        ticker,
+        placement::Placement {
+            width: f64::from(width) / per_unit,
+            height: f64::from(height) / per_unit,
+            ..p
+        },
+    )
+}
+
 /// The preset once the ticker has settled: unchanged while it's still where the preset puts it
 /// (or the preset is already `custom`), `custom` once it isn't. A monitor or DPI change can also
 /// move it off; that should re-snap instead (#170).

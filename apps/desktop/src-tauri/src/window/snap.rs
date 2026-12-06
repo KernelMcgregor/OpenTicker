@@ -72,6 +72,32 @@ pub const STRIP_THICKNESS: f64 = 96.0;
 /// Width of a left or right column, in points.
 pub const COLUMN_THICKNESS: f64 = 240.0;
 
+/// The ticker's smallest size in points, as `minWidth` / `minHeight` in tauri.conf.json.
+pub const MIN_WIDTH: f64 = 120.0;
+pub const MIN_HEIGHT: f64 = 24.0;
+
+/// A `width` x `height` window in device pixels, trimmed to whole LEDs of a `rows`-row board
+/// (spec 1.1.3). The pitch is the renderer's: `height / rows` rounded down, at least 1 px. Grows to
+/// the next whole LED instead of going under `min_width` x `min_height`, which the OS would undo.
+pub fn whole_leds(
+    width: u32,
+    height: u32,
+    rows: u32,
+    min_width: u32,
+    min_height: u32,
+) -> (u32, u32) {
+    let rows = rows.max(1);
+    let mut pitch = (height / rows).max(1);
+    if rows * pitch < min_height {
+        pitch = min_height.div_ceil(rows);
+    }
+    let mut cols = (width / pitch).max(1);
+    if cols * pitch < min_width {
+        cols = min_width.div_ceil(pitch);
+    }
+    (cols * pitch, rows * pitch)
+}
+
 /// The ticker's rectangle for `preset` inside a monitor's `work_area`, for a monitor with the
 /// given `scale` factor (1 when `work_area` is already in points).
 ///
@@ -318,6 +344,41 @@ mod tests {
         let r = preset_rect(Preset::Top, laptop, 1.0);
         assert_eq!(r.height, rows * 3);
         assert_eq!(preset_rect(Preset::Top, RETINA, 2.0).height, rows * 3 * 2);
+    }
+
+    #[test]
+    fn a_resize_trims_to_whole_leds_at_the_renderers_pitch() {
+        // 488 x 101 px at 32 rows: a 3 px pitch, 162 columns.
+        assert_eq!(whole_leds(488, 101, 32, 120, 24), (486, 96));
+        // Already whole LEDs: unchanged, so a snapped window never snaps again.
+        assert_eq!(whole_leds(486, 96, 32, 120, 24), (486, 96));
+        assert_eq!(whole_leds(1920, 96, 32, 120, 24), (1920, 96));
+        // The default strip on a 2x screen: a 6 px pitch.
+        assert_eq!(whole_leds(2881, 197, 32, 240, 48), (2880, 192));
+        // 16 rows.
+        assert_eq!(whole_leds(961, 50, 16, 120, 24), (960, 48));
+    }
+
+    #[test]
+    fn a_resize_never_trims_under_the_minimum_size() {
+        // 60 px tall at 2x, 32 rows: a 1 px pitch would be 32 px, under the 48 px minimum; grows
+        // to a 2 px pitch (64 px).
+        assert_eq!(whole_leds(400, 60, 32, 240, 48), (400, 64));
+        // 120 px wide at a 7 px pitch: 17 LEDs would be 119 px, under the minimum; 18 LEDs.
+        assert_eq!(whole_leds(120, 224, 32, 120, 24), (126, 224));
+        // A tiny or empty size still gives at least one LED, and the minimum.
+        assert_eq!(whole_leds(0, 0, 32, 120, 24), (120, 32));
+        assert_eq!(whole_leds(0, 0, 0, 0, 0), (1, 1));
+    }
+
+    #[test]
+    fn the_minimum_size_matches_tauri_conf() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let ticker = &conf["app"]["windows"][0];
+        assert_eq!(ticker["label"], "ticker");
+        assert_eq!(ticker["minWidth"].as_f64(), Some(MIN_WIDTH));
+        assert_eq!(ticker["minHeight"].as_f64(), Some(MIN_HEIGHT));
     }
 
     #[test]

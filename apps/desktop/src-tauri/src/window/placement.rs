@@ -310,8 +310,11 @@ impl Store {
                 if label == crate::TICKER_WINDOW {
                     // Reads and maybe writes config.json: off the async workers.
                     let app = app.clone();
-                    let _ =
-                        tokio::task::spawn_blocking(move || crate::window::note_moved(&app)).await;
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::window::note_moved(&app);
+                        crate::window::snap_to_leds(&app);
+                    })
+                    .await;
                 }
             }
         });
