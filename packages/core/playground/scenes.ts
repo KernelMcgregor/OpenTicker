@@ -8,7 +8,7 @@ import { Framebuffer, type LedRows } from "../src/led/framebuffer";
 import { headlineCard } from "../src/render/cards";
 import { paintStrip } from "../src/render/strip";
 import { CleanTarget, LedTarget } from "../src/render/target";
-import { BARE_PRE, type GameItem, NBA_FINAL, SAMPLE_GAMES } from "../src/testing/games";
+import { BARE_PRE, type GameItem, NBA_FINAL, NOTE_GAMES, SAMPLE_GAMES } from "../src/testing/games";
 import {
   cardsSpecimen,
   compactSpecimen,
@@ -323,6 +323,8 @@ export const SCENES: readonly Scene[] = [
       ["-2", SAMPLE_GAMES.slice(3)],
       // Edge cases: three-digit scores; an item with none of the optional fields.
       ["-edge", [NBA_FINAL, BARE_PRE]],
+      // F/SO and F/10; a canceled and a postponed game (ADR 0030).
+      ["-notes", NOTE_GAMES],
     ].map(
       ([suffix, games]): Scene => ({
         name: `card-games-${rows}${suffix}`,

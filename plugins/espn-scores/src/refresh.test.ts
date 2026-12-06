@@ -101,6 +101,20 @@ describe("nextRefreshMs", () => {
     expect(nextRefreshMs([odd, headline], at("2026-12-06T19:55Z"), NEW_YORK)).toBe(IDLE_MS);
   });
 
+  it("ignores games not played as scheduled: postponed, suspended, canceled", () => {
+    const [first] = nhl;
+    const off = (statusLabel: string, state: "pre" | "in" | "post") =>
+      ({ ...first, state, statusLabel }) as TickerItem;
+    // 5 min before the postponed game's old start: not live, and not a game day.
+    expect(nextRefreshMs([off("PPD", "pre")], at("2026-12-06T19:55Z"), NEW_YORK)).toBe(IDLE_MS);
+    expect(nextRefreshMs([off("SUSP", "in")], at("2026-12-06T19:55Z"), NEW_YORK)).toBe(IDLE_MS);
+    expect(nextRefreshMs([off("CANC", "post")], at("2026-12-06T18:00Z"), NEW_YORK)).toBe(IDLE_MS);
+    // The rest of the board still sets the pace.
+    expect(nextRefreshMs([off("SUSP", "in"), ...nhl], at("2026-12-06T19:55Z"), NEW_YORK)).toBe(
+      LIVE_MS,
+    );
+  });
+
   it("never goes below plugin.json's minimum or above 30 min", () => {
     const boards = [nfl, nhl, mlb, eplFinals, eplNextWeek, ncaaf];
     for (let minute = 0; minute < 24 * 60; minute += 23) {

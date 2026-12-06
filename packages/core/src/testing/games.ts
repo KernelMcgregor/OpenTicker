@@ -24,6 +24,10 @@ const NYR = team("NYR", "Rangers", "#0038A8", "#CE1126", { record: "15-9-2" });
 const BOS = team("BOS", "Bruins", "#FFB81C", "#000000", { record: "14-10-3" });
 const UGA = team("UGA", "Georgia", "#BA0C2F", "#000000", { record: "11-0", rank: 3 });
 const FLA = team("FLA", "Florida", "#0021A5", "#FA4616", { record: "5-6" });
+const LAD = team("LAD", "Dodgers", "#005A9C", "#EF3E42", { record: "93-69" });
+const SF = team("SF", "Giants", "#FD5A1E", "#27251F", { record: "81-81" });
+const BAL = team("BAL", "Orioles", "#DF4601", "#000000", { record: "75-87" });
+const NYY = team("NYY", "Yankees", "#003087", "#E4002C", { record: "94-68" });
 
 const game = (
   id: string,
@@ -48,6 +52,7 @@ const score = (t: Team, n: number): Team => ({ ...t, score: n });
 
 /** KC at BUF before kickoff: the line, the total and win chances (`matchup-pre-game.png`). */
 export const NFL_PRE = game("kc-buf", "nfl", KC, BUF, {
+  broadcast: "CBS",
   line: { spread: "BUF -2.5", total: 48.5, provider: "ESPN BET" },
   winProb: { away: 0.43, home: 0.57, source: "kalshi" },
 });
@@ -100,6 +105,42 @@ export const NBA_FINAL = game("nyk-mia", "nba", score(NYK, 104), score(MIA, 112)
 export const BARE_PRE = game("bare", "nfl", team("AAA", "A", "", ""), team("BBB", "B", "", ""), {
   startTime: "soon",
 });
+
+/** NYR at BOS, BOS winning a shootout (`Final/SO` on ESPN). */
+export const NHL_SHOOTOUT = game("nyr-bos", "nhl", score(NYR, 2), score(BOS, 3), {
+  state: "post",
+  overtime: true,
+  finalNote: "SO",
+});
+
+/** LAD at SF, LAD winning in the tenth (`Final/10`). */
+export const MLB_EXTRAS = game("lad-sf", "mlb", score(LAD, 5), score(SF, 4), {
+  state: "post",
+  overtime: true,
+  finalNote: "10",
+});
+
+/** BAL at NYY, canceled: ESPN calls it final with 0-0, the card must not (ADR 0030). */
+export const MLB_CANCELED = game("bal-nyy", "mlb", score(BAL, 0), score(NYY, 0), {
+  state: "post",
+  statusLabel: "CANC",
+  broadcast: "MLB.TV",
+});
+
+/** KC at BUF, postponed before kickoff: the label stands where the start time goes. */
+export const NFL_POSTPONED = game("kc-buf", "nfl", KC, BUF, {
+  statusLabel: "PPD",
+  broadcast: "CBS",
+  line: { spread: "BUF -2.5", total: 48.5 },
+});
+
+/** The finals' notes and the games not played as scheduled, for their goldens. */
+export const NOTE_GAMES: readonly GameItem[] = [
+  NHL_SHOOTOUT,
+  MLB_EXTRAS,
+  MLB_CANCELED,
+  NFL_POSTPONED,
+];
 
 /** Every state, in the order the goldens show them. */
 export const SAMPLE_GAMES: readonly GameItem[] = [

@@ -36,7 +36,8 @@ function dayFormat(timeZone: string | undefined): Intl.DateTimeFormat {
  * The wait before the next refresh for these games at `now`: 15 s while any is live or within
  * 10 min of its start, 2 min if any starts today, else 30 min. A slower wait is cut short to end
  * when the next game's 10-minute window opens. "Today" is the local day in `timeZone` (the
- * system's by default). Until followed teams arrive (#236), every game shown counts as followed.
+ * system's by default). Until followed teams arrive (#236), every game shown counts as followed;
+ * a postponed, suspended or canceled game counts for nothing.
  */
 export function nextRefreshMs(
   items: readonly TickerItem[],
@@ -47,7 +48,8 @@ export function nextRefreshMs(
   const today = day.format(now);
   let wait = IDLE_MS;
   for (const item of items) {
-    if (item.kind !== "game") continue;
+    // A game not played as scheduled (ADR 0030) is neither live nor a reason to look again soon.
+    if (item.kind !== "game" || item.statusLabel !== undefined) continue;
     if (item.state === "in") return LIVE_MS;
     const start = Date.parse(item.startTime);
     if (Number.isNaN(start)) continue;
