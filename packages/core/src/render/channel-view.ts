@@ -63,6 +63,8 @@ export class ChannelView {
   /** The channel sliding in, during a change of channel. */
   private incoming: Slot | undefined;
   private slide: Animation | undefined;
+  /** The channel on screen when config removed it, and the one to go on to after it. */
+  private removed: { readonly key: string; readonly next: string | undefined } | undefined;
   private paused = false;
   private g: TapeGeometry;
   /** LEDs per second (spec default 32). A change applies from the next channel. */
@@ -98,8 +100,20 @@ export class ChannelView {
 
   /** The channels to play, in order. The one on screen is updated in place if it changed. */
   setChannels(channels: readonly Channel[], now = this.now()): void {
-    this.channels = channels;
     const keys = new Set(channels.map((channel) => channel.key));
+    const shown = (this.incoming ?? this.current)?.laid.channel.key;
+    if (shown !== undefined && !keys.has(shown)) {
+      // Go on from where it sat: the first channel after it, in the old order, that's still here.
+      // Past the last one, the board wraps to the first. Removed already (more updates during
+      // its slide): search on from the one it was going on to.
+      const index = (k: string | undefined) => this.channels.findIndex((c) => c.key === k);
+      const at = index(shown);
+      const was = this.removed?.key === shown ? index(this.removed.next) : -1;
+      const from = at >= 0 ? at + 1 : was >= 0 ? was : this.channels.length;
+      const next = this.channels.slice(from).find((c) => keys.has(c.key))?.key;
+      this.removed = { key: shown, next };
+    }
+    this.channels = channels;
     for (const key of this.laid.keys()) if (!keys.has(key)) this.laid.delete(key);
     if (this.incoming) return; // the slide's end picks the changes up
     if (this.current) this.refresh(now);
@@ -272,10 +286,17 @@ export class ChannelView {
     if (this.current === slot && !this.incoming) this.play(slot, 0);
   }
 
-  /** The first channel after `key` (or from the start) that has something to show, laid out. */
+  /**
+   * The first channel after `key` (or from the start) that has something to show, laid out. A
+   * removed `key` goes on from the channel that followed it.
+   */
   private after(key: string | undefined, now: Date): Laid | undefined {
     const n = this.channels.length;
-    const from = key === undefined ? -1 : this.channels.findIndex((c) => c.key === key);
+    const index = (k: string | undefined) => this.channels.findIndex((c) => c.key === k);
+    let from = key === undefined ? -1 : index(key);
+    if (from < 0 && key !== undefined && this.removed?.key === key) {
+      from = Math.max(-1, index(this.removed.next) - 1);
+    }
     for (let i = 1; i <= n; i++) {
       const channel = this.channels[(from + i + n) % n];
       const laid = channel && this.layoutOf(channel, now);

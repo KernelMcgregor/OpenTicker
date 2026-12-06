@@ -6,7 +6,7 @@ import type { ChannelConfig, DisplayConfig, ItemsUpdate, TickerItem } from "@ope
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { startPluginHost } from "../plugin-host/host";
-import { type Board, makeBoard } from "./board";
+import { type Board, makeBoard, restyleBoard } from "./board";
 import { boardChannels } from "./channels";
 import { DEMO_CHANNELS, DEMO_ITEMS } from "./demo-items";
 import { ledRows, ledStyle, unsupported } from "./display";
@@ -96,14 +96,11 @@ function applyDisplay(display: DisplayConfig): void {
   notes = now.join();
   style = ledStyle(display.led);
   const wanted = ledRows(display.ledRows) ?? rows;
-  if (wanted !== rows) {
-    rows = wanted;
-    board.dispose();
-    board = makeBoard(document.body, rows, style, logo);
-    applyPause();
-  }
+  const was = board;
+  board = restyleBoard(board, rows, wanted, style, (n) => makeBoard(document.body, n, style, logo));
+  rows = wanted;
+  if (board !== was) applyPause();
   board.speed = display.speed;
-  board.setStyle(style);
   showStore();
 }
 window.addEventListener("resize", () => board.resize());
