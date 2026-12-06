@@ -24,6 +24,16 @@ export {
   type RgbaImage,
 } from "./led/image";
 export {
+  DECODE_SCALE,
+  type DecodeImage,
+  decodeLogo,
+  decodeSize,
+  decodeWithBitmap,
+  type LogoFile,
+  MAX_LOGO_BYTES,
+  MAX_LOGO_SIDE,
+} from "./led/logo-decode";
+export {
   ARROWS,
   type DrawSpriteOptions,
   diamond,

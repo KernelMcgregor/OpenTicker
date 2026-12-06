@@ -1,6 +1,7 @@
 //! The one way out to the network (ADR 0005): every source request goes through [`HttpClient`],
 //! which checks the plugin's allowed hosts, keeps each host inside its rate budget, sends a
-//! User-Agent, reuses `ETag` / `Last-Modified` validators, decodes gzip, and caps response sizes.
+//! User-Agent, reuses `ETag` / `Last-Modified` validators, decodes gzip, and caps response sizes
+//! (smaller for images, which are also checked before anything decodes them: [`image`]).
 //! Retrying, interval doubling and provider fallback are the scheduler's job (#29); this layer
 //! reports 429 and 5xx as typed errors.
 
@@ -12,14 +13,15 @@ use std::time::Duration;
 use governor::{DefaultDirectRateLimiter, Quota, RateLimiter};
 use reqwest::StatusCode;
 use reqwest::header::{
-    ETAG, HeaderMap, HeaderValue, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION,
-    RETRY_AFTER,
+    CONTENT_TYPE, ETAG, HeaderMap, HeaderValue, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED,
+    LOCATION, RETRY_AFTER,
 };
 use url::Url;
 
 use crate::cache::{Cache, CachedResponse, now_ms};
 
 pub mod feed;
+pub mod image;
 
 /// Sent with every request: sources ask to know who's calling (data-sources.md).
 pub const USER_AGENT: &str = concat!(
@@ -64,8 +66,10 @@ pub enum NetError {
     RateLimited { retry_after: Option<Duration> },
     /// Any other non-success status (5xx means back off too).
     Status(u16),
-    /// The body was bigger than [`MAX_BODY_BYTES`].
+    /// The body was bigger than [`MAX_BODY_BYTES`] ([`image::MAX_IMAGE_BYTES`] for images).
     TooLarge,
+    /// An image request got something other than an accepted image, or one too big to decode.
+    BadImage(String),
     /// Connecting, timing out, or reading failed.
     Transport(String),
 }
@@ -88,7 +92,8 @@ impl std::fmt::Display for NetError {
             NetError::HostNotAllowed(host) => write!(f, "host not allowed: {host}"),
             NetError::RateLimited { .. } => write!(f, "rate limited (429)"),
             NetError::Status(code) => write!(f, "HTTP {code}"),
-            NetError::TooLarge => write!(f, "response larger than {MAX_BODY_BYTES} bytes"),
+            NetError::TooLarge => write!(f, "response larger than the size cap"),
+            NetError::BadImage(why) => write!(f, "bad image: {why}"),
             NetError::Transport(err) => write!(f, "network error: {err}"),
         }
     }
@@ -232,7 +237,40 @@ impl HttpClient {
     /// for its own host's budget.
     pub async fn get(&self, url: &str, allowed_hosts: &[&str]) -> Result<Fetched, NetError> {
         let (response, key, remembered) = self.send(url, allowed_hosts, true).await?;
-        self.finish(response, key, remembered).await
+        self.finish(response, key, remembered, MAX_BODY_BYTES).await
+    }
+
+    /// Like [`get`](Self::get), for an image such as a logo (#126): a 200 must say it's PNG, JPEG,
+    /// GIF or WebP, the body is cut off past [`image::MAX_IMAGE_BYTES`], and the header must pass
+    /// [`image::check`] (a remembered body on a 304 too), so nothing oversized reaches a decoder.
+    pub async fn get_image(
+        &self,
+        url: &str,
+        allowed_hosts: &[&str],
+    ) -> Result<(Fetched, image::ImageInfo), NetError> {
+        let (response, key, remembered) = self.send(url, allowed_hosts, true).await?;
+        // A 304 has no type to check; its remembered body still goes through the header check.
+        if response.status().is_success() {
+            let content_type = response
+                .headers()
+                .get(CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default();
+            if !image::ImageFormat::is_accepted_mime(content_type) {
+                return Err(NetError::BadImage(format!(
+                    "content type {:?}",
+                    content_type.chars().take(64).collect::<String>()
+                )));
+            }
+        }
+        let fetched = self
+            .finish(response, key, remembered, image::MAX_IMAGE_BYTES)
+            .await?;
+        match image::check(&fetched.body) {
+            Ok(info) => Ok((fetched, info)),
+            Err(image::ImageError::TooLarge) => Err(NetError::TooLarge),
+            Err(err) => Err(NetError::BadImage(err.to_string())),
+        }
     }
 
     /// Like [`get`](Self::get), but returns the final status and body whatever the status, so
@@ -245,7 +283,7 @@ impl HttpClient {
     ) -> Result<(u16, Vec<u8>), NetError> {
         let (response, _, _) = self.send(url, allowed_hosts, false).await?;
         let status = response.status().as_u16();
-        Ok((status, read_body(response).await?))
+        Ok((status, read_body(response, MAX_BODY_BYTES).await?))
     }
 
     /// Sends the request, following redirects to allowed hosts, and returns the first response
@@ -309,6 +347,7 @@ impl HttpClient {
         response: reqwest::Response,
         key: String,
         remembered: Option<Validators>,
+        max_bytes: usize,
     ) -> Result<Fetched, NetError> {
         let status = response.status();
         if status == StatusCode::NOT_MODIFIED {
@@ -341,7 +380,7 @@ impl HttpClient {
 
         let etag = response.headers().get(ETAG).cloned();
         let last_modified = response.headers().get(LAST_MODIFIED).cloned();
-        let body = read_body(response).await?;
+        let body = read_body(response, max_bytes).await?;
 
         if etag.is_some() || last_modified.is_some() {
             let text = |v: &Option<HeaderValue>| {
@@ -378,11 +417,11 @@ impl HttpClient {
     }
 }
 
-/// Reads a response's body, at most [`MAX_BODY_BYTES`].
-async fn read_body(mut response: reqwest::Response) -> Result<Vec<u8>, NetError> {
+/// Reads a response's body, at most `max_bytes`.
+async fn read_body(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>, NetError> {
     if response
         .content_length()
-        .is_some_and(|n| n > MAX_BODY_BYTES as u64)
+        .is_some_and(|n| n > max_bytes as u64)
     {
         return Err(NetError::TooLarge);
     }
@@ -394,7 +433,7 @@ async fn read_body(mut response: reqwest::Response) -> Result<Vec<u8>, NetError>
         .await
         .map_err(|err| NetError::Transport(err.without_url().to_string()))?
     {
-        if body.len() + chunk.len() > MAX_BODY_BYTES {
+        if body.len() + chunk.len() > max_bytes {
             return Err(NetError::TooLarge);
         }
         body.extend_from_slice(&chunk);
