@@ -2,6 +2,7 @@
 // Pure, so it runs in tests without a worker or Tauri.
 
 import type {
+  Feed,
   FetchRequest,
   HttpErrorData,
   HttpErrorKind,
@@ -107,6 +108,8 @@ export function createWorkerHandler(
           call(url, "json", options) as Promise<T>,
         getText: (url: string, options?: HttpOptions) =>
           call(url, "text", options) as Promise<string>,
+        getFeed: (url: string, options?: HttpOptions) =>
+          call(url, "feed", options) as Promise<Feed>,
       },
       log: {
         info: (message) => log.info(`[${plugin}] ${message}`),

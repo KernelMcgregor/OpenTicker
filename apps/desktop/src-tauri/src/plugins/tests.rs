@@ -263,6 +263,48 @@ async fn http_reaches_only_the_requesting_plugins_hosts() {
 }
 
 #[tokio::test]
+async fn http_parses_feeds_in_the_core() {
+    let server = MockServer::start().await;
+    Mock::given(path("/rss"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"<rss version="2.0"><channel><title>T</title>
+               <item><title>&lt;b&gt;Hi&lt;/b&gt;</title><link>https://a.example/1</link>
+               <guid>1</guid></item></channel></rss>"#,
+        ))
+        .mount(&server)
+        .await;
+    Mock::given(path("/json"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"n":1}"#))
+        .mount(&server)
+        .await;
+    let (bridge, mut requests) = bridge(Some(&server));
+    let source = WorkerSource::new(
+        plugin("news", &["127.0.0.1"]),
+        json!({}),
+        Arc::clone(&bridge),
+    );
+    let run = tokio::spawn(async move { source.refresh().await });
+    let id = requests.recv().await.unwrap().request_id;
+
+    let feed = bridge
+        .http(&id, &format!("{}/rss", server.uri()), ReadAs::Feed, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        feed,
+        json!({ "title": "T", "entries": [{ "id": "1", "title": "Hi", "link": "https://a.example/1" }] })
+    );
+    let err = bridge
+        .http(&id, &format!("{}/json", server.uri()), ReadAs::Feed, None)
+        .await
+        .unwrap_err();
+    assert_eq!(err.kind, HttpErrorKind::InvalidResponse);
+
+    bridge.result(&id, items(vec![], None)).unwrap();
+    run.await.unwrap().unwrap();
+}
+
+#[tokio::test]
 async fn http_maps_failures_to_the_sdk_error_kinds() {
     let server = MockServer::start().await;
     Mock::given(path("/html"))

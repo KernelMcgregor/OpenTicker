@@ -3,4 +3,4 @@
 /**
  * How `plugin_http` should return the body.
  */
-export type ReadAs = "json" | "text";
+export type ReadAs = "json" | "text" | "feed";

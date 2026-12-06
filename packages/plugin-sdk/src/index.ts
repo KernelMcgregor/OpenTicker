@@ -9,13 +9,20 @@
 // Only the contract (`@openticker/core/types`), never the renderer: plugins don't get the DOM.
 
 import type {
+  Feed,
   HttpErrorData,
   HttpErrorKind,
   TickerItem,
   WireHttpAuth,
 } from "@openticker/core/types";
 
-export type { HttpErrorData, HttpErrorKind, TickerItem } from "@openticker/core/types";
+export type {
+  Feed,
+  FeedEntry,
+  HttpErrorData,
+  HttpErrorKind,
+  TickerItem,
+} from "@openticker/core/types";
 export { PLUGIN_API_VERSION } from "@openticker/core/types";
 
 /**
@@ -41,6 +48,12 @@ export interface Http {
   getJson<T = unknown>(url: string, options?: HttpOptions): Promise<T>;
   /** GETs `url` as text. Rejects with an {@link HttpError}. */
   getText(url: string, options?: HttpOptions): Promise<string>;
+  /**
+   * GETs an RSS, Atom or JSON Feed document, parsed by the core: entries with plain-text titles
+   * and http(s) links only (ADR 0022). Rejects with an {@link HttpError}; `invalid-response` if it
+   * isn't a feed.
+   */
+  getFeed(url: string, options?: HttpOptions): Promise<Feed>;
 }
 
 export interface Log {

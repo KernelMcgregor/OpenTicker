@@ -19,6 +19,8 @@ use url::Url;
 
 use crate::cache::{Cache, CachedResponse, now_ms};
 
+pub mod feed;
+
 /// Sent with every request: sources ask to know who's calling (data-sources.md).
 pub const USER_AGENT: &str = concat!(
     "OpenTicker/",
