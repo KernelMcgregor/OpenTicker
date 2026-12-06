@@ -6,7 +6,7 @@ Owns:
 
 - `src/generated/`: types generated from the Rust model by `ts-rs` (`TickerItem`, config, plugin manifest). Never edit by hand (ADR 0010).
 - The layout engine: items + window size + mode in, positioned cells out, in LED units. Strip, column and board layouts.
-- The LED renderer: framebuffer, BDF font loading and `drawText`, sprites, image down-sampling, the compositor (Canvas 2D first, WebGL later) (ADR 0003).
+- The LED renderer: framebuffer, BDF font loading and `drawText`, sprites, logo decoding (small, with size caps) and image down-sampling, the compositor (Canvas 2D first, WebGL later) (ADR 0003).
 - The clean renderer: the same cells drawn with vector text.
 - `src/render/target.ts`: the `Target` interface the layout draws through, with `LedTarget` (framebuffer + bitmap font) and `CleanTarget` (canvas text). Both measure with the LED font, so cells match.
 - Animations and transitions, the interruption queue, reduce-motion fallbacks.

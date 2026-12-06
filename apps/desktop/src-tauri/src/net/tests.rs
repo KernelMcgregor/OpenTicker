@@ -574,3 +574,112 @@ async fn get_any_keeps_the_host_check_and_the_size_cap() {
         NetError::TooLarge
     );
 }
+
+/// A synthetic PNG header claiming `width` × `height`: enough for the check, nothing to decode.
+fn png_header(width: u32, height: u32) -> Vec<u8> {
+    let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    b.extend_from_slice(&width.to_be_bytes());
+    b.extend_from_slice(&height.to_be_bytes());
+    b.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    b
+}
+
+/// Mounts `body` at `/logo.png` with `content_type`, and returns what `get_image` makes of it.
+async fn get_image_of(
+    content_type: &str,
+    body: Vec<u8>,
+) -> Result<(Fetched, image::ImageInfo), NetError> {
+    let server = MockServer::start().await;
+    Mock::given(path("/logo.png"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", content_type)
+                .set_body_bytes(body),
+        )
+        .mount(&server)
+        .await;
+    client(&server)
+        .get_image(&format!("{}/logo.png", server.uri()), &[&host(&server)])
+        .await
+}
+
+#[tokio::test]
+async fn get_image_returns_the_body_and_its_size() {
+    let body = png_header(500, 500);
+    let (fetched, info) = get_image_of("image/png", body.clone()).await.unwrap();
+    assert_eq!(fetched.body, body);
+    assert_eq!(
+        (info.format, info.width, info.height),
+        (image::ImageFormat::Png, 500, 500)
+    );
+}
+
+#[tokio::test]
+async fn get_image_refuses_huge_dimensions_before_anything_decodes() {
+    let err = get_image_of("image/png", png_header(20_000, 20_000))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, NetError::BadImage(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn get_image_caps_bytes_below_the_general_cap() {
+    let mut body = png_header(64, 64);
+    body.resize(image::MAX_IMAGE_BYTES + 1, 0);
+    assert!(body.len() < MAX_BODY_BYTES);
+    let err = get_image_of("image/png", body).await.unwrap_err();
+    assert_eq!(err, NetError::TooLarge);
+}
+
+#[tokio::test]
+async fn get_image_refuses_other_content_types_and_non_images() {
+    for content_type in ["image/svg+xml", "text/html", "application/octet-stream"] {
+        let err = get_image_of(content_type, png_header(64, 64))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, NetError::BadImage(_)),
+            "{content_type}: {err:?}"
+        );
+    }
+    // A body that claims to be a PNG but isn't one.
+    let err = get_image_of("image/png", b"<html>Not found</html>".to_vec())
+        .await
+        .unwrap_err();
+    assert!(matches!(err, NetError::BadImage(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn get_image_keeps_the_host_check() {
+    let server = MockServer::start().await;
+    let err = client(&server)
+        .get_image(&format!("{}/logo.png", server.uri()), &["a.espncdn.com"])
+        .await
+        .unwrap_err();
+    assert!(matches!(err, NetError::HostNotAllowed(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn get_image_checks_a_remembered_body_on_304() {
+    // The same URL fetched first as data (allowed up to 5 MB), then as an image: the 304 serves
+    // the remembered body, which must still pass the image check.
+    let server = MockServer::start().await;
+    Mock::given(path("/logo.png"))
+        .and(header("if-none-match", "\"v1\""))
+        .respond_with(ResponseTemplate::new(304))
+        .mount(&server)
+        .await;
+    Mock::given(path("/logo.png"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("etag", "\"v1\"")
+                .set_body_bytes(png_header(9000, 9000)),
+        )
+        .mount(&server)
+        .await;
+    let c = client(&server);
+    let url = format!("{}/logo.png", server.uri());
+    c.get(&url, &[&host(&server)]).await.unwrap();
+    let err = c.get_image(&url, &[&host(&server)]).await.unwrap_err();
+    assert!(matches!(err, NetError::BadImage(_)), "{err:?}");
+}

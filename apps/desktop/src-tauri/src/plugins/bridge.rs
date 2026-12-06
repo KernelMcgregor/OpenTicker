@@ -214,6 +214,7 @@ fn http_error(err: NetError) -> HttpErrorData {
             ..HttpErrorData::new(Status, format!("HTTP {code}"))
         },
         NetError::TooLarge => HttpErrorData::new(TooLarge, err.to_string()),
+        NetError::BadImage(_) => HttpErrorData::new(InvalidResponse, err.to_string()),
         NetError::Transport(_) => HttpErrorData::new(Network, err.to_string()),
         NetError::HostNotAllowed(host) => HttpErrorData::new(
             NotAllowed,
