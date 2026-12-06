@@ -14,6 +14,24 @@ const LEAD_MS = 10 * 60_000;
 /** How long a game may stay `pre` past its start (a delay) before it stops counting as starting. */
 const LATE_MS = 60 * 60_000;
 
+/** One formatter per time zone: building one costs far more than using it. */
+const dayFormats = new Map<string | undefined, Intl.DateTimeFormat>();
+
+/** Formats a time as its `yyyy-mm-dd` day in `timeZone`. */
+function dayFormat(timeZone: string | undefined): Intl.DateTimeFormat {
+  let format = dayFormats.get(timeZone);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    dayFormats.set(timeZone, format);
+  }
+  return format;
+}
+
 /**
  * The wait before the next refresh for these games at `now`: 15 s while any is live or within
  * 10 min of its start, 2 min if any starts today, else 30 min. A slower wait is cut short to end
@@ -25,12 +43,7 @@ export function nextRefreshMs(
   now: number,
   timeZone?: string,
 ): number {
-  const day = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
+  const day = dayFormat(timeZone);
   const today = day.format(now);
   let wait = IDLE_MS;
   for (const item of items) {

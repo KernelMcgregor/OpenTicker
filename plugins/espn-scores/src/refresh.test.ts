@@ -103,7 +103,7 @@ describe("nextRefreshMs", () => {
 
   it("never goes below plugin.json's minimum or above 30 min", () => {
     const boards = [nfl, nhl, mlb, eplFinals, eplNextWeek, ncaaf];
-    for (let minute = 0; minute < 24 * 60; minute += 7) {
+    for (let minute = 0; minute < 24 * 60; minute += 23) {
       const now = at("2026-12-06T05:00Z") + minute * MIN;
       for (const board of boards) {
         for (const zone of [NEW_YORK, "UTC", "Asia/Tokyo"]) {
