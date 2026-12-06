@@ -71,8 +71,8 @@ The playground gets a logo page: drop any PNG on it and see the result at every 
 
 - Where: the original download, with its `ETag` / `Last-Modified`, in the core's SQLite cache (the `logos` table, at most 1,024 logos, least recently fetched dropped first), apart from data responses so logos never push them out. The LED art lives in the ticker's memory (step 8).
 - Refresh: 30 days. An older copy is still shown while it's revalidated with `ETag` / `If-Modified-Since`.
-- What's fetched: the logo a card asks for, first; then, behind those, the logos of the items on the board, which come from the modules, leagues and watchlists the user turned on. Never a whole logo set in bulk.
-- Budget: at most 2 logo requests a second per host, counted apart from the host's data budget. Logos are fetched one at a time, each only once no data request is in flight, so logos never delay scores. A 429 or 5xx pauses logo fetching (for `Retry-After`, else a minute).
+- What's fetched: the logo a card asks for, first; then, behind those, the logos of the items on the board, which come from the modules, leagues and watchlists the user turned on (ADR 0026). Never a whole logo set in bulk. A card waits at most 30 seconds for a logo, then keeps its placeholder and asks again later.
+- Budget: at most 2 logo requests a second per host, counted apart from the host's data budget. Logos are fetched one at a time, each after its host's image budget allows it and then only once no data request is in flight, so logos never delay scores. A 429 or 5xx pauses logo fetching (for `Retry-After`, else a minute).
 - Failures: a logo that fails isn't asked for again for 6 hours (the ticker asks the core again after 10 minutes and gets the same answer).
 - Offline: cached logos keep working, however old; missing ones show the placeholder.
 

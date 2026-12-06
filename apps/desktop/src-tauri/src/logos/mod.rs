@@ -8,7 +8,8 @@
 //! placeholder.
 //!
 //! One worker fetches logos one at a time: each waits for the host's image budget (2 a second,
-//! [`net::IMAGE_PER_SECOND`]) and until no data request is in flight, so logos never delay scores.
+//! [`net::IMAGE_PER_SECOND`]), then until no data request is in flight, so logos never delay
+//! scores.
 //! A card's request goes to the front of the queue; prefetches for the items on the board go to
 //! the back.
 
@@ -35,8 +36,12 @@ const RETRY_MS: i64 = 6 * 60 * 60 * 1000;
 /// The most logos waiting to be fetched; prefetches past this are dropped (a card asks again).
 const MAX_QUEUED: usize = 256;
 
-/// The most failures remembered; the oldest is forgotten past this.
-const MAX_FAILED: usize = 1024;
+/// The most failures, and fresh logos, remembered in memory; the oldest is forgotten past this.
+const MAX_REMEMBERED: usize = 1024;
+
+/// The longest a card waits for a logo that isn't cached (a long queue, or a pause after a 429);
+/// then it keeps its placeholder and asks again later.
+const MAX_WAIT: Duration = Duration::from_secs(30);
 
 /// How long the worker pauses after a 429 or 5xx that didn't say how long.
 const BACK_OFF: Duration = Duration::from_secs(60);
@@ -221,7 +226,11 @@ impl Logos {
             state.waiters.entry(url.to_owned()).or_default().push(tx);
         }
         self.enqueue(url, allowed_hosts, true);
-        rx.await.ok().flatten()
+        tokio::time::timeout(MAX_WAIT, rx)
+            .await
+            .ok()?
+            .ok()
+            .flatten()
     }
 
     /// Queues the logos of `items` from a source that declares `allowed_hosts`, behind any card's
@@ -297,10 +306,15 @@ impl Logos {
         let mut state = self.state();
         state.queued.remove(&job.url);
         match fetched_at {
-            Some(at) => remember(&mut state.fresh, &job.url, at, MAX_FAILED),
+            Some(at) => remember(&mut state.fresh, &job.url, at, MAX_REMEMBERED),
             None => {
                 state.fresh.remove(&job.url);
-                remember(&mut state.failed, &job.url, now_ms() + RETRY_MS, MAX_FAILED);
+                remember(
+                    &mut state.failed,
+                    &job.url,
+                    now_ms() + RETRY_MS,
+                    MAX_REMEMBERED,
+                );
             }
         }
         for waiter in state.waiters.remove(&job.url).unwrap_or_default() {
@@ -309,10 +323,9 @@ impl Logos {
         pause
     }
 
-    /// Fetches `job` behind data requests, revalidating `cached` if there is one. A failure keeps
-    /// serving the stale copy (offline, cached logos keep working).
+    /// Fetches `job` (behind data requests: [`HttpClient::get_image`]), revalidating `cached` if
+    /// there is one. A failure keeps serving the stale copy (offline, cached logos keep working).
     async fn fetch(&self, job: &Job, cached: Option<(Logo, CachedResponse)>) -> Outcome {
-        self.http.data_idle().await;
         let hosts: Vec<&str> = job.hosts.iter().map(String::as_str).collect();
         let since = cached.as_ref().map(|(_, c)| ImageValidators {
             etag: c.etag.clone(),

@@ -128,6 +128,7 @@ function light(img: LedImage): Leds | null {
     any = true;
   }
   if (!any) return null;
+  // Keyed by the very color objects in `px` (lift makes each, or shares NEAR_BLACK_LIFT).
   const palette = quantize(px);
   return {
     width: img.width,

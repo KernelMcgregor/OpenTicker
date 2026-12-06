@@ -1,7 +1,7 @@
 //! Wires the data core into the app (ADR 0005, ADR 0014): the cache, the shared HTTP client, the
-//! plugin bridge, the scheduler and the logo store. Built-in plugins start once both the core is built and the
-//! ticker page's plugin host says it's ready, whichever comes last, so no fetch is sent before
-//! anything listens.
+//! plugin bridge, the scheduler and the logo store. Built-in plugins start once both the core is
+//! built and the ticker page's plugin host says it's ready, whichever comes last, so no fetch is
+//! sent before anything listens.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};

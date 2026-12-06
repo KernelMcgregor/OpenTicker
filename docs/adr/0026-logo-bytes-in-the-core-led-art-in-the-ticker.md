@@ -10,6 +10,7 @@ ADR 0018 says logos are processed once and cached by source, key, size and pipel
 
 ## Decision
 - The core caches each logo's original download, with its validators, for 30 days in its SQLite cache (a `logos` table, apart from data responses), and serves it to the ticker through the `logo` command. It fetches only logo URLs that are on the board, on hosts the source declares (#212).
+- Besides the logos cards ask for, the core prefetches, behind those and on the same budget, the logos of the items on the board (the modules, leagues and watchlists the user turned on), so a card rarely waits. Never a whole logo set. This replaces "a logo is fetched only when a card needs it" in `docs/logos.md`.
 - The ticker decodes the logo small (`decodeLogo`) and runs `ledLogo`, and keeps the LED art in memory, keyed by URL, box, outline color and `LOGO_PIPELINE_VERSION`. Nothing it makes is written to disk.
 
 ## Consequences

@@ -281,8 +281,9 @@ impl HttpClient {
         self
     }
 
-    /// Waits until no data request is in flight, so an image fetched next never competes with
-    /// one (logos queue behind data requests, docs/logos.md).
+    /// Waits until no data request is in flight, so an image fetched next doesn't compete with
+    /// one (logos queue behind data requests, docs/logos.md). Data requests are spaced by their
+    /// budgets, so there is always a gap.
     pub async fn data_idle(&self) {
         let mut count = self.data_in_flight.subscribe();
         // The sender lives as long as `self`, so this can't fail while we're borrowed.
@@ -319,7 +320,8 @@ impl HttpClient {
     }
 
     /// GETs an image such as a logo (#126, #188), on the image budget ([`IMAGE_PER_SECOND`] per
-    /// host). A 200 must say it's PNG, JPEG, GIF or WebP, the body is cut off past
+    /// host), each hop only once no data request is in flight ([`data_idle`](Self::data_idle)). A
+    /// 200 must say it's PNG, JPEG, GIF or WebP, the body is cut off past
     /// [`image::MAX_IMAGE_BYTES`], and the header must pass [`image::check`], so nothing oversized
     /// reaches a decoder. The caller keeps the image and its validators (`since`), so images never
     /// crowd data responses out of the shared validator store.
@@ -407,6 +409,10 @@ impl HttpClient {
         for _ in 0..=MAX_REDIRECTS {
             let host = current.host_str().unwrap_or_default().to_owned();
             self.limiter(&host, budget).until_ready().await;
+            if budget == Budget::Image {
+                // After the image budget, so no data request starts while this one waited for it.
+                self.data_idle().await;
+            }
             let key = current.as_str().to_owned();
             let remembered = match how {
                 How::Remembered => self.remembered(&key).await,

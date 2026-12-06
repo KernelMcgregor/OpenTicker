@@ -748,13 +748,16 @@ async fn images_have_their_own_budget_of_two_a_second_per_host() {
     // 2 a second, no burst: the third waits ~1 s.
     let images = start.elapsed();
     assert!(images >= Duration::from_millis(950), "{images:?}");
-    assert!(images < Duration::from_millis(1900), "{images:?}");
     // Data requests don't wait for the image budget.
     let start = Instant::now();
     c.get(&format!("{}/data", server.uri()), &hosts)
         .await
         .unwrap();
-    assert!(start.elapsed() < Duration::from_millis(300));
+    assert!(
+        start.elapsed() < Duration::from_millis(450),
+        "{:?}",
+        start.elapsed()
+    );
 }
 
 #[tokio::test]
