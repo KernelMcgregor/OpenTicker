@@ -5,7 +5,7 @@ import font6x10 from "../../../../assets/fonts/6x10.bdf?raw";
 import font9x15 from "../../../../assets/fonts/9x15.bdf?raw";
 import { parseBdf } from "./bdf";
 import { Framebuffer } from "./framebuffer";
-import { ledSafe, parseHex } from "./palette";
+import { contrastRatio, ledSafe, parseHex } from "./palette";
 import { drawBadge, drawTile, type PlaceholderFonts } from "./placeholder";
 
 const fonts: PlaceholderFonts = {
@@ -95,6 +95,35 @@ describe("drawBadge (golden)", () => {
     const gray = new Framebuffer(24, 24);
     drawBadge(gray, 0, 0, 24, { abbreviation: "X" }, fonts);
     expect(colorAt(gray, 6, 6)).toEqual([200, 200, 205]);
+  });
+
+  it("letters the disc in white or black, whichever reads on its fill (#242)", () => {
+    /** The disc's fill and its letters' color: the other color inside the ring. */
+    const lettering = (team: { abbreviation: string; color?: string; alternateColor?: string }) => {
+      const fb = new Framebuffer(14, 14);
+      drawBadge(fb, 0, 0, 14, team, fonts);
+      const fill = colorAt(fb, 7, 2);
+      // Inside the ring: only the fill and the letters.
+      const seen = new Set<string>();
+      for (let y = 4; y < 10; y++) for (let x = 4; x < 10; x++) seen.add(String(colorAt(fb, x, y)));
+      seen.delete(String(fill));
+      const [letters] = [...seen].map((k) => k.split(",").map(Number) as [number, number, number]);
+      if (!letters) throw new Error("no letters");
+      return { fill: fill as [number, number, number], letters };
+    };
+    // No colors (neutral gray), a light gold, a dark navy and a saturated red.
+    for (const team of [
+      { abbreviation: "AAA" },
+      { abbreviation: "BOS", color: "#FFB81C", alternateColor: "#000000" },
+      { abbreviation: "BUF", color: "#00338D", alternateColor: "#C60C30" },
+      { abbreviation: "KC", color: "#E31837", alternateColor: "#FFB81C" },
+    ]) {
+      const { fill, letters } = lettering(team);
+      expect(contrastRatio(letters, fill), team.abbreviation).toBeGreaterThanOrEqual(3);
+    }
+    // Team colors that already read keep the mockup's white letters.
+    expect(lettering({ abbreviation: "KC", color: "#E31837" }).letters).toEqual([240, 240, 245]);
+    expect(lettering({ abbreviation: "AAA" }).letters).toEqual([0, 0, 0]);
   });
 
   it("keeps a long abbreviation inside the disc", () => {

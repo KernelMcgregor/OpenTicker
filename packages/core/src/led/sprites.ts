@@ -196,6 +196,19 @@ const BASE_EMPTY = [".#.", "#.#", ".#."];
 const BASE_TAKEN = [".#.", "###", ".#."];
 
 /**
+ * One base of a matchup card's diamond, drawn in the board color: filled with a runner on it,
+ * outlined when empty, so single-color mode tells them apart by shape. 3 x 3 on the 16-row board,
+ * 5 x 5 on the 32-row one.
+ */
+export const BASES = {
+  small: { taken: sprite(BASE_TAKEN), empty: sprite(BASE_EMPTY) },
+  large: {
+    taken: sprite(["..#..", ".###.", "#####", ".###.", "..#.."]),
+    empty: sprite(["..#..", ".#.#.", "#...#", ".#.#.", "..#.."]),
+  },
+} as const;
+
+/**
  * A baseball diamond, 7 x 6: second base on top, third on the left, first on the right. Occupied
  * bases are filled, empty ones outlined.
  */

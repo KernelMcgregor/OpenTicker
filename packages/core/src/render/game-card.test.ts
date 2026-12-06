@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import collegeFinalRef from "../../../../docs/design-refs/cards/matchup-college-final.png?inline";
 import finalRef from "../../../../docs/design-refs/cards/matchup-final.png?inline";
+import baseballRef from "../../../../docs/design-refs/cards/matchup-live-baseball.png?inline";
 import basketballRef from "../../../../docs/design-refs/cards/matchup-live-basketball.png?inline";
 import footballRef from "../../../../docs/design-refs/cards/matchup-live-football.png?inline";
 import hockeyRef from "../../../../docs/design-refs/cards/matchup-live-hockey.png?inline";
@@ -10,10 +11,13 @@ import inlineLiveRef from "../../../../docs/design-refs/cards/one-line-matchup-l
 import { Framebuffer } from "../led/framebuffer";
 import type { LedImage } from "../led/image";
 import { COLORS } from "../led/palette";
+import { BASES } from "../led/sprites";
 import { measureType } from "../led/type";
 import {
   BARE_PRE,
   type GameItem,
+  MLB_LIVE,
+  MLB_LOADED,
   NBA_FINAL,
   NBA_LIVE,
   NCAAF_FINAL,
@@ -228,5 +232,138 @@ describe("game card", () => {
     const eastern = at("America/New_York");
     const pacific = at("America/Los_Angeles");
     expect(eastern.data).not.toEqual(pacific.data);
+  });
+});
+
+describe("baseball: bases and outs (#240)", () => {
+  const FRAME = [0x2c, 0x2c, 0x36];
+  const LOGO = 14;
+  /** Where the live column starts: after the logos and the one-digit scores. */
+  const COLUMN = 3 + LOGO + 4 + measureType("4", ladder.big) + 9;
+  const status32 = (game: GameItem) =>
+    measureType([game.period, game.clock].filter(Boolean).join(" ").toUpperCase(), ladder.body);
+
+  /** The 32-row card's bases (first, second, third: taken?) and lit out lights. */
+  function read32(game: GameItem) {
+    const { fb } = drawn(game, 32);
+    const bx = COLUMN + 5 + status32(game) + 4;
+    // Each base's center LED, and its top: filled only when taken.
+    const centers = [
+      [bx + 8 + 2, 1 + 3 + 2],
+      [bx + 4 + 2, 1 + 0 + 2],
+      [bx + 0 + 2, 1 + 3 + 2],
+    ] as const;
+    const bases = centers.map(([x, y]) => {
+      expect(fb.get(x, y - 2), "a base's top point").toEqual(
+        fb.isLit(x, y) ? [...COLORS.secondary] : [...COLORS.muted],
+      );
+      return fb.isLit(x, y);
+    });
+    const ox = bx + 13 + 3;
+    const outs = [0, 1, 2].map((i) => {
+      const c = fb.get(ox + i * 4, 3);
+      expect([[...COLORS.text], FRAME]).toContainEqual(c);
+      return String(c) === String(COLORS.text);
+    });
+    return { bases, outs, fb };
+  }
+
+  it("draws the bases taken and empty, and one light per out, beside the inning", () => {
+    expect(read32(MLB_LIVE)).toMatchObject({
+      bases: [true, false, true],
+      outs: [true, false, false],
+    });
+    expect(read32(MLB_LOADED)).toMatchObject({
+      bases: [true, true, true],
+      outs: [true, true, false],
+    });
+    const empty = {
+      ...MLB_LIVE,
+      bases: [false, false, false] as [boolean, boolean, boolean],
+      outs: 0,
+    };
+    expect(read32(empty)).toMatchObject({
+      bases: [false, false, false],
+      outs: [false, false, false],
+    });
+    expect(read32({ ...MLB_LIVE, outs: 3 }).outs).toEqual([true, true, true]);
+    // Out of range or not a number: clamped, never more than three lights.
+    expect(read32({ ...MLB_LIVE, outs: 7 }).outs).toEqual([true, true, true]);
+    expect(read32({ ...MLB_LIVE, outs: -2 }).outs).toEqual([false, false, false]);
+  });
+
+  it("uses the base sprites: filled 5x5 when taken, outlined when empty", () => {
+    expect(BASES.large.taken.pixels).toHaveLength(13);
+    expect(BASES.large.empty.pixels).toHaveLength(8);
+    expect(BASES.small.taken.pixels).toHaveLength(5);
+  });
+
+  it("widens the card by the diamond and outs only when the item has them", () => {
+    const { bases: _, outs: __, ...plain } = MLB_LIVE;
+    const w = (game: GameItem, rows: 16 | 32) => gameCard(game, ctx(rows)).width;
+    const statusEnd = COLUMN + 5 + status32(MLB_LIVE);
+    const detail = measureType("2-1 COUNT", ladder.title);
+    expect(w(plain, 32)).toBe(COLUMN + Math.max(5 + status32(MLB_LIVE), detail) + 4);
+    expect(w(MLB_LIVE, 32)).toBe(
+      COLUMN + Math.max(statusEnd - COLUMN + 4 + 13 + 3 + 11, detail) + 4,
+    );
+    const { outs: ___, ...basesOnly } = MLB_LIVE;
+    expect(w(basesOnly, 32)).toBe(COLUMN + Math.max(statusEnd - COLUMN + 4 + 13, detail) + 4);
+    const { bases: _b, outs: _o, ...bare } = MLB_LOADED;
+    for (const rows of [16, 32] as const)
+      expect(w(MLB_LOADED, rows)).toBeGreaterThan(w(bare, rows));
+    // Not before or after the game, whatever the item carries.
+    for (const state of ["pre", "post"] as const) {
+      for (const rows of [16, 32] as const)
+        expect(w({ ...MLB_LIVE, state }, rows)).toBe(w({ ...plain, state }, rows));
+    }
+  });
+
+  it("draws them on the one-line card after the status", () => {
+    const { card, fb } = drawn(MLB_LOADED, 16);
+    // Bases loaded: three yellow bases, two of three outs lit, at the card's right end.
+    const right = card.width - 4;
+    const ox = right - 8;
+    expect(fb.get(ox, 7)).toEqual([...COLORS.text]);
+    expect(fb.get(ox + 3, 7)).toEqual([...COLORS.text]);
+    expect(fb.get(ox + 6, 7)).toEqual(FRAME);
+    const bx = ox - 3 - 7;
+    for (const [x, y] of [
+      [bx + 4 + 1, 5 + 3 + 1],
+      [bx + 2 + 1, 5 + 1],
+      [bx + 1, 5 + 3 + 1],
+    ] as const)
+      expect(fb.get(x, y)).toEqual([...COLORS.secondary]);
+  });
+
+  it("matches its design reference, LED for LED", async () => {
+    const { card, fb } = drawn(MLB_LIVE, 32);
+    expect(mismatches(fb, await decodePng(baseballRef), [[3, 1, 14, 30]])).toEqual([]);
+    expect(card.width).toBe(fb.cols);
+  });
+});
+
+describe("the live dot pulses (#239)", () => {
+  it("names the dot on live cards, on both boards, and nothing on others", () => {
+    const at = (game: GameItem, rows: 16 | 32) => gameCard(game, ctx(rows)).pulses;
+    const p32 = at(NFL_LIVE, 32)?.[0];
+    const p16 = at(NFL_LIVE, 16)?.[0];
+    expect(p32).toMatchObject({ y: 3, width: 3, height: 3 });
+    expect(p16).toMatchObject({ y: 6, width: 3, height: 3 });
+    // The rect is exactly the red dot.
+    for (const [rows, p] of [
+      [32, p32],
+      [16, p16],
+    ] as const) {
+      if (!p) throw new Error("no pulse");
+      const { fb } = drawn(NFL_LIVE, rows);
+      for (let y = p.y - 1; y <= p.y + p.height; y++)
+        for (let x = p.x - 1; x <= p.x + p.width; x++) {
+          const inside = x >= p.x && x < p.x + p.width && y >= p.y && y < p.y + p.height;
+          expect(String(fb.get(x, y)) === String(COLORS.down), `${x},${y}`).toBe(inside);
+        }
+    }
+    for (const game of [NFL_PRE, NFL_FINAL])
+      for (const rows of [16, 32] as const) expect(at(game, rows)).toBeUndefined();
   });
 });

@@ -1,6 +1,6 @@
 import type { BitmapFont } from "./bdf";
 import type { Framebuffer, Rgb } from "./framebuffer";
-import { distance2, ledSafe, parseHex } from "./palette";
+import { contrastRatio, distance2, ledSafe, parseHex } from "./palette";
 import { drawText, measureText } from "./text";
 
 /**
@@ -26,6 +26,9 @@ const BLACK: Rgb = [0, 0, 0];
 /** Colors closer than this (RGB distance) can't be told apart as a ring and its fill. */
 const TOO_CLOSE = 64;
 
+/** White letters below this contrast with their fill (WCAG's for large text) give way to black. */
+const MIN_CONTRAST = 3;
+
 /** Below this brightest channel a color is black for a placeholder's purposes. */
 const BLACKISH = 40;
 
@@ -41,7 +44,7 @@ export interface BadgeTeam {
 
 /**
  * A team's placeholder: a `size`-LED disc in its LED-safe color, a 2-LED ring in its alternate
- * color, and its abbreviation in white (5x7 on discs of 20 LEDs and more with up to 3 letters, else
+ * color, and its abbreviation in white, or black where white wouldn't read on the fill (5x7 on discs of 20 LEDs and more with up to 3 letters, else
  * 4x6). A color that's missing, black, or too close to the other gives way to the other or white
  * (docs/design.md, "LED-safe team colors").
  */
@@ -74,13 +77,19 @@ export function drawBadge(
   while (text.length > 0 && measureText(text, font) > size - 2)
     text = [...text].slice(0, -1).join("");
   const w = measureText(text, font);
+  // White, as the mockup letters team colors, unless it's too close to the fill (#242).
+  const ink =
+    contrastRatio(WHITE, fill) < MIN_CONTRAST &&
+    contrastRatio(BLACK, fill) > contrastRatio(WHITE, fill)
+      ? BLACK
+      : WHITE;
   drawText(
     fb,
     x + Math.round((size - w) / 2),
     y + Math.round((size - font.ascent) / 2),
     text,
     font,
-    WHITE,
+    ink,
   );
 }
 

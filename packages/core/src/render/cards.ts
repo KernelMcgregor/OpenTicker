@@ -7,7 +7,7 @@ import type { Framebuffer, Rgb } from "../led/framebuffer";
 import { drawImage, type LedImage } from "../led/image";
 import { CATEGORY_COLORS, COLORS, parseHex } from "../led/palette";
 import { drawBadge, type PlaceholderFonts } from "../led/placeholder";
-import { drawSprite, sprite } from "../led/sprites";
+import { BASES, drawSprite, type Sprite, sprite } from "../led/sprites";
 import { drawText, measureText } from "../led/text";
 import { drawType, measureType, type Type, type TypeLadder } from "../led/type";
 import type { HeadlineCategory, Team, TickerItem } from "../types";
@@ -52,6 +52,19 @@ export interface Card {
    * at a time instead of scrolling (docs/design.md, News pages).
    */
   readonly hold?: number;
+  /**
+   * LEDs that pulse, from the card's corner: the live dot (docs/design.md, Color meaning). `draw`
+   * paints them at full brightness; the view on screen pulses them without drawing the card again.
+   */
+  readonly pulses?: readonly Pulse[];
+}
+
+/** A rectangle of LEDs on a card. */
+export interface Pulse {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
 }
 
 type Kind = TickerItem["kind"];
@@ -465,6 +478,71 @@ function statusText(game: Game): string {
 /** `FINAL`, or `F/OT` when the game went past regulation. */
 const finalText = (game: Game) => (game.overtime === true ? "F/OT" : "FINAL");
 
+/** How a game's bases and out lights are drawn on each board (#240). */
+const DIAMOND = {
+  32: {
+    bases: BASES.large,
+    at: [
+      [8, 3],
+      [4, 0],
+      [0, 3],
+    ],
+    width: 13,
+    out: 3,
+    gap: 3,
+    outY: 2,
+  },
+  16: {
+    bases: BASES.small,
+    at: [
+      [4, 3],
+      [2, 0],
+      [0, 3],
+    ],
+    width: 7,
+    out: 2,
+    gap: 3,
+    outY: 2,
+  },
+} as const;
+/** Out lights: three, so the third out between half-innings shows too. */
+const OUTS = 3;
+
+/**
+ * A live game's bases (a diamond: first on the right, second on top, third on the left; a taken
+ * base filled yellow, an empty one outlined muted) and its out lights (white per out, the frame
+ * color unlit), from `bases` and `outs` only: any sport that sets them gets them. The paint, with
+ * its top-left at (`dx`, `dy`), and its width; none when the item has neither.
+ */
+function diamondAndOuts(item: Game, rows: CardRows, dx: number, dy: number) {
+  const { bases, outs } = item;
+  const n =
+    outs !== undefined && Number.isFinite(outs)
+      ? Math.min(OUTS, Math.max(0, Math.trunc(outs)))
+      : undefined;
+  if (!bases && n === undefined) return undefined;
+  const d = DIAMOND[rows];
+  const outsAt = bases ? d.width + d.gap : 0;
+  const paint: Paint = (fb, x, y) => {
+    if (bases)
+      d.at.forEach(([bx, by], i) => {
+        const taken = bases[i] === true;
+        const base: Sprite = taken ? d.bases.taken : d.bases.empty;
+        drawSprite(fb, x + dx + bx, y + dy + by, base, { boardColor: taken ? YELLOW : DIM });
+      });
+    if (n !== undefined)
+      for (let i = 0; i < OUTS; i++)
+        fb.fillRect(
+          x + dx + outsAt + i * (d.out + 1),
+          y + dy + d.outY,
+          d.out,
+          d.out,
+          i < n ? WHITE : FRAME,
+        );
+  };
+  return { paint, width: outsAt + (n === undefined ? 0 : OUTS * (d.out + 1) - 1) };
+}
+
 /** A game's start in the board's zone: time like a clock (`4:25P`) and day (`SUN`). */
 function startFace(game: Game, timeZone: string | undefined): { time: string; day: string } {
   const start = new Date(game.startTime);
@@ -510,12 +588,13 @@ const text =
     drawType(fb, x + dx, y + dy, s, type, color);
   };
 
-function card(width: number, paints: readonly Paint[]): Card {
+function card(width: number, paints: readonly Paint[], pulses: readonly Pulse[] = []): Card {
   return {
     width,
     draw(fb, x, y = 0) {
       for (const paint of paints) paint(fb, x, y);
     },
+    ...(pulses.length > 0 && { pulses }),
   };
 }
 
@@ -524,8 +603,9 @@ function card(width: number, paints: readonly Paint[]): Card {
  * inside a frame, then by state:
  * - pre-game: each team's rank and record (Small), spread (Body yellow) and win chance (Body
  *   cyan); start time (Title, row 2), day (Small, row 14) and `O/U` total (Body, row 23);
- * - live: scores in Big, the ball after the team with possession; the red live dot with period
- *   and clock (Body, row 1) and the situation (Title yellow, row 11);
+ * - live: scores in Big, the ball after the team with possession; the red live dot (pulsing on
+ *   screen) with period and clock (Body, row 1), then the bases and outs if the item has them, and
+ *   the situation (Title yellow, row 11);
  * - final: the loser's score muted, an arrow after the winner's; `FINAL` or `F/OT` (Title).
  * Columns with nothing to show close up; nothing the item lacks is made up.
  */
@@ -533,6 +613,7 @@ function matchupCard(item: Game, ctx: CardContext): Card {
   const { ladder } = ctx;
   const ys = { away: 1, home: 17 } as const;
   const paints: Paint[] = SIDES.map((side) => teamLogo(item, side, ctx, 3, ys[side]));
+  const pulses: Pulse[] = [];
   let p = 3 + LOGO + 4;
   if (item.state === "pre") {
     const records = { away: rankRecord(item.away), home: rankRecord(item.home) };
@@ -599,7 +680,7 @@ function matchupCard(item: Game, ctx: CardContext): Card {
         text(p + sw - measureType(s, ladder.big), ys[side], s, ladder.big, lost ? DIM : WHITE),
       );
       const after = p + sw + 2;
-      // The ball: only football sets possession so far (baseball's bases and outs have no design yet).
+      // The ball: only football sets possession so far.
       if (!done && item.possession === side)
         paints.push((fb, x, y) =>
           drawSprite(fb, x + after, y + ys[side] + 5, BALL, { boardColor: BALL_COLOR }),
@@ -624,11 +705,19 @@ function matchupCard(item: Game, ctx: CardContext): Card {
         text(p + 5, 1, status, ladder.body, WHITE),
         text(p, 11, detail, ladder.title, YELLOW),
       );
-      p += Math.max(5 + measureType(status, ladder.body), measureType(detail, ladder.title));
+      let top = 5 + measureType(status, ladder.body);
+      // Baseball: the bases and outs next to the inning.
+      const bases = diamondAndOuts(item, 32, top + (status ? 4 : 0), 1);
+      if (bases) {
+        paints.push((fb, x, y) => bases.paint(fb, x + at, y));
+        top += (status ? 4 : 0) + bases.width;
+      }
+      pulses.push({ x: at, y: 3, width: 3, height: 3 });
+      p += Math.max(top, measureType(detail, ladder.title));
     }
   }
   const width = p + 4;
-  return card(width, [frame(width, 32), ...paints]);
+  return card(width, [frame(width, 32), ...paints], pulses);
 }
 
 /**
@@ -640,6 +729,7 @@ function matchupCard(item: Game, ctx: CardContext): Card {
 function inlineGameCard(item: Game, ctx: CardContext): Card {
   const { ladder } = ctx;
   const paints: Paint[] = [teamLogo(item, "away", ctx, 3, 1)];
+  const pulses: Pulse[] = [];
   let p = 3 + LOGO + 3;
   const put = (s: string, type: Type, color: Rgb, dy: number, gap: number) => {
     paints.push(text(p, dy, s, type, color));
@@ -669,12 +759,19 @@ function inlineGameCard(item: Game, ctx: CardContext): Card {
     else {
       const at = p;
       paints.push((fb, x, y) => fb.fillRect(x + at, y + 6, 3, 3, RED));
+      pulses.push({ x: at, y: 6, width: 3, height: 3 });
       p += 5;
-      put(statusText(item), ladder.body, YELLOW, 4, 0);
+      const status = statusText(item);
+      put(status, ladder.body, YELLOW, 4, 0);
+      const bases = diamondAndOuts(item, 16, p + (status ? 4 : 0), 5);
+      if (bases) {
+        paints.push(bases.paint);
+        p += (status ? 4 : 0) + bases.width;
+      }
     }
   }
   const width = p + 4;
-  return card(width, [frame(width, 16), ...paints]);
+  return card(width, [frame(width, 16), ...paints], pulses);
 }
 
 /**

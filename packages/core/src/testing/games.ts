@@ -24,6 +24,8 @@ const NYR = team("NYR", "Rangers", "#0038A8", "#CE1126", { record: "15-9-2" });
 const BOS = team("BOS", "Bruins", "#FFB81C", "#000000", { record: "14-10-3" });
 const UGA = team("UGA", "Georgia", "#BA0C2F", "#000000", { record: "11-0", rank: 3 });
 const FLA = team("FLA", "Florida", "#0021A5", "#FA4616", { record: "5-6" });
+const NYY = team("NYY", "Yankees", "#0C2340", "#C4CED3", { record: "52-38" });
+const LAD = team("LAD", "Dodgers", "#005A9C", "#EF3E42", { record: "55-35" });
 
 const game = (
   id: string,
@@ -86,6 +88,26 @@ export const NHL_LIVE = game("nyr-bos", "nhl", score(NYR, 2), score(BOS, 1), {
 /** #3 UGA at FLA, over (`matchup-college-final.png`). */
 export const NCAAF_FINAL = game("uga-fla", "ncaaf", score(UGA, 31), score(FLA, 7), {
   state: "post",
+});
+
+/**
+ * NYY at LAD, top of the seventh: runners on first and third, one out (#240). Built by hand: there
+ * is no live baseball fixture until spring.
+ */
+export const MLB_LIVE = game("nyy-lad", "mlb", score(NYY, 3), score(LAD, 4), {
+  state: "in",
+  period: "Top 7",
+  detail: "2-1 count",
+  bases: [true, false, true],
+  outs: 1,
+});
+
+/** Edge case: the bases loaded, two out, and no situation line. */
+export const MLB_LOADED = game("nyy-lad", "mlb", score(NYY, 5), score(LAD, 4), {
+  state: "in",
+  period: "Bot 8",
+  bases: [true, true, true],
+  outs: 2,
 });
 
 /** Edge case: three-digit scores, the home team winning. */
