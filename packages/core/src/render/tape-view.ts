@@ -111,6 +111,8 @@ export class TapeView {
   private readonly compositor: Compositor;
   /** LEDs per second (spec default 40). */
   speed = 40;
+  /** One LED in CSS pixels, as last laid out. */
+  private stepCss = 1;
 
   constructor(
     private readonly container: HTMLElement,
@@ -147,6 +149,7 @@ export class TapeView {
       this.strip.rows,
     );
     this.strip.layout(g.viewCols, items, now, stale);
+    this.stepCss = g.stepCss;
     this.wrapper.style.top = `${g.cssTop}px`;
     const board = this.strip.board;
     const pitch = renderPitch(board.cols, board.rows, g.devPitch);
@@ -169,6 +172,16 @@ export class TapeView {
     this.animation = this.wrapper.animate(keyframes, options);
     this.animation.currentTime = options.duration > 0 ? was % options.duration : 0;
     this.setPaused(this.paused);
+  }
+
+  /**
+   * The item under a point in the window (client coordinates), or null. The tape's position comes
+   * from its laid-out box, which includes the scroll transform, so it's right mid-scroll.
+   */
+  itemAt(clientX: number, clientY: number): TickerItem | null {
+    const box = this.wrapper.getBoundingClientRect();
+    if (clientY < box.top || clientY >= box.bottom) return null;
+    return this.strip.itemAt(Math.floor((clientX - box.left) / this.stepCss));
   }
 
   /** How often to call `tick`: every second while a clock shows seconds, else every minute. */

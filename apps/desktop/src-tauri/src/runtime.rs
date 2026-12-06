@@ -44,6 +44,19 @@ impl Board {
     pub fn snapshot(&self) -> Vec<Update> {
         self.inner().latest.values().cloned().collect()
     }
+
+    /// The link of `source`'s item `id` that's on the board now, if it has an http(s) one. Clicks
+    /// name an item, never a URL, so the page can only open links that a source gave (#39).
+    pub fn link(&self, source: &str, id: &str) -> Option<String> {
+        self.inner()
+            .latest
+            .get(source)?
+            .items
+            .iter()
+            .find(|item| item.id == id)
+            .and_then(|item| item.url.clone())
+            .filter(|url| crate::plugins::validate::is_http_url(url))
+    }
 }
 
 /// How much slower everything refreshes while the ticker is hidden (refresh rule 4).
@@ -332,6 +345,46 @@ mod tests {
         let mut config = crate::config::defaults(&plugins::built_in());
         config.modules.retain(|m| m.plugin == "clocks");
         config
+    }
+
+    #[test]
+    fn the_board_gives_links_only_for_items_it_holds_and_only_http() {
+        use crate::model::item::{ItemContent, TextItem, TickerItem};
+        let item = |id: &str, url: Option<&str>| TickerItem {
+            id: id.into(),
+            source: "news".into(),
+            updated_at: 0,
+            group: None,
+            priority: None,
+            url: url.map(str::to_owned),
+            content: ItemContent::Text(TextItem {
+                text: "t".into(),
+                icon: None,
+            }),
+        };
+        let board = Board::default();
+        board.record(Update {
+            source: "news".into(),
+            items: vec![
+                item("a", Some("https://example.com/a")),
+                item("b", None),
+                item("c", Some("javascript:alert(1)")),
+            ],
+            fetched_at: 0,
+            stale_after: 0,
+            cached: false,
+            seq: 0,
+        });
+        assert_eq!(
+            board.link("news", "a").as_deref(),
+            Some("https://example.com/a")
+        );
+        assert_eq!(board.link("news", "b"), None);
+        assert_eq!(board.link("news", "c"), None);
+        assert_eq!(board.link("news", "https://example.com/a"), None);
+        assert_eq!(board.link("news", "missing"), None);
+        // Another source's item with the same id isn't this one.
+        assert_eq!(board.link("other", "a"), None);
     }
 
     #[test]

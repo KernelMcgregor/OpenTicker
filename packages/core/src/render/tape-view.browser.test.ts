@@ -61,4 +61,31 @@ describe("TapeView", () => {
     await new Promise((r) => setTimeout(r, 150));
     expect(Number(animation?.currentTime)).toBeGreaterThan(held);
   });
+
+  it("finds the item under the pointer, wherever the scroll is", () => {
+    const box = document.createElement("div");
+    Object.assign(box.style, { position: "relative", width: "480px", height: "48px" });
+    document.body.replaceChildren(box);
+    const view = new TapeView(box, new LedStrip(parseBdf(font9x15), 16), compositor);
+    view.layout(DEMO_ITEMS, GOLDEN_NOW);
+    view.setPaused(true);
+    const rect = box.getBoundingClientRect();
+    const [animation] = box.getAnimations({ subtree: true });
+    if (!animation) throw new Error("no animation");
+    // At the start the first item (a clock) is under the left edge.
+    animation.currentTime = 0;
+    expect(view.itemAt(rect.left + 5, rect.top + 24)?.id).toBe(DEMO_ITEMS[0]?.id);
+    // Above or below the LEDs is nothing.
+    expect(view.itemAt(rect.left + 5, rect.top - 5)).toBeNull();
+    // Scrolled so the second item sits under the same point: the hit follows the scroll. Find a
+    // step where it does, from the first item's end onwards.
+    const duration = Number(animation.effect?.getComputedTiming().duration);
+    let found = false;
+    for (let t = 0; t < duration && !found; t += duration / 200) {
+      animation.currentTime = t;
+      found = view.itemAt(rect.left + 5, rect.top + 24)?.id === DEMO_ITEMS[1]?.id;
+    }
+    expect(found).toBe(true);
+    expect(Number(animation.currentTime)).toBeGreaterThan(0);
+  });
 });

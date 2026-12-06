@@ -1,7 +1,7 @@
 import type { BitmapFont } from "../led/bdf";
 import { Framebuffer, type LedRows } from "../led/framebuffer";
 import type { TickerItem } from "../types";
-import { paintStrip } from "./strip";
+import { type ItemSpan, paintStrip } from "./strip";
 import { LedTarget } from "./target";
 
 /**
@@ -21,6 +21,8 @@ export class LedStrip {
   private step = -1;
   /** How often the clocks' text changes: every second while a clock shows seconds. */
   tickMs = 60_000;
+  /** Where each item sits in one loop, for clicks. */
+  private spans: ItemSpan[] = [];
   /** One loop of the strip: content plus gap, in LEDs. */
   period = 0;
 
@@ -68,10 +70,19 @@ export class LedStrip {
     return this.period === before ? "repaint" : "relayout";
   }
 
+  /** The item drawn at tape column `col` (any loop), or null for a separator, the gap or none. */
+  itemAt(col: number): TickerItem | null {
+    if (this.period <= 0 || col < 0) return null;
+    const c = Math.floor(col) % this.period;
+    return this.spans.find((span) => c >= span.start && c < span.end)?.item ?? null;
+  }
+
   private build(now: Date): void {
     const measure = new LedTarget(new Framebuffer(1, this.rows), this.font);
     // Measured by painting just off a board, where nothing is drawn.
-    this.width = paintStrip(measure, this.items, 1, now, this.stale);
+    const spans: ItemSpan[] = [];
+    this.width = paintStrip(measure, this.items, 1, now, this.stale, spans);
+    this.spans = spans;
     this.period = this.width + this.gap;
     // One extra column, so the window's partial right-hand LED is there at every offset.
     const cols = this.period + this.viewCols + 1;

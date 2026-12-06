@@ -82,6 +82,22 @@ fn items_snapshot(board: tauri::State<'_, runtime::Board>) -> Vec<scheduler::Upd
     board.snapshot()
 }
 
+/// Opens the link of `source`'s item `id` in the default browser: clicking a headline (#39). The page
+/// names an item, never a URL; the link comes from the board and must be http(s).
+#[tauri::command]
+fn open_item(
+    app: tauri::AppHandle,
+    board: tauri::State<'_, runtime::Board>,
+    source: String,
+    id: String,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let url = board.link(&source, &id).ok_or("no link for that item")?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|err| err.to_string())
+}
+
 /// `ctx.http` for the plugin worker (ADR 0014): the bridge checks the request id and the plugin's
 /// hosts.
 #[tauri::command]
@@ -248,6 +264,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // Rust side only: no `opener:` permission is granted to any window (#39).
+        .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .app_name(LOGIN_ITEM)
@@ -259,7 +277,8 @@ pub fn run() {
             display_config,
             plugin_http,
             plugin_result,
-            plugin_host_ready
+            plugin_host_ready,
+            open_item
         ])
         .setup(|app| {
             // Live in the menu bar only: no Dock icon, no app-switcher entry (spec, "How it runs").

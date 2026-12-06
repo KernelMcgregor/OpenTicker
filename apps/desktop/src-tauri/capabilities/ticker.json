@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ticker-window",
-  "description": "The ticker window: moves and resizes itself, reads the tray's pause state, its items and display settings, and runs the plugin host (ADR 0014)",
+  "description": "The ticker window: moves and resizes itself, reads the tray's pause state, its items and display settings, runs the plugin host (ADR 0014), and opens a clicked item's link (#39)",
   "windows": [
     "ticker"
   ],
@@ -13,6 +13,7 @@
     "allow-display-config",
     "allow-plugin-http",
     "allow-plugin-result",
-    "allow-plugin-host-ready"
+    "allow-plugin-host-ready",
+    "allow-open-item"
   ]
 }

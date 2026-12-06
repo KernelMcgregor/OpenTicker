@@ -50,6 +50,13 @@ const NONE: ReadonlySet<TickerItem> = new Set();
 
 const scaled = (color: Rgb, k: number): Rgb => [color[0] * k, color[1] * k, color[2] * k];
 
+/** Where an item was drawn on the strip, in LEDs from its start: `[start, end)`. */
+export interface ItemSpan {
+  readonly item: TickerItem;
+  readonly start: number;
+  readonly end: number;
+}
+
 /**
  * Draws `items` in one row from `x` (in LED units), with a dim separator between them, and returns
  * the total width. Items in `stale` draw at half brightness with a small mark after them. A
@@ -62,6 +69,8 @@ export function paintStrip(
   x: number,
   now: Date,
   stale: ReadonlySet<TickerItem> = NONE,
+  /** Filled with each drawn item's span, for clicks (#39); separators belong to no item. */
+  spans?: ItemSpan[],
 ): number {
   const y = 0;
   let pen = x;
@@ -84,6 +93,7 @@ export function paintStrip(
     // The separator goes in only if this item paints something (unknown kinds don't).
     const separatorAt = pen;
     if (painted) pen += target.measureText("  ·  ");
+    const start = pen;
     switch (item.kind) {
       case "game": {
         const score = (n: number | undefined) => (n === undefined ? "" : ` ${n}`);
@@ -131,6 +141,7 @@ export function paintStrip(
       target.drawIcon(pen + STALE_MARK_GAP, 1, STALE_DOT, { color: scaled(VALUE, k) });
       pen += STALE_MARK_GAP + STALE_DOT.width;
     }
+    spans?.push({ item, start: start - x, end: pen - x });
     if (painted) target.drawText(separatorAt, y, "  ·  ", DIM);
     painted = true;
   }

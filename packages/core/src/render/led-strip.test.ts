@@ -127,3 +127,29 @@ describe("LedStrip", () => {
     expect(strip.tick(new Date("2026-12-05T09:59:13Z"))).toBe("same");
   });
 });
+
+describe("LedStrip.itemAt", () => {
+  it("finds the item under a tape column, in every loop, and nothing between items", () => {
+    const strip = new LedStrip(font, 8, 10);
+    // "AB" and "CD" in 5x7: 10 LEDs each, with "  ·  " (25 LEDs) between them.
+    const [a, b] = [text("AB"), text("CD")];
+    strip.layout(40, [a, b], NOW);
+    expect(strip.period).toBe(10 + 25 + 10 + 10);
+    expect(strip.itemAt(0)).toBe(a);
+    expect(strip.itemAt(9)).toBe(a);
+    expect(strip.itemAt(10)).toBeNull(); // the separator
+    expect(strip.itemAt(35)).toBe(b);
+    expect(strip.itemAt(44)).toBe(b);
+    expect(strip.itemAt(45)).toBeNull(); // the gap
+    // The next loop, across the seam.
+    expect(strip.itemAt(55)).toBe(a);
+    expect(strip.itemAt(55 + 35)).toBe(b);
+    expect(strip.itemAt(-1)).toBeNull();
+  });
+
+  it("finds nothing on an empty strip", () => {
+    const strip = new LedStrip(font, 8);
+    strip.layout(40, [], NOW);
+    expect(strip.itemAt(3)).toBeNull();
+  });
+});

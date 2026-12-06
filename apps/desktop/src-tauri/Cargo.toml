@@ -31,6 +31,7 @@ sha2 = "0.11"
 tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 # no-serde-warnings: ts-rs ignores `#[serde(other)]` (fine: it changes nothing in the TS type).
 ts-rs = { version = "12", features = ["no-serde-warnings"] }
