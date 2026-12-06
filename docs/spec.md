@@ -132,7 +132,8 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
          3. Hockey: score, period, clock, power play if available.
          4. Baseball: score, inning and half, outs, balls and strikes, runners on base (as a pixel diamond).
          5. Soccer: score, minute, red cards.
-      3. Final: score with winner highlighted, "F" or "F/OT".
+      3. Final: score with winner highlighted, "F" or "F/OT"; "F/SO" after a shootout and "F/10" after extra innings, from the source's own note.
+      4. Not played as scheduled (postponed, canceled, suspended, forfeit, abandoned): the game stays in its state and is shown with a short label ("PPD", "CANC", "SUSP", "FFT", "ABD") in muted text where the start time or score goes, with no score (ADR 0030).
    4. Time window: last night's results, today's games, and the next N days.
 2. **Betting lines**
    1. Sportsbook line per game from ESPN (spread, total, moneyline), plus prediction-market win probabilities from Kalshi or Polymarket (**later**: after the MVP), shown as a percentage or as American odds.
@@ -218,7 +219,10 @@ type TickerItem = {
       possession?: "home" | "away"; bases?: [boolean, boolean, boolean];
       outs?: number; line?: { spread?: string; total?: number; provider?: string };
       winProb?: { home: number; away: number; source: "kalshi" | "polymarket" };
-      overtime?: boolean }
+      overtime?: boolean;
+      finalNote?: string;     // how a final went past regulation: "SO", "2OT", "10"
+      statusLabel?: string;   // not played as scheduled: "PPD", "CANC", "SUSP", "FFT", "ABD" (ADR 0030)
+      broadcast?: string }    // one short TV network: "CBS"
   | { kind: "quote"; symbol: string; price: number; change: number; changePct: number; marketState: string;
       name?: string; marketCap?: number; logo?: string; rank?: number }
   | { kind: "headline"; feed: string; title: string; age?: string;

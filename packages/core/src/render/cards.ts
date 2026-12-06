@@ -391,6 +391,10 @@ const MAX_RECORD = 8;
 const MAX_SPREAD = 12;
 const MAX_STATUS = 10;
 const MAX_DETAIL = 24;
+/** The longest final note (`SO`, `2OT`, `10`), status label (`CANC`) and network drawn. */
+const MAX_NOTE = 4;
+const MAX_STATUS_LABEL = 5;
+const MAX_BROADCAST = 12;
 /** Scores past this many digits are cut: no real score has them. */
 const MAX_SCORE_DIGITS = 4;
 
@@ -462,8 +466,19 @@ function statusText(game: Game): string {
     .join(" ");
 }
 
-/** `FINAL`, or `F/OT` when the game went past regulation. */
-const finalText = (game: Game) => (game.overtime === true ? "F/OT" : "FINAL");
+/** `FINAL`; `F/SO` or `F/10` from the final's note; else `F/OT` when it went past regulation. */
+function finalText(game: Game): string {
+  const note = cap(game.finalNote ?? "", MAX_NOTE)
+    .trim()
+    .toUpperCase();
+  return note ? `F/${note}` : game.overtime === true ? "F/OT" : "FINAL";
+}
+
+/** `PPD`, `CANC`: a game not played as scheduled (ADR 0030), or empty. */
+const labelText = (game: Game) =>
+  cap(game.statusLabel ?? "", MAX_STATUS_LABEL)
+    .trim()
+    .toUpperCase();
 
 /** A game's start in the board's zone: time like a clock (`4:25P`) and day (`SUN`). */
 function startFace(game: Game, timeZone: string | undefined): { time: string; day: string } {
@@ -523,10 +538,13 @@ function card(width: number, paints: readonly Paint[]): Card {
  * The 32-row matchup (`matchup()` in the mockup): away logo at row 1 and home logo at row 17,
  * inside a frame, then by state:
  * - pre-game: each team's rank and record (Small), spread (Body yellow) and win chance (Body
- *   cyan); start time (Title, row 2), day (Small, row 14) and `O/U` total (Body, row 23);
+ *   cyan); start time (Title, row 2), day and network (Small, row 14) and `O/U` total (Body,
+ *   row 23);
  * - live: scores in Big, the ball after the team with possession; the red live dot with period
  *   and clock (Body, row 1) and the situation (Title yellow, row 11);
- * - final: the loser's score muted, an arrow after the winner's; `FINAL` or `F/OT` (Title).
+ * - final: the loser's score muted, an arrow after the winner's; `FINAL`, `F/OT` or the final's
+ *   note, `F/SO` (Title);
+ * - not played as scheduled, in any state: the label (`PPD`, Title muted, row 11) alone.
  * Columns with nothing to show close up; nothing the item lacks is made up.
  */
 function matchupCard(item: Game, ctx: CardContext): Card {
@@ -534,7 +552,12 @@ function matchupCard(item: Game, ctx: CardContext): Card {
   const ys = { away: 1, home: 17 } as const;
   const paints: Paint[] = SIDES.map((side) => teamLogo(item, side, ctx, 3, ys[side]));
   let p = 3 + LOGO + 4;
-  if (item.state === "pre") {
+  const label = labelText(item);
+  if (label) {
+    // Not played as scheduled: the label, muted, where the score goes; no score or time.
+    paints.push(text(p, 11, label, ladder.title, DIM));
+    p += measureType(label, ladder.title);
+  } else if (item.state === "pre") {
     const records = { away: rankRecord(item.away), home: rankRecord(item.home) };
     const spreads = teamSpreads(item);
     const wins = teamWinChances(item);
@@ -565,8 +588,12 @@ function matchupCard(item: Game, ctx: CardContext): Card {
       paints.push(...column.paint(p));
       p += column.width + (i === columns.length - 1 ? 7 : 5);
     });
-    // TV networks come with #43: until then the day stands alone.
-    const { time, day } = startFace(item, ctx.timeZone);
+    const start = startFace(item, ctx.timeZone);
+    const { time } = start;
+    const tv = cap(item.broadcast ?? "", MAX_BROADCAST)
+      .trim()
+      .toUpperCase();
+    const day = [start.day, tv].filter(Boolean).join(" ");
     const total = item.line?.total;
     // One decimal, as books post them: a float from the source never widens the column.
     const ou =
@@ -635,7 +662,8 @@ function matchupCard(item: Game, ctx: CardContext): Card {
  * The one-line matchup for the 16-row board (`inlineGame()` in the mockup), in a 16-row frame:
  * away logo, `27 - 24` in Title with a muted dash, home logo, then the status: the red live dot
  * with period and clock (Body yellow), or `FINAL` / `F/OT` (Body muted). Before the game: away
- * logo, `@`, home logo, start time (Title) and the line (Body yellow).
+ * logo, `@`, home logo, start time (Title) and the line (Body yellow); a game not played as
+ * scheduled shows its label (Title muted) in place of the time and line.
  */
 function inlineGameCard(item: Game, ctx: CardContext): Card {
   const { ladder } = ctx;
@@ -649,11 +677,16 @@ function inlineGameCard(item: Game, ctx: CardContext): Card {
     paints.push(teamLogo(item, "home", ctx, p, 1));
     p += LOGO + 3;
   };
-  if (item.state === "pre") {
+  const label = labelText(item);
+  if (label || item.state === "pre") {
     put("@", ladder.body, DIM, 4, 3);
     home();
-    put(startFace(item, ctx.timeZone).time, ladder.title, WHITE, 3, 4);
-    put(cap(item.line?.spread ?? "", MAX_SPREAD).toUpperCase(), ladder.body, YELLOW, 4, 0);
+    // Not played as scheduled (ADR 0030): the label, muted, in place of the start time and line.
+    if (label) put(label, ladder.title, DIM, 3, 0);
+    else {
+      put(startFace(item, ctx.timeZone).time, ladder.title, WHITE, 3, 4);
+      put(cap(item.line?.spread ?? "", MAX_SPREAD).toUpperCase(), ladder.body, YELLOW, 4, 0);
+    }
   } else {
     const done = item.state === "post";
     const away = scoreText(item.away);
