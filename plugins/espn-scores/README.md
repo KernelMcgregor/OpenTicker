@@ -7,6 +7,7 @@ Module: scores, lines (default). Built in: Phase 6.
 **Config:** `leagues: [{ sport, id }]`, with `sport` one of football, basketball, hockey, baseball, soccer and `id` ESPN's league id (`nfl`, `college-football`, `nba`, `mens-college-basketball`, `nhl`, `mlb`, `usa.1`, `eng.1`…; at most 16). Default: NFL, NCAAF, NBA, NCAAB, NHL, MLB. Followed teams and the days shown come with #236.
 
 **Produces:** one `game` item per event, id `espn:{league}:{eventId}`, `group` and `league` the board's label (`NCAAB`, not ESPN's `NCAAM`), `url` the event's page on `www.espn.com`.
+
 - Teams: abbreviation, short name, score (none before the game), logo, `color` and `alternateColor` as `#rrggbb`, overall record, poll rank (1–25; ESPN's 99 is unranked).
 - State `pre` / `in` / `post`; start time as ISO 8601; `overtime` when `status.period` passed regulation (4 quarters, 2 halves in NCAAB, 3 periods, 9 innings, 2 halves).
 - Live: period and clock for football, basketball and hockey (`Q3 4:12`, `H2`, `P1`, `OT`, `HALF`). Down and distance, baseball inning, count and runners, and the soccer minute are #43, in `live()`.
