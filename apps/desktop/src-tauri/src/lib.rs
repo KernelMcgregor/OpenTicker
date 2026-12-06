@@ -69,8 +69,9 @@ fn ticker_paused(state: tauri::State<'_, PauseState>) -> bool {
 pub const ITEMS_EVENT: &str = "items:updated";
 
 /// The event that carries a game's `score_changed` or `game_final` to the ticker
-/// (`events::GameEvent`), right after the `items:updated` it came from. Nothing listens yet: the
-/// interruption queue (#62) will.
+/// (`events::GameEvent`), right after the `items:updated` it came from (ADR 0031). Nothing
+/// listens yet: the interruption queue (#62) will, with a `GAME_EVENT` in src/ticker/main.ts kept
+/// in step with this one.
 pub const GAME_EVENT: &str = "game:event";
 
 /// The event that carries the `display` section of config.json to the ticker. Keep in step with

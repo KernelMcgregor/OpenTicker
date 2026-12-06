@@ -55,6 +55,9 @@ pub(crate) fn game(id: &str, state: GameState, home: Option<u32>, away: Option<u
             line: None,
             win_prob: None,
             overtime: None,
+            final_note: None,
+            status_label: None,
+            broadcast: None,
         })),
     }
 }
@@ -246,16 +249,122 @@ fn a_stale_previous_version_is_a_new_baseline() {
 }
 
 #[test]
-fn a_game_that_leaves_the_update_is_forgotten() {
+fn a_game_missing_from_one_update_is_kept_until_it_turns_stale() {
+    // One league's scoreboard failed while the others were read: its games skip an update.
     let mut events = GameEvents::default();
     let live = |home| vec![game("g", In, Some(home), Some(0))];
-    events.observe(&fetched("scores", live(7), 0));
-    // Turned off (the core sends an empty update), or the game dropped off the board.
-    events.observe(&fetched("scores", Vec::new(), 1_000));
+    let first = fetched("scores", live(7), 0);
+    events.observe(&first);
+    events.observe(&fetched("scores", Vec::new(), 60_000));
+    assert_eq!(
+        events.observe(&fetched("scores", live(14), 90_000)).len(),
+        1
+    );
+    // Missing past its own staleAfter: forgotten.
+    events.observe(&fetched("scores", Vec::new(), 100_000));
+    let late = fetched("scores", live(21), 90_000 + 120_000 + 1);
+    assert!(events.observe(&late).is_empty());
+}
+
+#[test]
+fn a_final_is_remembered_across_restarts_and_gaps() {
+    let mut events = GameEvents::default();
+    let version = |state| vec![game("g", state, Some(24), Some(17))];
+    events.observe(&fetched("scores", version(In), 0));
+    assert_eq!(
+        events
+            .observe(&fetched("scores", version(Post), 60_000))
+            .len(),
+        1
+    );
+    // The page reloads (cached items), then ESPN flickers the game back to live and final.
+    let mut cached = fetched("scores", version(Post), 60_000);
+    cached.cached = true;
+    events.observe(&cached);
+    events.observe(&fetched("scores", version(In), 70_000));
     assert!(
         events
-            .observe(&fetched("scores", live(14), 2_000))
+            .observe(&fetched("scores", version(Post), 80_000))
             .is_empty()
+    );
+    // After a long sleep too.
+    let hours = 3 * 60 * 60 * 1_000;
+    events.observe(&fetched("scores", version(In), hours));
+    assert!(
+        events
+            .observe(&fetched("scores", version(Post), hours + 15_000))
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_final_is_forgotten_a_day_after_it_was_last_seen() {
+    let mut events = GameEvents::default();
+    let version = |state| vec![game("g", state, Some(24), Some(17))];
+    events.observe(&fetched("scores", version(Post), 0));
+    let day = 24 * 60 * 60 * 1_000;
+    events.observe(&fetched("scores", Vec::new(), day + 1));
+    events.observe(&fetched("scores", version(In), day + 2));
+    assert_eq!(
+        events
+            .observe(&fetched("scores", version(Post), day + 3))
+            .len(),
+        1
+    );
+}
+
+/// `item` with a status label (ADR 0030): no scores, as the source sends them.
+fn labelled(mut item: TickerItem, label: &str) -> TickerItem {
+    if let ItemContent::Game(g) = &mut item.content {
+        g.status_label = Some(label.into());
+    }
+    item
+}
+
+#[test]
+fn a_game_not_played_as_scheduled_never_fires() {
+    // ADR 0030: a labelled game keeps its state, but neither event fires for it.
+    let mut events = GameEvents::default();
+    let mut at = 0;
+    let mut step = |item: TickerItem| {
+        at += 60_000;
+        events.observe(&fetched("scores", vec![item], at)).len()
+    };
+    step(game("g", In, Some(3), Some(2)));
+    // Suspended mid-game, then canceled: ESPN marks it post.
+    assert_eq!(step(labelled(game("g", In, Some(4), Some(2)), "SUSP")), 0);
+    assert_eq!(step(labelled(game("g", Post, Some(4), Some(2)), "CANC")), 0);
+    // A postponed game going straight to its label.
+    step(game("h", In, Some(0), Some(0)));
+    assert_eq!(step(labelled(game("h", Post, None, None), "PPD")), 0);
+}
+
+#[test]
+fn a_suspended_game_resumed_later_fires_from_there() {
+    let mut events = GameEvents::default();
+    events.observe(&fetched(
+        "scores",
+        vec![labelled(game("g", In, None, None), "SUSP")],
+        0,
+    ));
+    // Resumed: the first score seen is the baseline, not a change; the final still fires.
+    assert!(
+        events
+            .observe(&fetched(
+                "scores",
+                vec![game("g", In, Some(3), Some(2))],
+                60_000
+            ))
+            .is_empty()
+    );
+    let fired = events.observe(&fetched(
+        "scores",
+        vec![game("g", Post, Some(4), Some(2))],
+        120_000,
+    ));
+    assert_eq!(
+        fired.iter().map(short).collect::<Vec<_>>(),
+        ["score home 4>3", "final"]
     );
 }
 
@@ -355,7 +464,8 @@ fn espn_event(board: &Value, id: &str) -> Value {
 }
 
 /// A game item from an ESPN event, as the espn-scores plugin makes it (id, state, teams,
-/// scores; no score before the game). Only what the detector reads.
+/// scores; no score before the game). Only what the detector reads; keep in step with
+/// `plugins/espn-scores/src/normalize.ts`.
 fn from_espn(event: &Value) -> TickerItem {
     let state = match event["status"]["type"]["state"].as_str().unwrap() {
         "pre" => Pre,
