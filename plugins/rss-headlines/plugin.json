@@ -1,0 +1,94 @@
+{
+  "$schema": "../../packages/core/src/generated/plugin-manifest.schema.json",
+  "id": "rss-headlines",
+  "name": "Headlines (RSS / Atom)",
+  "module": "headlines",
+  "hosts": [
+    "news.google.com",
+    "feeds.npr.org",
+    "feeds.bbci.co.uk",
+    "rss.politico.com",
+    "rss.nytimes.com",
+    "feeds.washingtonpost.com",
+    "nypost.com",
+    "thehill.com",
+    "moxie.foxnews.com",
+    "www.theguardian.com",
+    "www.aljazeera.com"
+  ],
+  "needsKey": false,
+  "refreshMs": 600000,
+  "minRefreshMs": 300000,
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "feeds": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tag": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10
+            },
+            "url": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https?://"
+            },
+            "category": {
+              "enum": ["top", "world", "us", "politics", "business", "tech", "sports"]
+            }
+          },
+          "required": ["tag", "url"]
+        }
+      },
+      "maxAgeHours": {
+        "type": "number",
+        "minimum": 1,
+        "maximum": 168,
+        "default": 12
+      },
+      "maxItems": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200,
+        "default": 40
+      }
+    },
+    "required": ["feeds"],
+    "default": {
+      "feeds": [
+        {
+          "tag": "TOP",
+          "url": "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en",
+          "category": "top"
+        },
+        {
+          "tag": "AP",
+          "url": "https://news.google.com/rss/search?q=when:24h+site:apnews.com&hl=en-US&gl=US&ceid=US:en",
+          "category": "us"
+        },
+        {
+          "tag": "NPR",
+          "url": "https://feeds.npr.org/1001/rss.xml",
+          "category": "us"
+        },
+        {
+          "tag": "BBC",
+          "url": "https://feeds.bbci.co.uk/news/rss.xml",
+          "category": "world"
+        },
+        {
+          "tag": "POLITICS",
+          "url": "https://rss.politico.com/politics-news.xml",
+          "category": "politics"
+        }
+      ]
+    }
+  }
+}

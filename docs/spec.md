@@ -219,7 +219,8 @@ type TickerItem = {
       outs?: number; line?: { spread?: string; total?: number; provider?: string };
       winProb?: { home: number; away: number; source: "kalshi" | "polymarket" } }
   | { kind: "quote"; symbol: string; price: number; change: number; changePct: number; marketState: string }
-  | { kind: "headline"; feed: string; title: string; age?: string }
+  | { kind: "headline"; feed: string; title: string; age?: string;
+      category?: "top" | "world" | "us" | "politics" | "business" | "tech" | "sports" | "unknown" }   // a name this version doesn't know reads as "unknown"
   | { kind: "weather"; place: string; temp: number; unit: "F" | "C"; icon: Icon; hi?: number; lo?: number }
   | { kind: "clock"; label: string; tz: string; hour12: boolean; seconds?: boolean }
   | { kind: "text"; text: string; icon?: Icon }
@@ -298,7 +299,9 @@ One `config.json` in the app's config folder (on macOS `~/Library/Application Su
     { "plugin": "stocks", "provider": "yahoo", "fallback": ["finnhub"], "enabled": true, "config": { "symbols": ["SPY", "AAPL", "NVDA", "BTC-USD"] } },
     { "plugin": "odds", "provider": "kalshi", "fallback": ["polymarket"], "enabled": true, "config": { "leagues": ["nfl", "nhl"], "display": "percent" } },
     { "plugin": "weather", "provider": "open-meteo", "enabled": true, "config": { "places": ["New York", "Rome", "Tokyo"], "unit": "F" } },
-    { "plugin": "rss", "enabled": false, "config": { "feeds": [] } }
+    { "plugin": "rss-headlines", "enabled": true, "config": { "maxAgeHours": 12, "feeds": [
+        { "tag": "AP", "url": "https://news.google.com/rss/search?q=when:24h+site:apnews.com&hl=en-US&gl=US&ceid=US:en", "category": "us" },
+        { "tag": "BBC", "url": "https://feeds.bbci.co.uk/news/rss.xml", "category": "world" } ] } }
   ],
   "profiles": { "active": "default" }
 }

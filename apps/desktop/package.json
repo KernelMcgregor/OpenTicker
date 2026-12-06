@@ -13,6 +13,7 @@
   "dependencies": {
     "@openticker/core": "workspace:*",
     "@openticker/plugin-clocks": "workspace:*",
+    "@openticker/plugin-rss-headlines": "workspace:*",
     "@openticker/plugin-sdk": "workspace:*",
     "@tauri-apps/api": "^2",
     "react": "^19.1.0",
