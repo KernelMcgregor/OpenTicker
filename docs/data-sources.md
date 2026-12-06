@@ -100,7 +100,7 @@ Feed URLs from Feeder's checked lists ([news feeds](https://feeder.co/knowledge-
 | Sportsbook lines (ESPN) | Any | With scores | Same response, no extra requests |
 | Prediction-market odds | Pre-game | 60 s | Kalshi `/markets` per series |
 | Prediction-market odds | Game live | 10–15 s, or push | Polymarket WebSocket when it is the chosen provider |
-| Stocks | Market open | 15–30 s | One chart request per symbol, spread evenly across the interval |
+| Stocks | Market open | 15–30 s | One chart request per symbol, spread evenly across the interval (a symbol not yet read, as on the first refresh, is read at once) |
 | Stocks | Pre-market / after-hours | 2 min |  |
 | Stocks | Market closed | 30 min | Holds the closing price |
 | Weather | Any | 15 min | Forecast models update about hourly |

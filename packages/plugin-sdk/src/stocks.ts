@@ -87,11 +87,11 @@ export function watchlist(config: unknown): string[] {
  * (1 a second per host), so the requests spread across the whole interval.
  */
 export function spread(n: number, intervalMs: number): { perCall: number; everyMs: number } {
-  const calls = Math.max(1, Math.min(n, Math.floor(intervalMs / MIN_GAP_MS)));
-  return {
-    perCall: Math.ceil(n / calls),
-    everyMs: Math.max(MIN_GAP_MS, Math.floor(intervalMs / calls)),
-  };
+  const most = Math.max(1, Math.min(n, Math.floor(intervalMs / MIN_GAP_MS)));
+  const perCall = Math.ceil(n / most);
+  // As few refreshes as that batch size needs, so no symbol is read twice in a pass.
+  const calls = Math.ceil(n / perCall);
+  return { perCall, everyMs: Math.max(MIN_GAP_MS, Math.floor(intervalMs / calls)) };
 }
 
 /** `value` to `decimals` places, without float noise or a negative zero. */
@@ -128,8 +128,8 @@ type Known = { readonly quote: Quote; readonly at: number } | null;
  * A stocks source from `provider`: one request per symbol, spread across the interval. The first
  * refresh (and a symbol just added) reads at once, so the whole watchlist shows; after that each
  * refresh reads the next few symbols in turn and returns every symbol's latest quote, in watchlist
- * order. A symbol that fails keeps its last quote; a 429, or a refresh where every read fails,
- * fails the refresh so the core backs off.
+ * order. A symbol that fails, or stops being found, keeps its last quote; a 429, or a refresh
+ * where every read fails, fails the refresh so the core backs off.
  */
 export function defineQuoteSource({
   id,
@@ -177,8 +177,9 @@ export function defineQuoteSource({
           const reason = outcome.reason;
           ctx.log.warn(`${symbol}: ${isHttpError(reason) ? reason.kind : "failed"}`);
         } else if (outcome.value === null) {
+          // A symbol that has had a quote keeps it: one "not found" may be the provider's blip.
           ctx.log.warn(`${symbol}: no quote`);
-          known.set(symbol, null);
+          if (!known.get(symbol)) known.set(symbol, null);
         } else {
           known.set(symbol, { quote: { ...outcome.value, symbol }, at: now });
         }

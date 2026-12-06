@@ -33,6 +33,8 @@ export const yahoo: QuoteProvider = {
       throw err;
     }
     const quote = normalize(raw, { symbol, now });
+    // The core rejects a 404 before its body gets here, so this is a 200 that carries the same
+    // "Not Found" error.
     if (quote !== null || isNotFound(raw)) return quote;
     throw new HttpError("invalid-response", `${symbol}: no chart meta`);
   },

@@ -74,10 +74,14 @@ describe("spread", () => {
       expect(everyMs, `${n}`).toBeGreaterThanOrEqual(MIN_GAP_MS);
       const calls = Math.floor(INTERVAL_MS / everyMs);
       expect(calls * perCall, `${n}`).toBeGreaterThanOrEqual(n);
+      // And no more refreshes than that needs: no symbol read twice in a pass.
+      expect(Math.ceil(n / perCall) * everyMs, `${n}`).toBeLessThanOrEqual(INTERVAL_MS);
+      expect(Math.floor(INTERVAL_MS / everyMs) * perCall, `${n}`).toBeLessThan(n + perCall);
     }
     // One request per call when the interval has room: four symbols over 2 min, one every 30 s.
     expect(spread(4, 120_000)).toEqual({ perCall: 1, everyMs: 30_000 });
-    expect(spread(20, 120_000)).toEqual({ perCall: 3, everyMs: 15_000 });
+    expect(spread(9, 120_000)).toEqual({ perCall: 2, everyMs: 24_000 });
+    expect(spread(20, 120_000)).toEqual({ perCall: 3, everyMs: 17_142 });
     expect(spread(1, 30 * 60_000)).toEqual({ perCall: 1, everyMs: 30 * 60_000 });
   });
 });
@@ -169,6 +173,18 @@ describe("defineQuoteSource", () => {
     asked.length = 0;
     await source.fetch(fakeContext({ now: NOW }), { symbols: ["A", "NOPE"] });
     expect(asked).toHaveLength(1);
+  });
+
+  it("keeps a symbol's last quote when the provider stops finding it", async () => {
+    const answers: Record<string, Quote | null | HttpError> = { A: quote("A") };
+    const { p } = provider(answers);
+    const source = defineQuoteSource({ id: "s", provider: p });
+    await source.fetch(fakeContext({ now: NOW }), { symbols: ["A"] });
+    answers.A = null;
+    const ctx = fakeContext({ now: NOW + 60_000 });
+    const { items } = await source.fetch(ctx, { symbols: ["A"] });
+    expect(items).toMatchObject([{ symbol: "A", updatedAt: NOW }]);
+    expect(ctx.warnings).toEqual(["A: no quote"]);
   });
 
   it("keeps a symbol's last quote, and its time, while it fails", async () => {
