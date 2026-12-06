@@ -5,14 +5,19 @@ import font9x15 from "../../../assets/fonts/9x15.bdf?raw";
 import { parseBdf } from "../src/led/bdf";
 import { Compositor, DEFAULT_LED_STYLE, LED_COLORS, type LedStyle } from "../src/led/compositor";
 import { Framebuffer, type LedRows } from "../src/led/framebuffer";
+import { headlineCard } from "../src/render/cards";
 import { paintStrip } from "../src/render/strip";
 import { CleanTarget, LedTarget } from "../src/render/target";
 import {
   cardsSpecimen,
   compactSpecimen,
+  headlineSpecimen,
+  LADDER,
   ladderSpecimen,
   newsSpecimen,
   paletteSpecimen,
+  SAMPLE_NOW,
+  timesSpecimen,
 } from "../src/testing/specimens";
 import type { TickerItem } from "../src/types";
 
@@ -250,7 +255,100 @@ export const SCENES: readonly Scene[] = [
     style: flat,
     specimen: compactSpecimen,
   },
+  // The cards (#58), as the TIMES and NEWS boards in docs/design-refs/board/ show them.
+  {
+    name: "card-times-32",
+    rows: 32,
+    width: 1024,
+    height: 128,
+    style: flat,
+    specimen: (fb) => timesSpecimen(fb, 32),
+  },
+  {
+    name: "card-times-16",
+    rows: 16,
+    width: 1152,
+    height: 48,
+    style: flat,
+    specimen: (fb) => timesSpecimen(fb, 16),
+  },
+  {
+    name: "card-news-32-breaking",
+    rows: 32,
+    width: 1024,
+    height: 128,
+    style: flat,
+    specimen: (fb) => headlineSpecimen(fb, 32, -1),
+  },
+  {
+    name: "card-news-32-title",
+    rows: 32,
+    width: 1024,
+    height: 128,
+    style: flat,
+    specimen: (fb) => headlineSpecimen(fb, 32, 1),
+  },
+  {
+    // Wide enough for the short headline in one line of Headline (9x15).
+    name: "card-news-32-headline",
+    rows: 32,
+    width: 1152,
+    height: 96,
+    style: flat,
+    specimen: (fb) => headlineSpecimen(fb, 32, 1),
+  },
+  {
+    name: "card-news-16-breaking",
+    rows: 16,
+    width: 1024,
+    height: 64,
+    style: flat,
+    specimen: (fb) => headlineSpecimen(fb, 16, -1),
+  },
+  {
+    name: "card-news-16-title",
+    rows: 16,
+    width: 1024,
+    height: 64,
+    style: flat,
+    specimen: (fb) => headlineSpecimen(fb, 16, 1),
+  },
+  // Edge cases: a headline too long for any rung (ends in ...), a TOP story's default orange tag.
+  {
+    name: "card-news-32-edge-long",
+    rows: 32,
+    width: 640,
+    height: 128,
+    style: flat,
+    specimen: longHeadline(32),
+  },
+  {
+    name: "card-news-16-edge-long",
+    rows: 16,
+    width: 640,
+    height: 64,
+    style: flat,
+    specimen: longHeadline(16),
+  },
 ];
+
+/** A TOP story far too long for the page, drawn the board's width. */
+function longHeadline(rows: 16 | 32) {
+  return (fb: Framebuffer) => {
+    const title =
+      "Officials say the long-delayed bridge repair will finally begin next spring, ".repeat(3);
+    const item: TickerItem = {
+      ...base,
+      id: "long",
+      kind: "headline",
+      feed: "Reuters",
+      category: "top",
+      age: "12M",
+      title,
+    };
+    headlineCard(item, { rows, ladder: LADDER, now: SAMPLE_NOW, width: fb.cols }).draw(fb, 0);
+  };
+}
 
 const big = parseBdf(font9x15);
 const fonts = { 8: parseBdf(font5x7), 16: big, 32: big, 64: big } as const;

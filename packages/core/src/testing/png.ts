@@ -1,7 +1,7 @@
 // Test helper: reads the design pixel references (docs/design-refs/cards/*.png, one pixel per LED)
 // so tests can compare a framebuffer with them LED by LED. Handles what those files are: 8-bit RGB
 // or RGBA, not interlaced. Uses only web APIs (DecompressionStream), so no new dependency.
-import type { Rgb } from "../led/framebuffer";
+import type { Framebuffer, Rgb } from "../led/framebuffer";
 
 /** A decoded PNG: its size and each pixel's color (alpha dropped). */
 export interface Pixels {
@@ -84,4 +84,28 @@ export async function decodePng(dataUrl: string): Promise<Pixels> {
       return [out[i] ?? 0, out[i + 1] ?? 0, out[i + 2] ?? 0];
     },
   };
+}
+
+/**
+ * Every LED in `fb` that differs from the pixel reference, outside `skip` (logos, which aren't
+ * ours yet), as `(x, y): want r,g,b, got r,g,b`. A size mismatch is one entry.
+ */
+export function mismatches(
+  fb: Framebuffer,
+  ref: Pixels,
+  skip: readonly [x: number, y: number, w: number, h: number][] = [],
+): string[] {
+  if (fb.cols !== ref.width || fb.rows !== ref.height) {
+    return [`size: want ${ref.width} x ${ref.height}, got ${fb.cols} x ${fb.rows}`];
+  }
+  const out: string[] = [];
+  for (let y = 0; y < ref.height; y++) {
+    for (let x = 0; x < ref.width; x++) {
+      if (skip.some(([sx, sy, w, h]) => x >= sx && x < sx + w && y >= sy && y < sy + h)) continue;
+      const want = ref.at(x, y).join();
+      const got = (fb.get(x, y) ?? [0, 0, 0]).join();
+      if (want !== got) out.push(`(${x}, ${y}): want ${want}, got ${got}`);
+    }
+  }
+  return out;
 }

@@ -1,7 +1,8 @@
 // Type specimens for the playground and the golden-image tests: the type ladder and palette
 // (docs/design.md, Type and Color) drawn as the card pictures in docs/design-refs/cards/ show them,
-// at the mockup's positions and with its sample text. Not the cards themselves (those are #58): the
-// unit tests compare these with the pixel references, LED for LED.
+// at the mockup's positions and with its sample text. The unit tests compare these with the pixel
+// references, LED for LED. Clocks and headlines are the real cards (render/cards.ts, #58); stock and
+// matchup text stays a specimen until their cards (#52, #45).
 import font4x6 from "../../../../assets/fonts/4x6.bdf?raw";
 import font5x7 from "../../../../assets/fonts/5x7.bdf?raw";
 import font6x10 from "../../../../assets/fonts/6x10.bdf?raw";
@@ -12,6 +13,14 @@ import { COLORS, ledSafe } from "../led/palette";
 import { ARROWS, drawSprite } from "../led/sprites";
 import { drawText } from "../led/text";
 import { drawPrice, drawType, type TypeLadder, typeLadder } from "../led/type";
+import {
+  type CardRows,
+  clockCard,
+  headlineCard,
+  type NewsPage,
+  newsPageCard,
+} from "../render/cards";
+import type { TickerItem } from "../types";
 
 export const LADDER: TypeLadder = typeLadder({
   "4x6": parseBdf(font4x6),
@@ -32,12 +41,81 @@ function outline(fb: Framebuffer, x: number, y: number, w: number, h: number, co
   fb.fillRect(x + w - 1, y, 1, h, color);
 }
 
-/** World clock, 32 x 32 (`world-clock.png`): city in Body, time in Big, day in Small. */
+/** The mockup's sample time: Sunday 6:04A in New York, 8:04P in Tokyo. */
+export const SAMPLE_NOW = new Date("2026-12-06T11:04:00Z");
+
+const sample = { source: "sample", updatedAt: 0 } as const;
+
+/** The mockup's world clocks (`CLOCKS` in board-mockup.html). */
+export const SAMPLE_CLOCKS = (
+  [
+    ["NEW YORK", "America/New_York"],
+    ["LONDON", "Europe/London"],
+    ["ROME", "Europe/Rome"],
+    ["TOKYO", "Asia/Tokyo"],
+  ] as const
+).map(
+  ([label, tz]): Extract<TickerItem, { kind: "clock" }> => ({
+    ...sample,
+    id: `clock:${tz}`,
+    kind: "clock",
+    label,
+    tz,
+    hour12: true,
+  }),
+);
+
+/** The mockup's headlines (`NEWS` in board-mockup.html), but the breaking one (#197). */
+export const SAMPLE_HEADLINES = (
+  [
+    [
+      "NPR",
+      "politics",
+      "18M",
+      "Senate passes stopgap funding bill, sending it to the House ahead of Friday's deadline",
+    ],
+    ["BBC", "world", "35M", "EU leaders agree on new energy package"],
+    [
+      "RTRS",
+      "business",
+      "1H",
+      "Fed holds rates steady and signals two cuts are still likely next year as inflation cools",
+    ],
+    ["HN", "tech", "2H", "Show HN: an open-source LED ticker for your desktop"],
+    ["ESPN", "sports", "3H", "Georgia clinches SEC East with 31-7 win over Florida"],
+  ] as const
+).map(
+  ([feed, category, age, title]): Extract<TickerItem, { kind: "headline" }> => ({
+    ...sample,
+    id: `news:${feed}`,
+    kind: "headline",
+    feed,
+    category,
+    age,
+    title,
+  }),
+);
+
+/** The mockup's breaking story: the item model has no breaking flag yet (#197). */
+export const BREAKING_PAGE: NewsPage = {
+  tag: "AP",
+  category: "BREAKING",
+  color: COLORS.down,
+  age: "2M",
+  title:
+    "MAGNITUDE 6.1 EARTHQUAKE STRIKES OFF THE COAST OF CENTRAL CHILE; NO TSUNAMI WARNING ISSUED",
+};
+
+/** World clock, 32 x 32 (`world-clock.png`): Tokyo's clock card. */
 export function clockSpecimen(fb: Framebuffer, x: number): number {
-  drawType(fb, x + 1, 1, "TOKYO", LADDER.body, DIM);
-  drawType(fb, x + 1, 10, "8:04P", LADDER.big, WHITE);
-  drawType(fb, x + 1, 26, "SUN", LADDER.small, DIM);
-  return 32;
+  const card = clockCard(SAMPLE_CLOCKS[3] as (typeof SAMPLE_CLOCKS)[number], {
+    rows: 32,
+    ladder: LADDER,
+    now: SAMPLE_NOW,
+    width: fb.cols,
+  });
+  card.draw(fb, x);
+  return card.width;
 }
 
 /**
@@ -84,23 +162,34 @@ export function matchupSpecimen(fb: Framebuffer, x: number): number {
   return 95;
 }
 
-/**
- * News page, 256 x 32 (`news-page-32-1.png`): source tag in bold Body black on the category color,
- * category and age in Small, the headline in 3 lines of Body.
- */
+/** News page, 256 x 32 (`news-page-32-1.png`): the breaking story, 3 lines of Body. */
 export function newsSpecimen(fb: Framebuffer, x: number): number {
-  fb.fillRect(x, 2, 33, 11, RED);
-  drawText(fb, x + 11, 4, "AP", LADDER.body.font, BLACK, { bold: true });
-  drawType(fb, x, 17, "BREAKING", LADDER.small, RED);
-  drawType(fb, x, 25, "2M", LADDER.small, DIM);
-  drawType(fb, x + 38, 2, "MAGNITUDE 6.1 EARTHQUAKE STRIKES OFF THE", LADDER.body, WHITE);
-  drawType(fb, x + 38, 12, "COAST OF CENTRAL CHILE; NO TSUNAMI WARNING", LADDER.body, WHITE);
-  drawType(fb, x + 38, 22, "ISSUED", LADDER.body, WHITE);
+  newsPageCard(BREAKING_PAGE, 256, 32, LADDER).draw(fb, x);
   return 256;
 }
 
 /** LEDs between cards (docs/design.md, Separators). */
 const GAP = 7;
+
+/** The TIMES channel's cards in a row, as `board-cards-<rows>-times.png` shows them. */
+export function timesSpecimen(fb: Framebuffer, rows: CardRows): void {
+  let x = 0;
+  for (const item of SAMPLE_CLOCKS) {
+    const card = clockCard(item, { rows, ladder: LADDER, now: SAMPLE_NOW, width: fb.cols });
+    card.draw(fb, x);
+    x += card.width + GAP;
+  }
+}
+
+/** Headline `i` of the sample (or the breaking story, -1) as a page the board's width. */
+export function headlineSpecimen(fb: Framebuffer, rows: CardRows, i: number): void {
+  const item = SAMPLE_HEADLINES[i];
+  if (!item) {
+    newsPageCard(BREAKING_PAGE, fb.cols, rows, LADDER).draw(fb, 0);
+    return;
+  }
+  headlineCard(item, { rows, ladder: LADDER, now: SAMPLE_NOW, width: fb.cols }).draw(fb, 0);
+}
 
 /** The clock, stock and matchup specimens in a row on the 32-row board. */
 export function cardsSpecimen(fb: Framebuffer): void {

@@ -18,6 +18,20 @@ export const COLORS = {
   sourceTag: [0xff, 0x96, 0x1e],
 } as const satisfies Record<string, Rgb>;
 
+/**
+ * A headline's tag block and category by its subject (docs/design.md, News pages). Politics is
+ * lavender, deliberately neither party color. TOP and unknown subjects use `COLORS.sourceTag`.
+ */
+export const CATEGORY_COLORS = {
+  breaking: COLORS.down,
+  us: COLORS.text,
+  politics: [0xbe, 0x96, 0xff],
+  world: [0x00, 0xc8, 0xc8],
+  business: COLORS.up,
+  tech: [0x50, 0xa0, 0xff],
+  sports: COLORS.sourceTag,
+} as const satisfies Record<string, Rgb>;
+
 /** The dimmest a brand color's brightest channel may be on the board (docs/design.md). */
 export const LED_SAFE_MIN = 200;
 
@@ -59,4 +73,9 @@ export function teamColor(color?: string, alternateColor?: string): Rgb {
     if (rgb && !isBlack(rgb)) return ledSafe(rgb);
   }
   return COLORS.text;
+}
+
+/** Squared RGB distance between two colors. */
+export function distance2(a: Rgb, b: Rgb): number {
+  return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 }

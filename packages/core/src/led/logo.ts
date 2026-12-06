@@ -1,12 +1,12 @@
-import { ledSafe } from "./color";
 import type { Rgb } from "./framebuffer";
 import { downsample, type LedImage, MAX_SOURCE_PIXELS, type RgbaImage } from "./image";
+import { ledSafe } from "./palette";
 
 /**
  * Bumped whenever {@link ledLogo}'s output can change, so anything cached by it (the ticker keys
  * its logos by URL, box and this) is made again.
  */
-export const LOGO_PIPELINE_VERSION = 1;
+export const LOGO_PIPELINE_VERSION = 2;
 
 /** The most colors a logo keeps, so flat areas stay flat and don't shimmer. */
 export const LOGO_COLORS = 12;
