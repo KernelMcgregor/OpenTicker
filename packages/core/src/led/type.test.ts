@@ -65,12 +65,6 @@ describe("the type ladder", () => {
   });
 });
 
-/**
- * The mockup's muted gray is (120, 120, 132); docs/design.md, the source of truth, says `#78788A`
- * (120, 120, 138). The code follows design.md; the mockup is to be brought in line (#213).
- */
-const MOCKUP_MUTED = "120,120,132";
-
 /** Every LED in `fb` against the pixel reference, outside `skip` (logos, which aren't ours yet). */
 function mismatches(
   fb: Framebuffer,
@@ -82,8 +76,7 @@ function mismatches(
   for (let y = 0; y < ref.height; y++) {
     for (let x = 0; x < ref.width; x++) {
       if (skip.some(([sx, sy, w, h]) => x >= sx && x < sx + w && y >= sy && y < sy + h)) continue;
-      const pixel = ref.at(x, y).join();
-      const want = pixel === MOCKUP_MUTED ? COLORS.muted.join() : pixel;
+      const want = ref.at(x, y).join();
       const got = (fb.get(x, y) ?? [0, 0, 0]).join();
       if (want !== got) out.push(`(${x}, ${y}): want ${want}, got ${got}`);
     }
