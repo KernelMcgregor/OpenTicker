@@ -112,7 +112,7 @@ function render(): void {
       const colored = ledLogo(image, size, size, { outline });
       note = isOutlined(image, size) ? "outlined (dark edge)" : "not outlined";
       cells.append(
-        cell(size, "ledLogo, white outline", (fb) => plain && drawCentered(fb, size, plain)),
+        cell(size, "ledLogo, default outline", (fb) => plain && drawCentered(fb, size, plain)),
         cell(
           size,
           "ledLogo, alternate outline",
@@ -136,7 +136,11 @@ function render(): void {
   sizes.replaceChildren(...rows);
 }
 
+/** Counts loads, so a file dropped while another decodes wins over it. */
+let loads = 0;
+
 async function load(file: File): Promise<void> {
+  const run = ++loads;
   if (source.src) URL.revokeObjectURL(source.src);
   source.hidden = true;
   decoded = undefined;
@@ -148,6 +152,7 @@ async function load(file: File): Promise<void> {
     return;
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
+  if (run !== loads) return;
   // The core reads the size from the file's header; here the browser's decoder tells us.
   let width = 0;
   let height = 0;
@@ -159,8 +164,10 @@ async function load(file: File): Promise<void> {
     // Not an image the browser can read: decodeLogo refuses it below.
   }
   const logo = { bytes, type: file.type, width, height };
-  decoded = new Map();
-  for (const size of SIZES) decoded.set(size, await decodeLogo(logo, size, size));
+  const images = new Map<number, RgbaImage | null>();
+  for (const size of SIZES) images.set(size, await decodeLogo(logo, size, size));
+  if (run !== loads) return;
+  decoded = images;
   source.src = URL.createObjectURL(file);
   source.hidden = false;
   status.textContent = `${file.name}: ${width} × ${height}, ${file.type || "unknown type"}, ${kb} KB · pipeline v${LOGO_PIPELINE_VERSION}`;
@@ -175,7 +182,10 @@ drop.addEventListener("dragover", (event) => {
   event.preventDefault();
   drop.classList.add("over");
 });
-drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("dragleave", (event) => {
+  // Moving over the file input inside the drop zone isn't leaving it.
+  if (!drop.contains(event.relatedTarget as Node | null)) drop.classList.remove("over");
+});
 drop.addEventListener("drop", (event) => {
   event.preventDefault();
   drop.classList.remove("over");
