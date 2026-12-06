@@ -345,6 +345,37 @@ describe("ChannelView", () => {
     await expect.poll(() => slideOf(box)).toBeDefined();
   });
 
+  it("goes on from where a channel removed while it plays sat, not from the first", async () => {
+    const box = board("removed", 32, [TIMES, NEWS, GAMES]);
+    (await endChannel(box)).finish();
+    await expect.poll(() => itemAtLed(box, 20, 16)?.id).toBe(NEWS.items[0]?.id);
+    view?.setChannels([TIMES, GAMES], SAMPLE_NOW);
+    await expect.poll(() => slideOf(box)).toBeDefined();
+    slideOf(box)?.finish();
+    await expect.poll(() => itemAtLed(box, 40, 16)?.kind).toBe("game");
+  });
+
+  it("keeps that place through more updates while the removed channel slides in", async () => {
+    const box = board("removed-sliding", 32, [TIMES, NEWS, GAMES]);
+    const slide = await endChannel(box);
+    view?.setChannels([TIMES, GAMES], SAMPLE_NOW);
+    view?.setChannels([TIMES, GAMES], SAMPLE_NOW);
+    slide.finish();
+    await expect.poll(() => slideOf(box) !== slide && slideOf(box)).toBeTruthy();
+    slideOf(box)?.finish();
+    await expect.poll(() => itemAtLed(box, 40, 16)?.kind).toBe("game");
+  });
+
+  it("wraps to the first channel when the last one is removed while it plays", async () => {
+    const box = board("removed-last", 32, [NEWS, TIMES]);
+    (await endChannel(box)).finish();
+    await expect.poll(() => itemAtLed(box, 85, 16)?.kind).toBe("clock");
+    view?.setChannels([NEWS], SAMPLE_NOW);
+    await expect.poll(() => slideOf(box)).toBeDefined();
+    slideOf(box)?.finish();
+    await expect.poll(() => itemAtLed(box, 20, 16)?.id).toBe(NEWS.items[0]?.id);
+  });
+
   it("holds while paused and goes on from the same place", async () => {
     const box = board("pause", 32, [NEWS]);
     view?.setPaused(false);

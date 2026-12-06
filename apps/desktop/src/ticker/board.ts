@@ -125,3 +125,22 @@ export function makeBoard(
     dispose: () => view.dispose(),
   };
 }
+
+/**
+ * Puts a display's height and style on the board: a new board from `make` (built with the style,
+ * so painted once) if the height changed, else the style in place. Returns the board to use.
+ */
+export function restyleBoard(
+  board: Board,
+  rows: LedRows,
+  wanted: LedRows,
+  style: LedStyle,
+  make: (rows: LedRows) => Board,
+): Board {
+  if (wanted === rows) {
+    board.setStyle(style);
+    return board;
+  }
+  board.dispose();
+  return make(wanted);
+}
