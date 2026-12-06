@@ -24,4 +24,18 @@ bases?: [boolean, boolean, boolean], outs?: number, line?: Line, winProb?: WinPr
 /**
  * The game went past regulation (ESPN `status.period` vs regulation periods).
  */
-overtime?: boolean, };
+overtime?: boolean, 
+/**
+ * How a final went past regulation, as the source writes it after `Final/`: `"OT"`,
+ * `"2OT"`, `"SO"`, `"10"` (innings). The card shows `F/SO`; without it, `F/OT` or `FINAL`.
+ */
+finalNote?: string, 
+/**
+ * A game that isn't being played as scheduled: `"PPD"`, `"CANC"`, `"SUSP"`, `"FFT"`,
+ * `"ABD"`. The card shows it in place of the start time or score, and no score (ADR 0030).
+ */
+statusLabel?: string, 
+/**
+ * One TV network, short, e.g. `"CBS"`; shown after the day on the pre-game card.
+ */
+broadcast?: string, };

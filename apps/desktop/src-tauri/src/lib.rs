@@ -1,5 +1,6 @@
 pub mod cache;
 pub mod config;
+pub mod events;
 pub mod fixtures;
 pub mod hotkey;
 pub mod logos;
@@ -66,6 +67,12 @@ fn ticker_paused(state: tauri::State<'_, PauseState>) -> bool {
 /// The event that carries a source's items to the ticker (`scheduler::Update`, `ItemsUpdate` in
 /// TS). Keep in step with `ITEMS_EVENT` in src/ticker/main.ts.
 pub const ITEMS_EVENT: &str = "items:updated";
+
+/// The event that carries a game's `score_changed` or `game_final` to the ticker
+/// (`events::GameEvent`), right after the `items:updated` it came from (ADR 0031). Nothing
+/// listens yet: the interruption queue (#62) will, with a `GAME_EVENT` in src/ticker/main.ts kept
+/// in step with this one.
+pub const GAME_EVENT: &str = "game:event";
 
 /// The event that carries the `display` section of config.json to the ticker. Keep in step with
 /// `DISPLAY_EVENT` in src/ticker/main.ts.
@@ -247,7 +254,15 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
         // restored placement first.
         window::apply_preset(&app, store.current().window.preset);
         app.manage(std::sync::Arc::clone(&store));
-        let core = runtime::Core::new(cache, http, dispatch, sink);
+        let events: events::EventSink = {
+            let app = app.clone();
+            std::sync::Arc::new(move |event| {
+                if let Err(err) = app.emit_to(TICKER_WINDOW, GAME_EVENT, event) {
+                    eprintln!("sending a game event to the ticker failed: {err}");
+                }
+            })
+        };
+        let core = runtime::Core::new(cache, http, dispatch, sink, events);
         core.start_logos();
         let config = store.current();
         let display = config.display.clone();

@@ -15,6 +15,7 @@ export type { FeedEntry } from "./generated/FeedEntry";
 export type { FetchedItems } from "./generated/FetchedItems";
 export type { FetchFailure } from "./generated/FetchFailure";
 export type { FetchRequest } from "./generated/FetchRequest";
+export type { GameEvent } from "./generated/GameEvent";
 export type { GameItem } from "./generated/GameItem";
 export type { GameState } from "./generated/GameState";
 export type { HeadlineCategory } from "./generated/HeadlineCategory";

@@ -56,13 +56,20 @@ const LEAGUE_PERIODS: Readonly<Record<string, Periods>> = {
   "mens-college-basketball": { regulation: 2, prefix: "H" },
 };
 
-/** Games ESPN lists that weren't, or won't be, played as scheduled: no `GameState` fits them. */
-const NOT_PLAYED = new Set([
-  "STATUS_CANCELED",
-  "STATUS_POSTPONED",
-  "STATUS_ABANDONED",
-  "STATUS_FORFEIT",
-]);
+/**
+ * Games ESPN lists that weren't, or won't be, played as scheduled, and the label the card shows in
+ * place of the time or score (ADR 0030). ESPN's own state stays; the scores are left out.
+ */
+const LABELS_NOT_PLAYED: Readonly<Record<string, string>> = {
+  STATUS_POSTPONED: "PPD",
+  STATUS_CANCELED: "CANC",
+  STATUS_SUSPENDED: "SUSP",
+  STATUS_FORFEIT: "FFT",
+  STATUS_ABANDONED: "ABD",
+};
+
+/** The longest network name kept; a longer one is skipped, not cut (`Arizona's Family 3TV`). */
+export const MAX_BROADCAST = 12;
 
 // ---------- reading untrusted JSON ----------
 
@@ -126,14 +133,14 @@ const record = (records: unknown): string | undefined => {
   return capped(total.summary, MAX_RECORD);
 };
 
-/** A score as drawn: a whole number from ESPN's string, and none before the game. */
-const score = (value: unknown, state: Game["state"]): number | undefined => {
-  if (state === "pre") return undefined;
+/** A score as drawn: a whole number from ESPN's string; none before the game or for one not played. */
+const score = (value: unknown, state: Game["state"] | "unplayed"): number | undefined => {
+  if (state === "pre" || state === "unplayed") return undefined;
   const n = num(value);
   return n !== undefined && Number.isInteger(n) && n >= 0 ? n : undefined;
 };
 
-function team(competitor: Json, state: Game["state"]): Team | undefined {
+function team(competitor: Json, state: Game["state"] | "unplayed"): Team | undefined {
   const t = obj(competitor.team);
   const id = capped(t.id ?? competitor.id, MAX_ID);
   const name = capped(t.shortDisplayName ?? t.name ?? t.displayName, MAX_NAME);
@@ -210,6 +217,28 @@ function live(league: League, status: Json, seasonType: unknown): Partial<Game> 
   return defined({ period: label, clock: capped(status.displayClock, 8) });
 }
 
+/** How a final went past regulation, from ESPN's `Final/SO`, `Final/10`: the part after the slash. */
+function finalNote(type: Json): string | undefined {
+  const match = /^Final\/([A-Z0-9]{1,4})$/i.exec(str(type.shortDetail) ?? "");
+  return match?.[1]?.toUpperCase();
+}
+
+/**
+ * One network to show after the day: a national one first, then any other, the first name short
+ * enough to draw whole.
+ */
+function broadcast(broadcasts: unknown): string | undefined {
+  const markets = list(broadcasts).map(obj);
+  const national = markets.filter((b) => b.market === "national");
+  for (const b of [...national, ...markets.filter((b) => b.market !== "national")]) {
+    for (const name of list(b.names)) {
+      const s = str(name);
+      if (s !== undefined && Array.from(s).length <= MAX_BROADCAST) return s;
+    }
+  }
+  return undefined;
+}
+
 // ---------- events ----------
 
 /** The event's ESPN page (Gamecast, box score): `www.espn.com` only, never a sportsbook. */
@@ -244,9 +273,12 @@ function game(event: Json, league: League, label: string, now: number): Game | u
   const competition = obj(list(event.competitions)[0]);
   const status = obj(competition.status ?? event.status);
   const type = obj(status.type);
-  if (NOT_PLAYED.has(type.name as string)) return undefined;
   const state = gameState(type.state);
   if (!state) return undefined;
+  const statusLabel = Object.hasOwn(LABELS_NOT_PLAYED, String(type.name))
+    ? LABELS_NOT_PLAYED[String(type.name)]
+    : undefined;
+  const played = statusLabel === undefined;
 
   const id = capped(event.id, MAX_ID);
   const start = new Date(str(event.date ?? competition.date) ?? Number.NaN);
@@ -256,13 +288,14 @@ function game(event: Json, league: League, label: string, now: number): Game | u
   const side = (homeAway: string) => competitors.find((c) => c.homeAway === homeAway);
   const homeRaw = side("home");
   const awayRaw = side("away");
-  const home = homeRaw && team(homeRaw, state);
-  const away = awayRaw && team(awayRaw, state);
+  const home = homeRaw && team(homeRaw, played ? state : "unplayed");
+  const away = awayRaw && team(awayRaw, played ? state : "unplayed");
   if (!home || !away) return undefined;
 
   const seasonType = obj(event.season).type;
   const period = num(status.period);
-  const overtime = state !== "pre" && period !== undefined && period > periodsOf(league).regulation;
+  const overtime =
+    played && state !== "pre" && period !== undefined && period > periodsOf(league).regulation;
 
   return defined({
     id: `espn:${league.id}:${id}`,
@@ -276,9 +309,12 @@ function game(event: Json, league: League, label: string, now: number): Game | u
     startTime: start.toISOString(),
     away,
     home,
-    ...(state === "in" ? live(league, status, seasonType) : {}),
+    ...(played && state === "in" ? live(league, status, seasonType) : {}),
     line: line(competition.odds, home, away),
     overtime: overtime || undefined,
+    finalNote: played && state === "post" ? finalNote(type) : undefined,
+    statusLabel,
+    broadcast: broadcast(competition.broadcasts),
   });
 }
 

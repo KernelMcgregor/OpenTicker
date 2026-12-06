@@ -8,14 +8,16 @@ import hockeyRef from "../../../../docs/design-refs/cards/matchup-live-hockey.pn
 import preGameRef from "../../../../docs/design-refs/cards/matchup-pre-game.png?inline";
 import inlineFinalRef from "../../../../docs/design-refs/cards/one-line-matchup-16-row-bands.png?inline";
 import inlineLiveRef from "../../../../docs/design-refs/cards/one-line-matchup-live.png?inline";
-import { Framebuffer } from "../led/framebuffer";
+import { Framebuffer, type Rgb } from "../led/framebuffer";
 import type { LedImage } from "../led/image";
 import { COLORS } from "../led/palette";
 import { BASES } from "../led/sprites";
-import { measureType } from "../led/type";
+import { drawType, measureType, type Type } from "../led/type";
 import {
   BARE_PRE,
   type GameItem,
+  MLB_CANCELED,
+  MLB_EXTRAS,
   MLB_LIVE,
   MLB_LOADED,
   NBA_FINAL,
@@ -23,8 +25,10 @@ import {
   NCAAF_FINAL,
   NFL_FINAL,
   NFL_LIVE,
+  NFL_POSTPONED,
   NFL_PRE,
   NHL_LIVE,
+  NHL_SHOOTOUT,
   SAMPLE_TIME_ZONE,
 } from "../testing/games";
 import { decodePng, mismatches } from "../testing/png";
@@ -79,12 +83,12 @@ describe("teamWinChances", () => {
 
 // The design pixel references (docs/design-refs/cards/, one pixel per LED), drawn from hand-built
 // items at their own width. Skipped: the logo boxes (placeholder discs stand in for the mockup's),
-// and what the item model doesn't carry until #43: the TV network after the day (pre-game, row 14)
-// and the situation's second line on live cards (row 24).
+// and what the item model doesn't carry until #43: the situation's second line on live cards
+// (row 24).
 describe("matches the matchup pictures, LED for LED", () => {
   const logos32: [number, number, number, number] = [3, 1, 14, 30];
   const cases: [string, string, GameItem, number, 16 | 32, [number, number, number, number][]][] = [
-    ["pre-game", preGameRef, NFL_PRE, 133, 32, [logos32, [104, 14, 16, 6]]],
+    ["pre-game", preGameRef, NFL_PRE, 133, 32, [logos32]],
     ["live football", footballRef, NFL_LIVE, 95, 32, [logos32, [42, 24, 52, 7]]],
     ["live basketball", basketballRef, NBA_LIVE, 130, 32, [logos32, [42, 24, 87, 7]]],
     ["live hockey", hockeyRef, NHL_LIVE, 110, 32, [logos32, [36, 24, 73, 7]]],
@@ -118,6 +122,81 @@ describe("matches the matchup pictures, LED for LED", () => {
     const { card, fb } = drawn(game, rows, cols);
     expect(card.width).toBe(cols);
     expect(mismatches(fb, await decodePng(ref), skip)).toEqual([]);
+  });
+});
+
+/** Whether `s` in `type` is drawn at (`x`, `y`) on `fb`, and nothing else in its columns. */
+function drawsAt(fb: Framebuffer, x: number, y: number, s: string, type: Type, color: Rgb) {
+  const want = new Framebuffer(fb.cols, fb.rows);
+  drawType(want, x, y, s, type, color);
+  const w = measureType(s, type);
+  const off: string[] = [];
+  for (let yy = 1; yy < fb.rows - 1; yy++)
+    for (let xx = x; xx < x + w; xx++)
+      if (String(fb.get(xx, yy)) !== String(want.get(xx, yy))) off.push(`${xx},${yy}`);
+  return off;
+}
+
+describe("final notes and games not played as scheduled", () => {
+  it("shows how a final went past regulation: F/SO, F/10", () => {
+    for (const [game, label] of [
+      [NHL_SHOOTOUT, "F/SO"],
+      [MLB_EXTRAS, "F/10"],
+    ] as const) {
+      const { card, fb } = drawn(game, 32);
+      const at = 21 + measureType("2", ladder.big) + 9;
+      expect(drawsAt(fb, at, 11, label, ladder.title, COLORS.text)).toEqual([]);
+      expect(card.width).toBe(at + measureType(label, ladder.title) + 4);
+      const inline = drawn(game, 16);
+      const { finalNote: _, ...noNote } = game;
+      expect(inline.card.width).toBe(
+        drawn(noNote, 16).card.width -
+          measureType("F/OT", ladder.body) +
+          measureType(label, ladder.body),
+      );
+    }
+  });
+
+  it("caps the note, and keeps F/OT or FINAL without one", () => {
+    const note = (finalNote: string) =>
+      gameCard({ ...NHL_SHOOTOUT, finalNote }, ctx(32)).width -
+      gameCard({ ...NHL_SHOOTOUT, finalNote: "SO" }, ctx(32)).width;
+    expect(note("x".repeat(500))).toBe(
+      measureType("F/XXXX", ladder.title) - measureType("F/SO", ladder.title),
+    );
+    const { finalNote: _, ...overtime } = NHL_SHOOTOUT;
+    const { fb } = drawn(overtime, 32);
+    expect(
+      drawsAt(fb, 21 + measureType("2", ladder.big) + 9, 11, "F/OT", ladder.title, COLORS.text),
+    ).toEqual([]);
+  });
+
+  it("draws a canceled game's label, muted, where the score goes, and no score", () => {
+    const { card, fb } = drawn(MLB_CANCELED, 32);
+    expect(drawsAt(fb, 21, 11, "CANC", ladder.title, COLORS.muted)).toEqual([]);
+    expect(card.width).toBe(21 + measureType("CANC", ladder.title) + 4);
+    const inline = drawn(MLB_CANCELED, 16);
+    // Away logo, `@`, home logo, then the label in place of the start time.
+    const at = 3 + 14 + 3 + measureType("@", ladder.body) + 3 + 14 + 3;
+    expect(drawsAt(inline.fb, at, 3, "CANC", ladder.title, COLORS.muted)).toEqual([]);
+    expect(inline.card.width).toBe(at + measureType("CANC", ladder.title) + 4);
+  });
+
+  it("draws a postponed game's label in place of its start time, records and line", () => {
+    const { card, fb } = drawn(NFL_POSTPONED, 32);
+    expect(drawsAt(fb, 21, 11, "PPD", ladder.title, COLORS.muted)).toEqual([]);
+    expect(card.width).toBe(21 + measureType("PPD", ladder.title) + 4);
+  });
+
+  it("caps an untrusted label", () => {
+    const { card } = drawn({ ...MLB_CANCELED, statusLabel: "Y".repeat(500) }, 32);
+    expect(card.width).toBe(21 + measureType("YYYYY", ladder.title) + 4);
+  });
+
+  it("caps an untrusted network name after the day", () => {
+    const wide = (broadcast: string) => gameCard({ ...NFL_PRE, broadcast }, ctx(32)).width;
+    expect(wide("Z".repeat(500))).toBe(wide("Z".repeat(12)));
+    expect(wide("Z".repeat(500))).toBeLessThan(200);
   });
 });
 

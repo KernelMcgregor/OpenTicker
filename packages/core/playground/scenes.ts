@@ -14,6 +14,7 @@ import {
   MLB_LIVE,
   MLB_LOADED,
   NBA_FINAL,
+  NOTE_GAMES,
   SAMPLE_GAMES,
 } from "../src/testing/games";
 import {
@@ -330,6 +331,8 @@ export const SCENES: readonly Scene[] = [
       ["-2", SAMPLE_GAMES.slice(3)],
       // Edge cases: three-digit scores; an item with none of the optional fields (no colors).
       ["-edge", [NBA_FINAL, BARE_PRE]],
+      // F/SO and F/10; a canceled and a postponed game (ADR 0030).
+      ["-notes", NOTE_GAMES],
       // Baseball's bases and outs (#240).
       ["-baseball", [MLB_LIVE, MLB_LOADED]],
     ].map(

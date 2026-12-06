@@ -27,6 +27,9 @@ import nbaFinals from "../../../fixtures/espn-scores/nba-20261123-2026-12-06.jso
 import nbaToday from "../../../fixtures/espn-scores/nba-scoreboard-2026-12-06.json" with {
   type: "json",
 };
+import nbaLive from "../../../fixtures/espn-scores/nba-scoreboard-live-2026-12-06.json" with {
+  type: "json",
+};
 import ncaabFinals from "../../../fixtures/espn-scores/ncaab-20261205-2026-12-06.json" with {
   type: "json",
 };
@@ -52,6 +55,9 @@ import nhlFinals from "../../../fixtures/espn-scores/nhl-20261201-2026-12-06.jso
   type: "json",
 };
 import nhlToday from "../../../fixtures/espn-scores/nhl-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import nhlLive from "../../../fixtures/espn-scores/nhl-scoreboard-live-2026-12-06.json" with {
   type: "json",
 };
 import type { League } from "./espn";
@@ -80,10 +86,12 @@ const BOARDS: readonly (readonly [string, unknown, League, string])[] = [
   ["ncaaf army-navy", ncaafArmyNavy, NCAAF, "NCAAF"],
   ["nba today", nbaToday, NBA, "NBA"],
   ["nba finals", nbaFinals, NBA, "NBA"],
+  ["nba live", nbaLive, NBA, "NBA"],
   ["ncaab today", ncaabToday, NCAAB, "NCAAB"],
   ["ncaab finals", ncaabFinals, NCAAB, "NCAAB"],
   ["nhl today", nhlToday, NHL, "NHL"],
   ["nhl finals", nhlFinals, NHL, "NHL"],
+  ["nhl live", nhlLive, NHL, "NHL"],
   ["mlb today", mlbToday, MLB, "MLB"],
   ["mlb world series", mlbSeries, MLB, "MLB"],
   ["mlb last day", mlbLastDay, MLB, "MLB"],
@@ -118,10 +126,9 @@ describe("normalize", () => {
   it.each(BOARDS)(
     "turns every game on the %s board into a valid game item",
     (_, board, league, label) => {
-      const raw = (board as { events: { status: { type: { name: string } } }[] }).events;
-      const played = raw.filter((e) => e.status.type.name !== "STATUS_CANCELED");
+      const raw = (board as { events: unknown[] }).events;
       const items = games(board, league);
-      expect(items).toHaveLength(played.length);
+      expect(items).toHaveLength(raw.length);
       expect(new Set(items.map((g) => g.id)).size).toBe(items.length);
       for (const g of items) {
         expect(g).toMatchObject({
@@ -142,7 +149,7 @@ describe("normalize", () => {
           if (team.color !== undefined) expect(team.color).toMatch(/^#[0-9a-f]{6}$/);
           if (team.alternateColor !== undefined)
             expect(team.alternateColor).toMatch(/^#[0-9a-f]{6}$/);
-          if (g.state === "pre") expect(team.score).toBeUndefined();
+          if (g.state === "pre" || g.statusLabel) expect(team.score).toBeUndefined();
           else expect(Number.isInteger(team.score)).toBe(true);
           if (team.rank !== undefined) expect(team.rank).toBeGreaterThanOrEqual(1);
           if (team.rank !== undefined) expect(team.rank).toBeLessThanOrEqual(25);
@@ -181,6 +188,7 @@ describe("normalize", () => {
         record: "8-3",
       },
       line: { spread: "DEN -16.5", total: 36.5, provider: "DraftKings" },
+      broadcast: "Fox",
     });
   });
 
@@ -222,6 +230,20 @@ describe("normalize", () => {
     });
     expect(live.overtime).toBeUndefined();
     expect(live.away.rank).toBeUndefined();
+    expect(game(nbaLive, NBA, "401937096")).toMatchObject({
+      state: "in",
+      period: "Q2",
+      clock: "3:13",
+      away: { abbreviation: "PHX", score: 40 },
+      home: { abbreviation: "HOU", score: 58 },
+    });
+    expect(game(nhlLive, NHL, "401892871")).toMatchObject({
+      state: "in",
+      period: "P2",
+      clock: "3:22",
+      away: { abbreviation: "SJ", score: 2 },
+      home: { abbreviation: "PIT", score: 1 },
+    });
   });
 
   it("leaves the soccer minute and baseball innings for the per-sport details (#43)", () => {
@@ -246,10 +268,114 @@ describe("normalize", () => {
     for (const g of games(nflFinals, NFL)) expect(g.state).toBe("post");
   });
 
-  it("drops a canceled game instead of showing it as a 0-0 final", () => {
+  it("notes how a final went past regulation: a shootout, an overtime, extra innings", () => {
+    expect(game(nhlFinals, NHL, "401892836").finalNote).toBe("SO");
+    expect(game(nhlFinals, NHL, "401892839").finalNote).toBe("SO");
+    expect(game(nhlFinals, NHL, "401892838").finalNote).toBe("OT");
+    expect(game(mlbLastDay, MLB, "401817116")).toMatchObject({ overtime: true, finalNote: "10" });
+    const notes = (board: unknown, league: League) =>
+      games(board, league).filter((g) => g.finalNote !== undefined).length;
+    expect(notes(nhlFinals, NHL)).toBe(3);
+    expect(notes(mlbLastDay, MLB)).toBe(1);
+    expect(notes(eplToday, EPL)).toBe(0);
+    expect(notes(nflToday, NFL)).toBe(0);
+  });
+
+  it("takes only a short note in letters and digits from the final's text", () => {
+    const final = (shortDetail: unknown) =>
+      normalize(
+        edited((e) => {
+          e.competitions[0].status.type = { name: "STATUS_FINAL", state: "post", shortDetail };
+        }),
+        { league: NFL, now: NOW },
+      )[0];
+    expect(final("Final/2OT")).toMatchObject({ finalNote: "2OT" });
+    for (const odd of ["Final", "Final/", "Final/<b>", "Final/OVERTIME", "F/OT", 7, null]) {
+      expect(final(odd)).not.toHaveProperty("finalNote");
+    }
+    const live = edited((e) => {
+      e.competitions[0].status.type = {
+        name: "STATUS_IN_PROGRESS",
+        state: "in",
+        shortDetail: "Final/OT",
+      };
+    });
+    expect(normalize(live, { league: NFL, now: NOW })[0]).not.toHaveProperty("finalNote");
+  });
+
+  it("labels a canceled game instead of showing it as a 0-0 final", () => {
     const ids = games(mlbLastDay, MLB).map((g) => g.id);
-    expect(ids).toHaveLength(14);
-    expect(ids).not.toContain("espn:mlb:401817103");
+    expect(ids).toHaveLength(15);
+    const canceled = game(mlbLastDay, MLB, "401817103");
+    expect(canceled).toMatchObject({ state: "post", statusLabel: "CANC" });
+    expect(canceled.home.score).toBeUndefined();
+    expect(canceled.away.score).toBeUndefined();
+    expect(canceled).not.toHaveProperty("overtime");
+    expect(canceled).not.toHaveProperty("finalNote");
+    for (const g of games(mlbLastDay, MLB))
+      if (g.id !== canceled.id) expect(g).not.toHaveProperty("statusLabel");
+  });
+
+  it("labels every status that isn't played as scheduled, and keeps ESPN's state", () => {
+    const labelled = (name: string, state: string) =>
+      normalize(
+        edited((e) => {
+          e.competitions[0].status.type = { name, state, shortDetail: "Final/OT" };
+          e.competitions[0].status.period = 5;
+        }),
+        { league: NFL, now: NOW },
+      )[0] as Game | undefined;
+    for (const [name, state, label] of [
+      ["STATUS_POSTPONED", "pre", "PPD"],
+      ["STATUS_CANCELED", "post", "CANC"],
+      ["STATUS_SUSPENDED", "in", "SUSP"],
+      ["STATUS_FORFEIT", "post", "FFT"],
+      ["STATUS_ABANDONED", "post", "ABD"],
+    ] as const) {
+      const g = labelled(name, state);
+      expect(g).toMatchObject({ state, statusLabel: label });
+      expect(g?.home.score).toBeUndefined();
+      expect(g).not.toHaveProperty("finalNote");
+      expect(g).not.toHaveProperty("overtime");
+      expect(g).not.toHaveProperty("period");
+    }
+    expect(labelled("STATUS_SCHEDULED", "pre")).not.toHaveProperty("statusLabel");
+  });
+
+  it("names one short TV network, national first, and skips names too long to show", () => {
+    expect(game(nflToday, NFL, "401873103").broadcast).toBe("Fox");
+    expect(game(nflToday, NFL, "401873098").broadcast).toBe("CBS");
+    expect(game(mlsToday, MLS, "401937600").broadcast).toBe("FS1");
+    // National ESPN+ over the away team's MINNHL and the home team's local Prime Video.
+    expect(game(nhlFinals, NHL, "401892838").broadcast).toBe("ESPN+");
+    expect(game(mlbLastDay, MLB, "401817116").broadcast).toBe("MLB.TV");
+    // Local only: `Arizona's Family 3TV` is too long, so the next name.
+    expect(game(nbaToday, NBA, "401937096").broadcast).toBe("Suns Live");
+    expect(game(nbaToday, NBA, "401937102")).not.toHaveProperty("broadcast");
+    const odd = (broadcasts: unknown) =>
+      normalize(
+        edited((e) => {
+          e.competitions[0].broadcasts = broadcasts;
+        }),
+        { league: NFL, now: NOW },
+      )[0];
+    for (const broadcasts of [
+      [{ market: "national", names: ["A network name far too long"] }],
+      [{ market: "national", names: [42, null, ""] }],
+      [{ names: "CBS" }],
+      "CBS",
+      null,
+    ]) {
+      expect(odd(broadcasts)).not.toHaveProperty("broadcast");
+    }
+    expect(
+      odd([
+        { market: "home", names: ["KJZZ"] },
+        { market: "national", names: ["TNT"] },
+      ]),
+    ).toMatchObject({
+      broadcast: "TNT",
+    });
   });
 
   it("ranks college teams from the AP poll, and only the top 25", () => {
