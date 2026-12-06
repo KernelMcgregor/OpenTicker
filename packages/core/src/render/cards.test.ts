@@ -142,7 +142,7 @@ describe("headline page", () => {
     });
   });
 
-  it("steps down the bold rungs on 32 rows: 9x15B in 1 then 2 lines, 7x13B, bold Body", () => {
+  it("steps down the bold rungs on 32 rows: 9x15B in 1 then 2 lines, 7x13B, Title", () => {
     const short = "EU LEADERS AGREE";
     expect(fitHeadline(short, 150, 32, ladder)).toMatchObject({
       type: ladder.headlineL,
@@ -154,36 +154,40 @@ describe("headline page", () => {
       lines: ["EU LEADERS AGREE ON", "NEW ENERGY PACKAGE"],
       ys: [1, 16],
     });
-    // 19 letters a line: too wide for 9x15B (171), fits 7x13B (133), then bold Body (114).
+    // 19 letters a line: too wide for 9x15B (171), fits 7x13B (133); then 3 lines of Title.
     expect(fitHeadline(medium, 140, 32, ladder)).toMatchObject({
       type: ladder.headlineM,
       ys: [3, 16],
     });
-    const bold = fitHeadline(medium, 120, 32, ladder);
-    expect(bold).toMatchObject({ type: { font: ladder.body.font, style: { bold: true } } });
-    expect(bold.ys).toEqual([8, 18]); // two lines, centred
+    expect(fitHeadline(medium, 120, 32, ladder)).toMatchObject({
+      type: ladder.title,
+      ys: [1, 11, 21],
+    });
   });
 
-  it("goes to bold Body, then thin Body, only when the 13-row rungs don't fit", () => {
+  it("goes to 3 lines of Title, then thin Body, only when the 13-row rungs don't fit", () => {
     const long = (SAMPLE_HEADLINES[0]?.title ?? "").toUpperCase(); // 86 letters
-    const bold = fitHeadline(long, 200, 32, ladder);
-    expect(bold.type.font).toBe(ladder.body.font);
-    expect(bold.type.style).toEqual({ bold: true });
-    expect(bold.ys).toEqual([2, 12, 22]);
+    const bold = fitHeadline(long, 240, 32, ladder);
+    expect(bold).toMatchObject({ type: ladder.title, ys: [1, 11, 21] });
     expect(bold.lines.join(" ")).toBe(long);
-    for (const line of bold.lines) expect(measureType(line, bold.type)).toBeLessThanOrEqual(200);
-    expect(fitHeadline(long, 160, 32, ladder).type).toBe(ladder.body);
+    for (const line of bold.lines) expect(measureType(line, bold.type)).toBeLessThanOrEqual(240);
+    expect(fitHeadline(long, 180, 32, ladder).type).toBe(ladder.body);
   });
 
-  it("steps down on 16 rows: 7x13B, then 2 lines of bold Body", () => {
+  it("steps down on 16 rows: 7x13B, then 2 lines of thin Body", () => {
     const medium = "EU LEADERS AGREE ON NEW ENERGY PACKAGE"; // 38 letters
     expect(fitHeadline(medium, 300, 16, ladder)).toMatchObject({
       type: ladder.headlineM,
       ys: [2],
     });
-    const bold = fitHeadline(medium, 200, 16, ladder);
-    expect(bold.type.style).toEqual({ bold: true });
-    expect(bold.ys).toEqual([1, 9]);
+    expect(fitHeadline(medium, 200, 16, ladder)).toMatchObject({
+      type: ladder.body,
+      ys: [0, 8],
+    });
+  });
+
+  it("drops zero-width characters from the headline", () => {
+    expect(newsPage(headline("a\u200Bb\u200Dc\uFEFF") as never).title).toBe("ABC");
   });
 
   it("keeps every line of every rung inside the board", () => {
@@ -205,9 +209,7 @@ describe("headline page", () => {
   it("skips a rung whose font lacks a letter of the headline", () => {
     // 10 letters: too wide for 9x15B in 80 LEDs, a fit for 7x13B, which has no U+2025 (..).
     expect(fitHeadline("EEEEEEEEE.", 80, 16, ladder).type).toBe(ladder.headlineM);
-    const fit = fitHeadline("EEEEEEEEE\u2025", 80, 16, ladder);
-    expect(fit.type.style).toEqual({ bold: true });
-    expect(fit.type.font).toBe(ladder.body.font);
+    expect(fitHeadline("EEEEEEEEE\u2025", 80, 16, ladder).type).toBe(ladder.body);
     // No rung on 16 rows has U+0400: the bold rung that fits sets it, as before.
     expect(fitHeadline("EEEEEEEEE\u0400", 80, 16, ladder).type).toBe(ladder.headlineM);
   });

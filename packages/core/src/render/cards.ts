@@ -201,6 +201,9 @@ export interface NewsPage {
   readonly title: string;
 }
 
+/** Zero-width spaces and joiners, word joiner, BOM: feed text carries them; they'd draw as boxes. */
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
+
 /** The page for a headline: TOP stories and unknown or missing categories use the orange tag. */
 export function newsPage(item: ItemOf<"headline">): NewsPage {
   const category: HeadlineCategory | undefined = item.category;
@@ -210,7 +213,7 @@ export function newsPage(item: ItemOf<"headline">): NewsPage {
     category: category === "top" ? "TOP" : (known?.toUpperCase() ?? ""),
     color: known ? CATEGORY_COLORS[known] : COLORS.sourceTag,
     age: cap(item.age ?? "", MAX_AGE).toUpperCase(),
-    title: cap(item.title, MAX_HEADLINE).toUpperCase(),
+    title: cap(item.title.replace(INVISIBLE, ""), MAX_HEADLINE).toUpperCase(),
   };
 }
 
@@ -233,20 +236,18 @@ type Rung = readonly [type: Type, layouts: readonly (readonly number[])[]];
  * then the thin ones as a last resort. Lines are placed so their capitals sit centred on the board.
  */
 function rungs(rows: CardRows, ladder: TypeLadder): readonly Rung[] {
-  const bodyBold: Type = { ...ladder.body, style: { bold: true } };
   return rows === 32
     ? [
         [ladder.headlineXl, [[6]]],
         [ladder.headlineL, [[9], [1, 16]]],
         [ladder.headlineM, [[9], [3, 16]]],
-        [bodyBold, [[13], [8, 18], [2, 12, 22]]],
+        [ladder.title, [[12], [7, 17], [1, 11, 21]]],
         [ladder.body, [[2, 12, 22]]],
         [ladder.small, [[1, 9, 17, 25]]],
       ]
     : [
         [ladder.headlineL, [[1]]],
         [ladder.headlineM, [[2]]],
-        [bodyBold, [[5], [1, 9]]],
         [ladder.body, [[0, 8]]],
         [ladder.small, [[1, 9]]],
       ];
@@ -326,9 +327,8 @@ function ellipsize(text: string, type: Type, max: number, n: number): string[] {
 
 /**
  * The largest type in which the whole headline fits `max` LEDs (docs/design.md, News pages): on 32
- * rows 1 line of 10x20, else up to 2 of 9x15B, 2 of 7x13B, 3 of bold Body; on 16 rows 1 of 9x15B
- * or 7x13B, else 2 of bold Body. Then the thin rungs; still too long, the smallest with `...` at
- * the end. A rung whose font lacks a letter of the headline is skipped; when no rung that fits has
+ * rows 1 line of 10x20, else up to 2 of 9x15B, 2 of 7x13B, 3 of Title; on 16 rows 1 of 9x15B or
+ * 7x13B. Then the thin rungs; still too long, the smallest with `...` at the end. A rung whose font lacks a letter of the headline is skipped; when no rung that fits has
  * every letter, the largest that fits is used.
  */
 export function fitHeadline(

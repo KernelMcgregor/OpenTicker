@@ -153,7 +153,7 @@ export function matchupSpecimen(fb: Framebuffer, x: number): number {
   return card.width;
 }
 
-/** News page, 256 x 32 (`news-page-32-1.png`): the breaking story, 3 lines of bold Body. */
+/** News page, 256 x 32 (`news-page-32-1.png`): the breaking story. */
 export function newsSpecimen(fb: Framebuffer, x: number): number {
   newsPageCard(BREAKING_PAGE, 256, 32, LADDER).draw(fb, x);
   return 256;
