@@ -6,7 +6,8 @@ import { Compositor } from "../led/compositor";
 import { COLORS } from "../led/palette";
 import { LADDER, SAMPLE_CLOCKS, SAMPLE_HEADLINES, SAMPLE_NOW } from "../testing/specimens";
 import type { TickerItem } from "../types";
-import { type Channel, channelScroll, FIRST_HOLD_S, SHORT_HOLD_S, SLIDE_S } from "./channel";
+import { pageHold } from "./cards";
+import { type Channel, FADE_S, FIRST_HOLD_S, SHORT_HOLD_S, SLIDE_S } from "./channel";
 import { ChannelView } from "./channel-view";
 
 const compositor = () =>
@@ -38,6 +39,11 @@ const EMPTY: Channel = {
   color: [0, 230, 230],
   items: [],
 };
+
+/** How long NEWS holds its two pages. */
+const title = (i: number) => String((NEWS.items[i] as { title: string }).title).toUpperCase();
+const HOLD_1 = pageHold(title(0));
+const HOLD_2 = pageHold(title(1));
 
 /**
  * Screenshots leave the animations where the test put them: by default they're run to their end,
@@ -129,14 +135,29 @@ describe("ChannelView goldens", () => {
       .toMatchScreenshot("channel-news-32-start", STILL);
   });
 
-  it("NEWS at the end of its scroll: the last page whole at the right edge, no black", async () => {
-    const box = board("channel-news-32-end", 32, [NEWS, TIMES]);
-    const scroll = scrollTo(box, 0);
-    const end = Number(scroll.effect?.getComputedTiming().endTime);
-    scroll.currentTime = end - 100;
+  it("NEWS half way through fading its first page out: the label and unlit LEDs stay", async () => {
+    const box = board("channel-news-32-fade", 32, [NEWS, TIMES]);
+    // 3 of the 6 steps out: the page at half brightness.
+    scrollTo(box, (HOLD_1 + FADE_S * 0.4) * 1000);
     await expect
-      .element(page.getByTestId("channel-news-32-end"))
-      .toMatchScreenshot("channel-news-32-end", STILL);
+      .element(page.getByTestId("channel-news-32-fade"))
+      .toMatchScreenshot("channel-news-32-fade", STILL);
+  });
+
+  it("NEWS after the change: the second page whole, in place", async () => {
+    const box = board("channel-news-32-page2", 32, [NEWS, TIMES]);
+    scrollTo(box, (HOLD_1 + 2 * FADE_S + 1) * 1000);
+    await expect
+      .element(page.getByTestId("channel-news-32-page2"))
+      .toMatchScreenshot("channel-news-32-page2", STILL);
+  });
+
+  it("NEWS on 16 rows: one page, the short label", async () => {
+    const box = board("channel-news-16", 16, [NEWS, TIMES]);
+    scrollTo(box, 0);
+    await expect
+      .element(page.getByTestId("channel-news-16"))
+      .toMatchScreenshot("channel-news-16", STILL);
   });
 
   it("mid-slide from NEWS up to TIMES: both on the board, labels and all", async () => {
@@ -171,13 +192,26 @@ describe("ChannelView", () => {
     expect(animations(box)[0]?.playState).toBe("paused");
   });
 
-  it("holds a channel that fits for 4.5 s, and scrolls a long one for its travel", () => {
+  it("holds a channel that fits for 4.5 s, and plays news pages for their holds and fades", () => {
     let box = board("short", 32, [TIMES]);
     expect(animations(box)[0]?.effect?.getComputedTiming().duration).toBe(SHORT_HOLD_S * 1000);
-    box = board("long", 32, [NEWS]);
-    // Two pages of 289 LEDs, 7 apart: the second ends at the right edge after 296 LEDs.
-    const want = channelScroll(296, 4, 32).options.duration;
+    box = board("pages", 32, [NEWS]);
+    // Hold, out and in, hold, out.
+    const want = (HOLD_1 + HOLD_2 + 3 * FADE_S) * 1000;
     expect(animations(box)[0]?.effect?.getComputedTiming().duration).toBeCloseTo(want);
+  });
+
+  it("opens the page shown: none while it's faded out, then the next", () => {
+    const box = board("click", 32, [NEWS]);
+    scrollTo(box, (HOLD_1 - 1) * 1000);
+    expect(itemAtLed(box, 100, 16)?.id).toBe(NEWS.items[0]?.id);
+    // The last of the six steps out: dark.
+    scrollTo(box, (HOLD_1 + FADE_S * 0.95) * 1000);
+    expect(itemAtLed(box, 100, 16)).toBeNull();
+    scrollTo(box, (HOLD_1 + FADE_S * 1.05) * 1000);
+    expect(itemAtLed(box, 100, 16)?.id).toBe(NEWS.items[1]?.id);
+    scrollTo(box, (HOLD_1 + 2 * FADE_S + 1) * 1000);
+    expect(itemAtLed(box, 100, 16)?.id).toBe(NEWS.items[1]?.id);
   });
 
   it("slides to the next channel when one ends, then plays it, and wraps around", async () => {

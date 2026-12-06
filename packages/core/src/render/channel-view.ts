@@ -7,6 +7,7 @@ import {
   type Channel,
   type ChannelProgram,
   CONTENT_GAP,
+  channelPages,
   channelProgram,
   channelScroll,
   channelSlide,
@@ -34,13 +35,17 @@ interface Slot {
   laid: Laid;
   readonly el: HTMLDivElement;
   readonly tape: HTMLDivElement;
+  /** Pages only: the unlit LEDs, still under the tape while its lit LEDs fade. */
+  readonly grid: HTMLDivElement | undefined;
+  /** The channel's play: its scroll, or its pages. */
   scroll: Animation | undefined;
 }
 
 /**
  * Plays channels on the board (docs/design.md, Looks: Cards): each channel's cards hold, scroll
  * once, stop with the last card at the right edge and hold, then the whole board slides up to the
- * next channel. A channel is laid out into a tape once, when its items change or its clocks turn,
+ * next channel. A channel of pages (headlines) shows one page at a time, held, then faded to the
+ * next (News pages); after the last one fades, the board slides up. A channel is laid out into a tape once, when its items change or its clocks turn,
  * and painted into canvas tiles; every move is a Web Animation in whole-LED steps, so no
  * JavaScript runs per frame (like `TapeView`, #135). Empty channels are skipped.
  */
@@ -126,6 +131,8 @@ export class ChannelView {
     const clip = (slot.tape.parentElement as HTMLElement).getBoundingClientRect();
     if (clientX < clip.left || clientX >= clip.right) return null;
     if (clientY < clip.top || clientY >= clip.bottom) return null;
+    // A page faded right out shows nothing to click.
+    if (slot.grid && getComputedStyle(slot.tape).opacity === "0") return null;
     const col = Math.floor((clientX - slot.tape.getBoundingClientRect().left) / this.g.stepCss);
     const { spans } = slot.laid.program.tape;
     return spans.find((span) => col >= span.start && col < span.end)?.item ?? null;
@@ -192,10 +199,17 @@ export class ChannelView {
     this.play(this.current, at);
   }
 
-  /** Starts `slot`'s scroll `atMs` in; when it ends, the next channel slides up. */
+  /** Starts `slot`'s scroll or pages `atMs` in; when they end, the next channel slides up. */
   private play(slot: Slot, atMs: number): void {
-    const travel = scrollTravel(slot.laid.program.tape.fb.cols, slot.laid.width);
-    const { keyframes, options } = channelScroll(travel, this.g.stepCss, this.speed);
+    const { program } = slot.laid;
+    const { keyframes, options } =
+      program.kind === "pages"
+        ? channelPages(program.tape.spans, this.g.stepCss, reduceMotion())
+        : channelScroll(
+            scrollTravel(program.tape.fb.cols, slot.laid.width),
+            this.g.stepCss,
+            this.speed,
+          );
     const scroll = slot.tape.animate(keyframes, options);
     slot.scroll = scroll;
     scroll.currentTime = Math.min(atMs, options.duration);
@@ -221,8 +235,7 @@ export class ChannelView {
       return;
     }
     this.incoming = this.mount(next, this.g.cssHeight);
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const { keyframes, options } = channelSlide(this.rows, this.g.stepCss, reduce);
+    const { keyframes, options } = channelSlide(this.rows, this.g.stepCss, reduceMotion());
     const slide = this.stage.animate(keyframes, options);
     this.slide = slide;
     slide.onfinish = () => {
@@ -326,19 +339,22 @@ export class ChannelView {
     return !tape.ticks || Math.floor(now.getTime() / tape.tickMs) === laid.step;
   }
 
-  /** Whether `a` can be painted into `b`'s tiles: the same label and tape size and spans. */
+  /** Whether `a` can be painted into `b`'s tiles and timing: the same label, tape, spans and holds. */
   private sameSize(a: Laid, b: Laid): boolean {
     const [ta, tb] = [a.program.tape, b.program.tape];
     return (
+      a.program.kind === b.program.kind &&
       a.width === b.width &&
       ta.fb.cols === tb.fb.cols &&
       a.channel.label === b.channel.label &&
       a.channel.short === b.channel.short &&
       a.channel.color.every((v, i) => v === b.channel.color[i]) &&
       ta.spans.length === tb.spans.length &&
-      ta.spans.every(
-        (span, i) => span.start === tb.spans[i]?.start && span.end === tb.spans[i]?.end,
-      )
+      ta.spans.every((span, i) => {
+        const other = tb.spans[i];
+        // Pages that hold for different times need a new animation, not just a repaint.
+        return span.start === other?.start && span.end === other.end && span.hold === other.hold;
+      })
     );
   }
 
@@ -375,10 +391,17 @@ export class ChannelView {
       willChange: "transform",
     });
     tape.append(...tileCanvases(laid.program.tape.fb.cols, this.rows, g));
+    let grid: HTMLDivElement | undefined;
+    if (laid.program.kind === "pages") {
+      grid = document.createElement("div");
+      Object.assign(grid.style, { position: "absolute", left: "0", top: "0", display: "flex" });
+      grid.append(...tileCanvases(laid.width, this.rows, g));
+      clip.append(grid);
+    }
     clip.append(tape);
     el.append(label, clip);
     this.stage.append(el);
-    const slot: Slot = { laid, el, tape, scroll: undefined };
+    const slot: Slot = { laid, el, tape, grid, scroll: undefined };
     this.paint(slot);
     return slot;
   }
@@ -390,6 +413,19 @@ export class ChannelView {
     drawSideLabel(label, 0, slot.laid.channel, this.rows, this.ladder);
     paintTiles([...labelTiles], label, this.compositor, this.style);
     const tapeTiles = [...slot.tape.querySelectorAll("canvas")];
-    paintTiles(tapeTiles, slot.laid.program.tape.fb, this.compositor, this.style);
+    const { fb } = slot.laid.program.tape;
+    if (!slot.grid) {
+      paintTiles(tapeTiles, fb, this.compositor, this.style);
+      return;
+    }
+    // Pages fade their lit LEDs only: the unlit grid stays still under them.
+    const gridTiles = [...slot.grid.querySelectorAll("canvas")];
+    paintTiles(gridTiles, new Framebuffer(slot.laid.width, this.rows), this.compositor, this.style);
+    paintTiles(tapeTiles, fb, this.compositor, { ...this.style, unlit: 0 });
   }
+}
+
+/** The OS asks for reduced motion: changes are cuts (design.md, Motion). */
+function reduceMotion(): boolean {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }

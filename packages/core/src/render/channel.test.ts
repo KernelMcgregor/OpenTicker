@@ -12,16 +12,18 @@ import {
   SAMPLE_NOW,
 } from "../testing/specimens";
 import type { TickerItem } from "../types";
-import { layoutCard } from "./cards";
+import { layoutCard, pageHold } from "./cards";
 import {
   CARD_GAP,
   type Channel,
   CONTENT_GAP,
+  channelPages,
   channelProgram,
   channelScroll,
   channelSlide,
   drawSideLabel,
   END_HOLD_S,
+  FADE_S,
   FIRST_HOLD_S,
   layoutTape,
   MAX_TAPE_COLS,
@@ -99,7 +101,7 @@ describe("drawSideLabel", () => {
     const ref = await boardLeds(news32Board, 32);
     const fb = new Framebuffer(ref.width, 32);
     drawSideLabel(fb, 0, NEWS, 32, ladder);
-    // The label and the two unlit columns after it; the page is #187's.
+    // The label and the two unlit columns after it; the page itself is cards.test.ts's.
     const skip: [number, number, number, number][] = [[12, 0, ref.width - 12, 32]];
     expect(mismatches(fb, ref, skip)).toEqual([]);
   });
@@ -176,10 +178,32 @@ describe("layoutTape", () => {
     expect(layoutTape(NEWS, ctx)?.ticks).toBe(false);
   });
 
-  it("lays headlines out as pages the content's width (until #187 pages them)", () => {
+  it("lays headlines out as pages the content's width, each with its hold", () => {
     const tape = layoutTape(NEWS, { ...ctx, width: 240 });
     expect(tape?.spans[0]).toMatchObject({ start: 0, end: 240 });
     expect(tape?.spans[1]?.start).toBe(240 + CARD_GAP);
+    const title = (SAMPLE_HEADLINES[0] as { title: string }).title.toUpperCase();
+    expect(tape?.spans[0]?.hold).toBe(pageHold(title));
+    expect(layoutTape(TIMES, ctx)?.spans[0]?.hold).toBeUndefined();
+  });
+
+  it("fits a stale page and its mark in the width, so the mark shows", () => {
+    const first = SAMPLE_HEADLINES[0] as TickerItem;
+    const tape = layoutTape({ ...NEWS, stale: new Set([first]) }, { ...ctx, width: 240 });
+    expect(tape?.spans[0]).toMatchObject({ start: 0, end: 240 });
+    expect(tape?.fb.get(238, 1)).toEqual(COLORS.muted);
+  });
+});
+
+describe("channelProgram", () => {
+  const ctx = { rows: 32, ladder, now: SAMPLE_NOW, width: 240 } as const;
+
+  it("plays a channel of headlines as pages, and anything else as a scroll", () => {
+    expect(channelProgram(NEWS, ctx)?.kind).toBe("pages");
+    expect(channelProgram(TIMES, ctx)?.kind).toBe("scroll");
+    const mixed = { ...NEWS, items: [...SAMPLE_HEADLINES, ...SAMPLE_CLOCKS] };
+    expect(channelProgram(mixed, ctx)?.kind).toBe("scroll");
+    expect(channelProgram({ ...NEWS, items: [] }, ctx)).toBeUndefined();
   });
 });
 
@@ -214,6 +238,55 @@ describe("timing", () => {
     ]);
     expect(slide.options.duration).toBe(550);
     expect(channelSlide(32, 2, true).options.duration).toBe(0);
+  });
+
+  it("holds each page, fades it out and the next in, 6 steps of 0.45 s each way", () => {
+    const pages = [
+      { start: 0, hold: 5 },
+      { start: 247, hold: 7 },
+    ];
+    const { keyframes, options } = channelPages(pages, 2);
+    const total = 5 + FADE_S + FADE_S + 7 + FADE_S;
+    expect(options.duration).toBeCloseTo(total * 1000);
+    const at = (t: number) => t / total;
+    const want = [
+      { t: 0, transform: "translateX(0px)", opacity: 1 },
+      { t: 5, transform: "translateX(0px)", opacity: 1, easing: "steps(6, start)" },
+      { t: 5 + FADE_S, transform: "translateX(0px)", opacity: 0 },
+      // While it's dark the tape moves on a page.
+      { t: 5 + FADE_S, transform: "translateX(-494px)", opacity: 0, easing: "steps(6, start)" },
+      { t: 5 + 2 * FADE_S, transform: "translateX(-494px)", opacity: 1 },
+      {
+        t: 12 + 2 * FADE_S,
+        transform: "translateX(-494px)",
+        opacity: 1,
+        easing: "steps(6, start)",
+      },
+      // The last page fades out; then the channel ends.
+      { t: total, transform: "translateX(-494px)", opacity: 0 },
+    ];
+    expect(keyframes).toHaveLength(want.length);
+    want.forEach(({ t, ...props }, i) => {
+      expect(keyframes[i]).toMatchObject(props);
+      expect(keyframes[i]?.offset).toBeCloseTo(at(t));
+      if (!props.easing) expect(keyframes[i]?.easing).toBeUndefined();
+    });
+  });
+
+  it("changes pages with a cut and never fades with reduced motion", () => {
+    const pages = [
+      { start: 0, hold: 5 },
+      { start: 247, hold: 6 },
+    ];
+    const { keyframes, options } = channelPages(pages, 2, true);
+    expect(options.duration).toBe(11_000);
+    expect(keyframes.every((k) => k.opacity === 1 && k.easing === undefined)).toBe(true);
+    expect(keyframes.map((k) => [k.offset, k.transform])).toEqual([
+      [0, "translateX(0px)"],
+      [5 / 11, "translateX(0px)"],
+      [5 / 11, "translateX(-494px)"],
+      [1, "translateX(-494px)"],
+    ]);
   });
 
   it("travels until the tape's end reaches the right edge, never past it", () => {

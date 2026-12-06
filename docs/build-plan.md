@@ -6,7 +6,7 @@ The MVP is the end of phase 7: a full-color LED board you can leave on your scre
 
 **Re-planned 2026-12-05** around the card board (ADRs 0017–0020): phases 4–12 below replace the old phases 4–10. The GitHub milestones were re-sorted to match the same day.
 
-**Status (2026-12-05):** Phases 0–3 are done. Current phase: **Phase 4**.
+**Status (2026-12-06):** Phases 0–5 are done. Current phase: **Phase 6**.
 
 ## Phase 0 — Project setup (1–2 days)
 

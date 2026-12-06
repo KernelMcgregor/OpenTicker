@@ -33,6 +33,7 @@ import {
   layoutCard,
   newsPage,
   newsPageCard,
+  pageHold,
 } from "./cards";
 
 const ctx = (rows: 16 | 32, width = 256): CardContext => ({
@@ -197,6 +198,25 @@ describe("matches the news pictures, LED for LED", () => {
     const fb = new Framebuffer(cols, rows);
     headlineSpecimen(fb, rows, i);
     expect(mismatches(fb, await decodePng(ref))).toEqual([]);
+  });
+});
+
+describe("page hold", () => {
+  it("is 5 s, plus 1 s per whole 40 characters, at most 9 s", () => {
+    expect(pageHold("")).toBe(5);
+    expect(pageHold("x".repeat(39))).toBe(5);
+    expect(pageHold("x".repeat(40))).toBe(6);
+    expect(pageHold("x".repeat(119))).toBe(7);
+    expect(pageHold("x".repeat(160))).toBe(9);
+    expect(pageHold("x".repeat(1000))).toBe(9);
+  });
+
+  it("is set on a headline page from its capped title, and on no other card", () => {
+    const ctx = { rows: 32, ladder, now: SAMPLE_NOW, width: 300 } as const;
+    const headline = SAMPLE_HEADLINES[0] as TickerItem & { kind: "headline" };
+    expect(layoutCard(headline, ctx)?.hold).toBe(pageHold(headline.title));
+    expect(layoutCard({ ...headline, title: "x ".repeat(500) }, ctx)?.hold).toBe(9);
+    expect(layoutCard(SAMPLE_CLOCKS[0] as TickerItem, ctx)?.hold).toBeUndefined();
   });
 });
 
