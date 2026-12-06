@@ -186,7 +186,10 @@ fn a_new_built_in_module_is_added_to_an_existing_file_once() {
     assert_eq!(headlines.config["feeds"][0]["tag"], "TOP");
     // Clocks is left as the user had it.
     assert!(added.module("clocks").unwrap().config.is_null());
-    assert_eq!(added.offered_modules, ["clocks", "rss-headlines"]);
+    assert_eq!(
+        added.offered_modules,
+        ["clocks", "rss-headlines", "espn-scores"]
+    );
     assert_eq!(
         Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap(),
         added

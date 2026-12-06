@@ -63,7 +63,7 @@ fn items(values: Vec<serde_json::Value>, next: Option<f64>) -> PluginResult {
 #[test]
 fn loads_the_built_in_plugins() {
     let ids: Vec<String> = built_in().iter().map(|p| p.id.clone()).collect();
-    assert_eq!(ids, ["clocks", "rss-headlines"]);
+    assert_eq!(ids, ["clocks", "rss-headlines", "espn-scores"]);
 }
 
 #[tokio::test]

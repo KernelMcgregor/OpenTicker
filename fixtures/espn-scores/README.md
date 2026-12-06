@@ -2,7 +2,7 @@
 
 Saved real responses for `plugins/espn-scores`, one file per case, named `<case>-<yyyy-mm-dd>.<ext>`. Record with `pnpm fixtures:record espn-scores`; never edit a response by hand except to remove personal data. Keep old shapes when a source changes (`fix-source-adapter` skill).
 
-Every file is one ESPN scoreboard (`site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard`). A `-scoreboard` case is the default (today's) board; a `-yyyymmdd` case is one day (`?dates=yyyymmdd`). Recording needs `plugins/espn-scores/plugin.json` (#41).
+Every file is one ESPN scoreboard (`site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard`). A `-scoreboard` case is the default (today's) board; a `-yyyymmdd` case is one day (`?dates=yyyymmdd`).
 
 A `-scoreboard` case holds whatever is on when it's run. Re-running `cases.json` on another day records different games under the same names.
 
