@@ -227,7 +227,8 @@ type TickerItem = {
       statusLabel?: string;   // not played as scheduled: "PPD", "CANC", "SUSP", "FFT", "ABD" (ADR 0030)
       broadcast?: string }    // one short TV network: "CBS"
   | { kind: "quote"; symbol: string; price: number; change: number; changePct: number; marketState: string;
-      name?: string; marketCap?: number; logo?: string; rank?: number }
+      name?: string; marketCap?: number; logo?: string; rank?: number;
+      crypto?: boolean }      // a coin: its card shows the name and 24H, no rank
   | { kind: "headline"; feed: string; title: string; age?: string;
       category?: "top" | "world" | "us" | "politics" | "business" | "tech" | "sports" | "unknown" }   // a name this version doesn't know reads as "unknown"
   | { kind: "weather"; place: string; temp: number; unit: "F" | "C"; icon: Icon; hi?: number; lo?: number }

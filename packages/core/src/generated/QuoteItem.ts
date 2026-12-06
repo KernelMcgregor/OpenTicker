@@ -23,4 +23,8 @@ logo?: string,
 /**
  * Position in the user's watchlist, for ordering.
  */
-rank?: number, };
+rank?: number, 
+/**
+ * A coin: its card shows the name and `24H` instead of a rank (`docs/design.md`, Crypto).
+ */
+crypto?: boolean, };
