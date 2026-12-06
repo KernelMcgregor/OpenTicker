@@ -345,6 +345,16 @@ describe("ChannelView", () => {
     await expect.poll(() => slideOf(box)).toBeDefined();
   });
 
+  it("goes on from where a channel removed while it plays sat, not from the first", async () => {
+    const box = board("removed", 32, [TIMES, NEWS, GAMES]);
+    (await endChannel(box)).finish();
+    await expect.poll(() => itemAtLed(box, 20, 16)?.id).toBe(NEWS.items[0]?.id);
+    view?.setChannels([TIMES, GAMES], SAMPLE_NOW);
+    await expect.poll(() => slideOf(box)).toBeDefined();
+    slideOf(box)?.finish();
+    await expect.poll(() => itemAtLed(box, 40, 16)?.kind).toBe("game");
+  });
+
   it("holds while paused and goes on from the same place", async () => {
     const box = board("pause", 32, [NEWS]);
     view?.setPaused(false);
