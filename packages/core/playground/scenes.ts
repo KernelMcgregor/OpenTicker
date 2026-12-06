@@ -18,6 +18,13 @@ import {
   SAMPLE_GAMES,
 } from "../src/testing/games";
 import {
+  EDGE_QUOTES,
+  MSFT_DOWN,
+  type QuoteItem,
+  SAMPLE_COINS,
+  SAMPLE_STOCKS,
+} from "../src/testing/quotes";
+import {
   cardsSpecimen,
   compactSpecimen,
   gamesSpecimen,
@@ -26,6 +33,7 @@ import {
   ladderSpecimen,
   newsSpecimen,
   paletteSpecimen,
+  quotesSpecimen,
   SAMPLE_NOW,
   timesSpecimen,
 } from "../src/testing/specimens";
@@ -343,6 +351,26 @@ export const SCENES: readonly Scene[] = [
         height: rows * 3,
         style: flat,
         specimen: (fb) => gamesSpecimen(fb, rows as 16 | 32, games as readonly GameItem[]),
+      }),
+    ),
+  ),
+  // The quote cards (#52) on both boards, as docs/design-refs/cards/stock.png and crypto.png show
+  // them: up, down, coins, and the edge cases (no rank or cap, unchanged, a two-digit rank and a
+  // six-figure price).
+  ...[32, 16].flatMap((rows) =>
+    [
+      ["", [SAMPLE_STOCKS[0], MSFT_DOWN, SAMPLE_STOCKS[1]]],
+      ["-crypto", SAMPLE_COINS.slice(0, 3)],
+      ["-crypto-2", SAMPLE_COINS.slice(3)],
+      ["-edge", EDGE_QUOTES],
+    ].map(
+      ([suffix, quotes]): Scene => ({
+        name: `card-quotes-${rows}${suffix}`,
+        rows: rows as 16 | 32,
+        width: 1248,
+        height: rows * 3,
+        style: flat,
+        specimen: (fb) => quotesSpecimen(fb, rows as 16 | 32, quotes as readonly QuoteItem[]),
       }),
     ),
   ),

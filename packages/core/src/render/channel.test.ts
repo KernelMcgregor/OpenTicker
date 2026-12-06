@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
+import stocks16Board from "../../../../docs/design-refs/board/board-cards-16-stocks.png?inline";
 import times16Board from "../../../../docs/design-refs/board/board-cards-16-times.png?inline";
+import crypto32Board from "../../../../docs/design-refs/board/board-cards-32-crypto.png?inline";
 import news32Board from "../../../../docs/design-refs/board/board-cards-32-news.png?inline";
+import stocks32Board from "../../../../docs/design-refs/board/board-cards-32-stocks.png?inline";
 import times32Board from "../../../../docs/design-refs/board/board-cards-32-times.png?inline";
 import { Framebuffer, type Rgb } from "../led/framebuffer";
 import { COLORS } from "../led/palette";
 import { NCAAF_FINAL, NFL_LIVE, NHL_LIVE } from "../testing/games";
 import { decodePng, mismatches, type Pixels } from "../testing/png";
+import { AAPL, MSFT_DOWN, SAMPLE_COINS, SAMPLE_STOCKS } from "../testing/quotes";
 import {
   LADDER as ladder,
   SAMPLE_CLOCKS,
@@ -18,6 +22,7 @@ import {
   CARD_GAP,
   type Channel,
   CONTENT_GAP,
+  changedFlashes,
   channelPages,
   channelProgram,
   channelScroll,
@@ -50,6 +55,20 @@ const NEWS: Channel = {
   short: "NEWS",
   color: COLORS.text,
   items: SAMPLE_HEADLINES,
+};
+const STOCKS: Channel = {
+  key: "stocks",
+  label: "STOCKS",
+  short: "MKT",
+  color: COLORS.up,
+  items: SAMPLE_STOCKS,
+};
+const CRYPTO: Channel = {
+  key: "crypto",
+  label: "CRYPTO",
+  short: "CRY",
+  color: [247, 147, 26],
+  items: SAMPLE_COINS,
 };
 
 /**
@@ -100,6 +119,30 @@ describe("drawSideLabel", () => {
     const ref = await boardLeds(times16Board, 16);
     expect(mismatches(frame(ref.width, TIMES, 16), ref)).toEqual([]);
   });
+
+  // The quote cards' logo boxes are left out: the mockup's tiles have brand colors the item lacks.
+  const logoBoxes = (channel: Channel, rows: 16 | 32, width: number) => {
+    const left = sideWidth(rows) + CONTENT_GAP;
+    const tape = layoutTape(channel, { rows, ladder, now: SAMPLE_NOW, width: width - left });
+    return (tape?.spans ?? []).map((span): [number, number, number, number] => {
+      const rank = span.item.kind === "quote" && span.item.rank && !span.item.crypto;
+      if (rows === 16) return [left + span.start + 1, 1, 14, 14];
+      return [left + span.start + (rank ? 17 : 1), 4, 24, 24];
+    });
+  };
+
+  it.each([
+    ["STOCKS", 32, STOCKS, stocks32Board],
+    ["CRYPTO", 32, CRYPTO, crypto32Board],
+    ["STOCKS", 16, STOCKS, stocks16Board],
+  ] as const)(
+    "matches the %s board on %s rows, LED for LED, the logos aside",
+    async (_, rows, channel, board) => {
+      const ref = await boardLeds(board, rows);
+      const skip = logoBoxes(channel, rows, ref.width);
+      expect(mismatches(frame(ref.width, channel, rows), ref, skip)).toEqual([]);
+    },
+  );
 
   it("matches the NEWS label in white", async () => {
     const ref = await boardLeds(news32Board, 32);
@@ -196,6 +239,38 @@ describe("layoutTape", () => {
     const tape = layoutTape({ ...NEWS, stale: new Set([first]) }, { ...ctx, width: 240 });
     expect(tape?.spans[0]).toMatchObject({ start: 0, end: 240 });
     expect(tape?.fb.get(238, 1)).toEqual(COLORS.muted);
+  });
+});
+
+describe("flashes", () => {
+  const ctx = { rows: 32 as const, ladder, now: SAMPLE_NOW, width: 300 };
+  const tape = (items: TickerItem[]) => {
+    const t = layoutTape({ ...STOCKS, items }, ctx);
+    if (!t) throw new Error("empty");
+    return t;
+  };
+
+  it("puts each card's flashing values on the tape, keyed by item", () => {
+    const t = tape([AAPL, MSFT_DOWN]);
+    const second = t.spans[1]?.start ?? 0;
+    expect(t.flashes.map((f) => [f.key, f.value])).toEqual([
+      ["quote:AAPL#0", "$232.63"],
+      ["quote:MSFT#0", "$426.19"],
+    ]);
+    expect(t.flashes[1]?.x).toBe(second + 45);
+    expect(tape(SAMPLE_CLOCKS as TickerItem[]).flashes).toEqual([]);
+  });
+
+  it("flashes only the values that changed, on items that were there before", () => {
+    const before = tape([AAPL, MSFT_DOWN]);
+    const moved = { ...MSFT_DOWN, price: 427.5 };
+    const added = { ...AAPL, id: "quote:NEW" };
+    const after = tape([AAPL, moved, added]);
+    expect(changedFlashes(before, after).map((f) => [f.key, f.value])).toEqual([
+      ["quote:MSFT#0", "$427.50"],
+    ]);
+    // A move too small to show isn't a change on the board.
+    expect(changedFlashes(before, tape([{ ...AAPL, price: 232.631 }, MSFT_DOWN]))).toEqual([]);
   });
 });
 
