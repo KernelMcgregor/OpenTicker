@@ -6,7 +6,7 @@ import { Compositor } from "../led/compositor";
 import { COLORS } from "../led/palette";
 import { LADDER, SAMPLE_CLOCKS, SAMPLE_HEADLINES, SAMPLE_NOW } from "../testing/specimens";
 import type { TickerItem } from "../types";
-import { pageHold } from "./cards";
+import { newsPage, pageHold } from "./cards";
 import { type Channel, FADE_S, FIRST_HOLD_S, SHORT_HOLD_S, SLIDE_S } from "./channel";
 import { ChannelView } from "./channel-view";
 
@@ -41,7 +41,7 @@ const EMPTY: Channel = {
 };
 
 /** How long NEWS holds its two pages. */
-const title = (i: number) => String((NEWS.items[i] as { title: string }).title).toUpperCase();
+const title = (i: number) => newsPage(NEWS.items[i] as TickerItem & { kind: "headline" }).title;
 const HOLD_1 = pageHold(title(0));
 const HOLD_2 = pageHold(title(1));
 

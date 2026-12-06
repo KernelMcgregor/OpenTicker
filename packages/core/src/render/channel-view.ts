@@ -45,9 +45,10 @@ interface Slot {
  * Plays channels on the board (docs/design.md, Looks: Cards): each channel's cards hold, scroll
  * once, stop with the last card at the right edge and hold, then the whole board slides up to the
  * next channel. A channel of pages (headlines) shows one page at a time, held, then faded to the
- * next (News pages); after the last one fades, the board slides up. A channel is laid out into a tape once, when its items change or its clocks turn,
- * and painted into canvas tiles; every move is a Web Animation in whole-LED steps, so no
- * JavaScript runs per frame (like `TapeView`, #135). Empty channels are skipped.
+ * next (News pages); after the last one fades, the board slides up. A channel is laid out into
+ * a tape once, when its items change or its clocks turn, and painted into canvas tiles; every
+ * move is a Web Animation in whole-LED steps, so no JavaScript runs per frame (like `TapeView`,
+ * #135). Empty channels are skipped.
  */
 export class ChannelView {
   /** The whole LEDs that fit the window; it clips the board, so no partial LED shows. */
@@ -388,7 +389,8 @@ export class ChannelView {
       left: "0",
       top: "0",
       display: "flex",
-      willChange: "transform",
+      // Pages fade by opacity: on the compositor from the start, not from the first fade.
+      willChange: "transform, opacity",
     });
     tape.append(...tileCanvases(laid.program.tape.fb.cols, this.rows, g));
     let grid: HTMLDivElement | undefined;

@@ -150,7 +150,7 @@ export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | un
     const stale = channel.stale?.has(item) === true;
     // A stale page is laid out narrower, so the page and its mark still fill the width exactly.
     if (stale && card.hold !== undefined)
-      card = layoutCard(item, { ...cardCtx, width: width - mark });
+      card = layoutCard(item, { ...cardCtx, width: Math.max(1, width - mark) });
     if (!card) continue;
     const w = card.width + (stale ? mark : 0);
     const at = placed.length > 0 ? x + CARD_GAP : 0;
