@@ -217,8 +217,10 @@ type TickerItem = {
       clock?: string; period?: string; detail?: string;   // "2nd & 5 at DET 14"
       possession?: "home" | "away"; bases?: [boolean, boolean, boolean];
       outs?: number; line?: { spread?: string; total?: number; provider?: string };
-      winProb?: { home: number; away: number; source: "kalshi" | "polymarket" } }
-  | { kind: "quote"; symbol: string; price: number; change: number; changePct: number; marketState: string }
+      winProb?: { home: number; away: number; source: "kalshi" | "polymarket" };
+      overtime?: boolean }
+  | { kind: "quote"; symbol: string; price: number; change: number; changePct: number; marketState: string;
+      name?: string; marketCap?: number; logo?: string; rank?: number }
   | { kind: "headline"; feed: string; title: string; age?: string;
       category?: "top" | "world" | "us" | "politics" | "business" | "tech" | "sports" | "unknown" }   // a name this version doesn't know reads as "unknown"
   | { kind: "weather"; place: string; temp: number; unit: "F" | "C"; icon: Icon; hi?: number; lo?: number }
@@ -234,10 +236,14 @@ type Team = {
   name: string;          // "Giants"
   score?: number;
   color?: string;        // "#rrggbb", accent in the clean style
+  alternateColor?: string; // "#rrggbb", secondary color
+  logo?: string;         // team logo URL, http(s) only
+  record?: string;       // win-loss record so far, e.g. "9-3"
+  rank?: number;         // current poll or standings rank, e.g. AP Top 25
 };
 ```
 
-`updatedAt` is milliseconds since the Unix epoch. A weather item's `icon` (and a text item's optional one, not drawn yet: #173) is an `Icon`: `sun`, `moon`, `cloud`, `partly-cloudy`, `rain`, `snow`, `storm` or `fog`, the renderer's pixel sprites, generated as a TS union (ADR 0016). Any other name reads as `unknown` and draws no icon. These types are defined once in Rust (`apps/desktop/src-tauri/src/model/`) and generated into `packages/core/src/generated/` (ADR 0010); the shapes above are what they generate.
+`updatedAt` is milliseconds since the Unix epoch. A weather item's `icon` (and a text item's optional one, not drawn yet: #173) is an `Icon`: `sun`, `moon`, `cloud`, `partly-cloudy`, `rain`, `snow`, `storm` or `fog`, the renderer's pixel sprites, generated as a TS union (ADR 0016). Any other name reads as `unknown` and draws no icon. A quote's `logo` is either a URL or a key into `docs/logos.md`. These types are defined once in Rust (`apps/desktop/src-tauri/src/model/`) and generated into `packages/core/src/generated/` (ADR 0010); the shapes above are what they generate.
 
 New kinds can be added later; unknown kinds fall back to a `text` rendering so old versions never crash: the core turns an item of a kind it doesn't know into a `text` item from its first `title`, `text`, `label`, `name` or `headline` field (or drops it, if there is none), item by item, for plugin output and the cache alike.
 
