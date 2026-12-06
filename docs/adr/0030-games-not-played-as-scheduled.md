@@ -22,4 +22,6 @@ Two ways were open:
 ## Consequences
 - A followed team's postponed or canceled game shows on the board instead of disappearing.
 - A plugin that knows nothing of the label still works; the renderer draws any short label it's given (capped at 5 characters), so other sources can use their own.
+- A labelled game is neither live nor a game today for the adaptive refresh: a postponed game's old start time or a suspended game's `in` state never holds the 15 s pace.
+- Game events (#47) must not raise `game_final` or `score_changed` for a labelled game, whatever its state.
 - A suspended game's score so far isn't shown. If that's wanted later, it's a card change for `SUSP`, not a model change.
