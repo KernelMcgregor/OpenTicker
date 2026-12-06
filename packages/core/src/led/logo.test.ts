@@ -1,10 +1,10 @@
 // ledLogo on synthetic images only: real logos are trademarks and never enter the repo
 // (docs/logos.md, "Rules").
 import { describe, expect, it } from "vitest";
-import { ledSafe, parseHex } from "./color";
 import type { Rgb } from "./framebuffer";
 import type { LedImage, RgbaImage } from "./image";
 import { LOGO_COLORS, ledLogo, NEAR_BLACK_LIFT } from "./logo";
+import { ledSafe, parseHex } from "./palette";
 
 /** An image from a function of (x, y) to RGBA. */
 function image(width: number, height: number, px: (x: number, y: number) => number[]): RgbaImage {

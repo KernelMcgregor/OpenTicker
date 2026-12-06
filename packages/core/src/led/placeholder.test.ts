@@ -4,8 +4,8 @@ import font5x7 from "../../../../assets/fonts/5x7.bdf?raw";
 import font6x10 from "../../../../assets/fonts/6x10.bdf?raw";
 import font9x15 from "../../../../assets/fonts/9x15.bdf?raw";
 import { parseBdf } from "./bdf";
-import { ledSafe, parseHex } from "./color";
 import { Framebuffer } from "./framebuffer";
+import { ledSafe, parseHex } from "./palette";
 import { drawBadge, drawTile, type PlaceholderFonts } from "./placeholder";
 
 const fonts: PlaceholderFonts = {
