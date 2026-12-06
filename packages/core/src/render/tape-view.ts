@@ -12,17 +12,24 @@ export const MAX_TILE_PX = 8192;
  */
 export const MAX_TAPE_BYTES = 96 * 1024 * 1024;
 
-/** How the strip sits in its window, in whole device pixels (ADR 0003). */
+/**
+ * How the strip sits in its window, in whole device pixels (ADR 0003). Only whole LEDs show, and
+ * what's left over is an even margin around them (spec 1.1.3): under one LED across, under a pixel
+ * per row down. A window resized to any size never shows a partial LED column or row.
+ */
 export interface TapeGeometry {
   /** LED pitch in device pixels: a whole number, so every scroll step is exactly one LED. */
   readonly devPitch: number;
-  /** LEDs across the window, counting a partial one at the right edge. */
+  /** Whole LEDs across the window (at least 1). */
   readonly viewCols: number;
   /** The tape's height in device pixels (`rows` x `devPitch`). */
   readonly canvasHeight: number;
   /** The tape's height in CSS pixels, and its top, centring it vertically in the window. */
   readonly cssHeight: number;
   readonly cssTop: number;
+  /** The visible LEDs' width in CSS pixels (`viewCols` LEDs), and their left, centring them. */
+  readonly cssWidth: number;
+  readonly cssLeft: number;
   /** One LED in CSS pixels: the scroll step. */
   readonly stepCss: number;
   /** The device-pixel ratio used (a bad one counts as 1). */
@@ -39,13 +46,19 @@ export function tapeGeometry(
   const ratio = dpr > 0 ? dpr : 1;
   const devPitch = Math.max(1, Math.floor((cssHeight * ratio) / rows));
   const canvasHeight = rows * devPitch;
+  const viewCols = Math.max(1, Math.floor((cssWidth * ratio) / devPitch));
+  const viewWidth = viewCols * devPitch;
+  // Centred on a whole device pixel, or every row and column would blur.
+  const margin = (size: number, used: number) =>
+    Math.max(0, Math.floor((size * ratio - used) / 2)) / ratio;
   return {
     devPitch,
-    viewCols: Math.max(1, Math.ceil((cssWidth * ratio) / devPitch)),
+    viewCols,
     canvasHeight,
     cssHeight: canvasHeight / ratio,
-    // Centred on a whole device pixel, or every row would blur.
-    cssTop: Math.max(0, Math.floor((cssHeight * ratio - canvasHeight) / 2)) / ratio,
+    cssTop: margin(cssHeight, canvasHeight),
+    cssWidth: viewWidth / ratio,
+    cssLeft: margin(cssWidth, viewWidth),
     stepCss: devPitch / ratio,
     ratio,
   };
@@ -102,6 +115,8 @@ export function scrollAnimation(period: number, stepCss: number, speed: number) 
  * this cut a scrolling strip from ~24% to ~9% of a core against a redraw-every-step loop (#135).
  */
 export class TapeView {
+  /** The whole LEDs that fit the window; it clips the tape, so no partial LED shows. */
+  private readonly viewport: HTMLDivElement;
   private readonly wrapper: HTMLDivElement;
   private animation: Animation | undefined;
   private canvases: HTMLCanvasElement[] = [];
@@ -121,14 +136,18 @@ export class TapeView {
     private style: LedStyle = DEFAULT_LED_STYLE,
   ) {
     this.compositor = makeCompositor();
+    this.viewport = document.createElement("div");
+    Object.assign(this.viewport.style, { position: "absolute", overflow: "hidden" });
     this.wrapper = document.createElement("div");
     Object.assign(this.wrapper.style, {
       position: "absolute",
       left: "0",
+      top: "0",
       display: "flex",
       willChange: "transform",
     });
-    container.append(this.wrapper);
+    this.viewport.append(this.wrapper);
+    container.append(this.viewport);
   }
 
   /**
@@ -150,7 +169,12 @@ export class TapeView {
     );
     this.strip.layout(g.viewCols, items, now, stale);
     this.stepCss = g.stepCss;
-    this.wrapper.style.top = `${g.cssTop}px`;
+    Object.assign(this.viewport.style, {
+      left: `${g.cssLeft}px`,
+      top: `${g.cssTop}px`,
+      width: `${g.cssWidth}px`,
+      height: `${g.cssHeight}px`,
+    });
     const board = this.strip.board;
     const pitch = renderPitch(board.cols, board.rows, g.devPitch);
     this.canvases = tiles(board.cols, pitch).map(({ start, cols }) => {
@@ -179,8 +203,10 @@ export class TapeView {
    * from its laid-out box, which includes the scroll transform, so it's right mid-scroll.
    */
   itemAt(clientX: number, clientY: number): TickerItem | null {
+    const view = this.viewport.getBoundingClientRect();
+    if (clientX < view.left || clientX >= view.right) return null;
+    if (clientY < view.top || clientY >= view.bottom) return null;
     const box = this.wrapper.getBoundingClientRect();
-    if (clientY < box.top || clientY >= box.bottom) return null;
     return this.strip.itemAt(Math.floor((clientX - box.left) / this.stepCss));
   }
 
@@ -206,7 +232,7 @@ export class TapeView {
   dispose(): void {
     this.animation?.cancel();
     this.animation = undefined;
-    this.wrapper.remove();
+    this.viewport.remove();
     this.canvases = [];
   }
 

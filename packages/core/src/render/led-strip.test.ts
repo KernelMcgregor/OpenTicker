@@ -27,9 +27,32 @@ describe("tapeGeometry", () => {
     }
   });
 
-  it("counts the partial LED at the right edge", () => {
-    // 64 px at 16 rows, dpr 1: pitch 4; 961 px is 240.25 LEDs, so 241 columns.
-    expect(tapeGeometry(961, 64, 1, 16)).toMatchObject({ devPitch: 4, viewCols: 241 });
+  it("shows only whole LEDs across, centred, at every scale and odd width", () => {
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      for (const width of [120, 487, 960, 961, 1439, 1920]) {
+        const g = tapeGeometry(width, 101, dpr, 32);
+        const at = `${width}px @${dpr}`;
+        // Whole LEDs only, and never a whole one left out: the margin is under one LED.
+        expect(g.cssWidth * dpr, at).toBeCloseTo(g.viewCols * g.devPitch);
+        expect(g.cssWidth, at).toBeLessThanOrEqual(width + 1e-9);
+        expect((width - g.cssWidth) * dpr, at).toBeLessThan(g.devPitch);
+        // Centred to within a device pixel, on a whole one.
+        expect(Number.isInteger(Math.round(g.cssLeft * dpr * 1e6) / 1e6), at).toBe(true);
+        expect(Math.abs(g.cssLeft - (width - g.cssWidth) / 2) * dpr, at).toBeLessThan(1);
+      }
+    }
+  });
+
+  it("leaves out the partial LED at the right edge", () => {
+    // 64 px at 16 rows, dpr 1: pitch 4; 961 px is 240.25 LEDs, so 240 columns, 1 px spare.
+    expect(tapeGeometry(961, 64, 1, 16)).toMatchObject({
+      devPitch: 4,
+      viewCols: 240,
+      cssWidth: 960,
+      cssLeft: 0,
+    });
+    // 963 px: 3 px spare, so the LEDs start 1 px in.
+    expect(tapeGeometry(963, 64, 1, 16)).toMatchObject({ viewCols: 240, cssLeft: 1 });
   });
 
   it("survives a tiny or empty window", () => {

@@ -1,5 +1,6 @@
 // TapeView in a real browser: tiles are whole device pixels, and the scroll is one animation.
 import { describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
 import font9x15 from "../../../../assets/fonts/9x15.bdf?raw";
 import { DEMO_ITEMS, GOLDEN_NOW } from "../../playground/scenes";
 import { parseBdf } from "../led/bdf";
@@ -87,5 +88,47 @@ describe("TapeView", () => {
     }
     expect(found).toBe(true);
     expect(Number(animation.currentTime)).toBeGreaterThan(0);
+  });
+
+  it("shows only whole LEDs in an off-grid window (golden)", async () => {
+    document.body.style.margin = "0";
+    // 488 x 101 at 32 rows: a 3 px pitch, so 162 columns (486 px) and 96 rows (96 px), with
+    // 2 px and 5 px left over. Only whole LEDs show, centred on whole pixels; the rest is margin.
+    const box = document.createElement("div");
+    box.dataset.testid = "tape-off-grid";
+    Object.assign(box.style, {
+      position: "relative",
+      width: "488px",
+      height: "101px",
+      overflow: "hidden",
+      background: "#000",
+    });
+    document.body.replaceChildren(box);
+    const view = new TapeView(box, new LedStrip(parseBdf(font9x15), 32), compositor);
+    view.layout(DEMO_ITEMS, GOLDEN_NOW);
+    view.setPaused(true);
+    const [animation] = box.getAnimations({ subtree: true });
+    if (animation) animation.currentTime = 0;
+
+    const dpr = window.devicePixelRatio;
+    const pitch = Math.floor((101 * dpr) / 32);
+    const viewport = box.firstElementChild as HTMLElement;
+    const shown = viewport.getBoundingClientRect();
+    const outer = box.getBoundingClientRect();
+    const cols = (shown.width * dpr) / pitch;
+    expect(Number.isInteger(Math.round(cols * 1e6) / 1e6)).toBe(true);
+    expect((shown.height * dpr) / pitch).toBeCloseTo(32);
+    // Under one LED spare across, under a pixel per row down (one more would raise the pitch);
+    // split evenly to within a device pixel.
+    expect((outer.width - shown.width) * dpr).toBeLessThan(pitch);
+    expect((outer.height - shown.height) * dpr).toBeLessThan(32);
+    const left = (shown.left - outer.left) * dpr;
+    const right = (outer.right - shown.right) * dpr;
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+    // The margin is no item: a click there hits nothing.
+    expect(view.itemAt(outer.left + 0.5, outer.top + 50)).toBeNull();
+    expect(view.itemAt(shown.left + 1, outer.top + 50)).not.toBeNull();
+
+    await expect.element(page.getByTestId("tape-off-grid")).toMatchScreenshot("tape-off-grid");
   });
 });
