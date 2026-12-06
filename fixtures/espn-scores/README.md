@@ -10,10 +10,10 @@ A `-scoreboard` case holds whatever is on when it's run. Re-running `cases.json`
 
 | File | League | States | Worth testing | Status | Recorded |
 | --- | --- | --- | --- | --- | --- |
-| `nfl-scoreboard-2026-12-06.json` | NFL | in 7, pre 6, post 1 | Week 13, early games live: a `situation` (down, distance, possession) on all 7; odds on the pre games | 200 | 2026-12-06 |
+| `nfl-scoreboard-2026-12-06.json` | NFL | in 7, pre 6, post 1 | Week 13, early games live: a `situation` (down, distance, possession) on all 7, one in a timeout with `down: -1` and no down-distance text; odds on the pre games | 200 | 2026-12-06 |
 | `nfl-20261129-2026-12-06.json` | NFL | post 10 | One `Final/OT` | 200 | 2026-12-06 |
 | `ncaaf-scoreboard-2026-12-06.json` | NCAAF | post 4 | Conference championships, all with ranked teams | 200 | 2026-12-06 |
-| `ncaaf-20261128-2026-12-06.json` | NCAAF | post 53 | Rivalry week: two `Final/2OT`, 18 ranked teams; the largest file (860 KB) | 200 | 2026-12-06 |
+| `ncaaf-20261128-2026-12-06.json` | NCAAF | post 53 | Rivalry week: two `Final/2OT`, 18 ranked teams; the largest file (about 880 kB) | 200 | 2026-12-06 |
 | `ncaaf-20261212-2026-12-06.json` | NCAAF | pre 1 | Army–Navy, with odds | 200 | 2026-12-06 |
 | `nba-scoreboard-2026-12-06.json` | NBA | pre 7 | Odds on all 7 | 200 | 2026-12-06 |
 | `nba-20261123-2026-12-06.json` | NBA | post 10 | One `Final/OT` | 200 | 2026-12-06 |
