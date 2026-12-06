@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use crate::cache::{Cache, now_ms};
+use crate::events::{EventSink, GameEvents};
 use crate::logos::{self, Logos};
 use crate::model::config::{Config, RefreshSpeed};
 use crate::model::manifest::PluginManifest;
@@ -101,18 +102,32 @@ pub struct Core {
 }
 
 impl Core {
-    /// Builds the core. Its logo worker waits for [`start_logos`](Self::start_logos).
-    pub fn new(cache: Arc<Cache>, http: Arc<HttpClient>, dispatch: Dispatch, sink: Sink) -> Self {
+    /// Builds the core. Its logo worker waits for [`start_logos`](Self::start_logos). Game events
+    /// found in an update go to `events` right after the update goes to `sink`.
+    pub fn new(
+        cache: Arc<Cache>,
+        http: Arc<HttpClient>,
+        dispatch: Dispatch,
+        sink: Sink,
+        events: EventSink,
+    ) -> Self {
         let plugins: Arc<[Arc<PluginManifest>]> = plugins::built_in().into();
         let logos = Logos::new(Arc::clone(&http), Arc::clone(&cache));
-        // New items queue their logos for prefetching, on their source's declared hosts.
+        // New items queue their logos for prefetching, on their source's declared hosts, and are
+        // compared with their previous versions for game events (#47).
         let sink: Sink = {
             let (plugins, logos) = (Arc::clone(&plugins), Arc::clone(&logos));
+            let games = Mutex::new(GameEvents::default());
             Arc::new(move |update: Update| {
                 if let Some(plugin) = plugins.iter().find(|p| p.id == update.source) {
                     logos.prefetch(&update.items, &hosts(plugin));
                 }
+                let found = games
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .observe(&update);
                 sink(update);
+                found.into_iter().for_each(|event| events(event));
             })
         };
         Core {
@@ -382,7 +397,13 @@ mod tests {
             let _ = utx.send(update);
         });
         let http = Arc::new(HttpClient::with_timeout(Duration::from_secs(1)).unwrap());
-        let core = Core::new(Arc::new(Cache::in_memory()), http, dispatch, sink);
+        let core = Core::new(
+            Arc::new(Cache::in_memory()),
+            http,
+            dispatch,
+            sink,
+            Arc::new(|_| {}),
+        );
         (Arc::new(core), rx, urx)
     }
 
@@ -621,5 +642,87 @@ mod tests {
         state.set_config(live);
         tokio::time::sleep(Duration::from_secs(33 * 60)).await;
         assert!(requests.try_recv().is_ok());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn game_events_come_from_refreshes_right_after_their_items() {
+        use crate::events::tests::game;
+        use crate::model::item::GameState::{In, Post};
+        use crate::plugins::contract::{FetchedItems, PluginResult};
+
+        // Updates and events go to one log, in the order the core sends them.
+        let log = Arc::new(Mutex::new(Vec::<String>::new()));
+        let events: EventSink = {
+            let log = Arc::clone(&log);
+            Arc::new(move |event| {
+                let kind = serde_json::to_value(event).unwrap()["kind"].clone();
+                log.lock().unwrap().push(kind.as_str().unwrap().to_owned());
+            })
+        };
+        let (utx, mut updates) = mpsc::unbounded_channel();
+        let sink: Sink = {
+            let log = Arc::clone(&log);
+            Arc::new(move |update: Update| {
+                let tag = if update.cached { "cached" } else { "items" };
+                log.lock().unwrap().push(tag.to_owned());
+                let _ = utx.send(update);
+            })
+        };
+        let (tx, mut requests) = mpsc::unbounded_channel();
+        let tx = Mutex::new(tx);
+        let dispatch: Dispatch = Arc::new(move |request| {
+            let _ = tx.lock().unwrap().send(request);
+        });
+        let http = Arc::new(HttpClient::with_timeout(Duration::from_secs(1)).unwrap());
+        let core = Arc::new(Core::new(
+            Arc::new(Cache::in_memory()),
+            http,
+            dispatch,
+            sink,
+            events,
+        ));
+        let mut config = crate::config::defaults(&plugins::built_in());
+        config.modules.retain(|m| m.plugin == "espn-scores");
+        // Cached items from the last run: shown first, but never compared with.
+        core.cache.put_items(
+            "espn-scores",
+            &[game("espn:nfl:1", In, Some(0), Some(0))],
+            now_ms(),
+        );
+        let state = CoreState::default();
+        state.set_core(Arc::clone(&core), config);
+        state.host_ready();
+        assert!(updates.recv().await.unwrap().cached);
+
+        // Live refreshes, 15 s apart: the restart's first sees 7–0, the next 7–3, then the final.
+        let versions = [
+            game("espn:nfl:1", In, Some(7), Some(0)),
+            game("espn:nfl:1", In, Some(7), Some(3)),
+            game("espn:nfl:1", Post, Some(7), Some(3)),
+        ];
+        for version in versions {
+            let request = requests.recv().await.unwrap();
+            assert_eq!(request.plugin, "espn-scores");
+            let answered = core.bridge().result(
+                &request.request_id,
+                PluginResult::Items(FetchedItems {
+                    items: vec![serde_json::to_value(version).unwrap()],
+                    next_refresh_ms: Some(15_000.0),
+                }),
+            );
+            assert!(answered.is_ok());
+            assert_eq!(updates.recv().await.unwrap().items.len(), 1);
+        }
+        assert_eq!(
+            *log.lock().unwrap(),
+            [
+                "cached",
+                "items",
+                "items",
+                "score_changed",
+                "items",
+                "game_final"
+            ]
+        );
     }
 }

@@ -96,7 +96,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
    4. **Sportsbook board** (later). Static columns updated in place, with rotation numbers; changed values flash.
 3. **News pages.** Headlines don't scroll: each shows whole, in the largest font that fits, holds for 5 s plus 1 s per 40 characters (9 s at most), then fades (`docs/design.md`).
 4. Pauses on hover. Reduce motion (later) swaps scrolling and slides for cuts.
-5. Interruptions (later): score changes, final scores and big stock moves can briefly take over with a highlight animation. Each can be turned off.
+5. Interruptions (later): score changes, final scores and big stock moves can briefly take over with a highlight animation. Each can be turned off. The core already finds the game ones (`score_changed`, `game_final`; see "Game events" below); the queue that plays them comes in phase 8 (#62).
 
 ### 3. Render styles
 
@@ -191,7 +191,7 @@ Open Ticker is a Tauri v2 app: a Rust core does all fetching, caching and schedu
 
 ![Open Ticker architecture: sources, Rust core, two webviews](images/architecture.png)
 
-Data flows one way: sources → core (HTTP) → plugin worker (parse) → core (validate, cache) → `items:updated` → ticker (ADR 0014). Settings flow back only through the config file.
+Data flows one way: sources → core (HTTP) → plugin worker (parse) → core (validate, cache) → `items:updated` (then any `game:event`) → ticker (ADR 0014). Settings flow back only through the config file.
 
 ### Stack
 
@@ -250,6 +250,21 @@ type Team = {
 `updatedAt` is milliseconds since the Unix epoch. A weather item's `icon` (and a text item's optional one, not drawn yet: #173) is an `Icon`: `sun`, `moon`, `cloud`, `partly-cloudy`, `rain`, `snow`, `storm` or `fog`, the renderer's pixel sprites, generated as a TS union (ADR 0016). Any other name reads as `unknown` and draws no icon. A quote's `logo` is either a URL or a key into `docs/logos.md`. These types are defined once in Rust (`apps/desktop/src-tauri/src/model/`) and generated into `packages/core/src/generated/` (ADR 0010); the shapes above are what they generate.
 
 New kinds can be added later; unknown kinds fall back to a `text` rendering so old versions never crash: the core turns an item of a kind it doesn't know into a `text` item from its first `title`, `text`, `label`, `name` or `headline` field (or drops it, if there is none), item by item, for plugin output and the cache alike.
+
+### Game events
+
+The core finds two events by comparing each fetched game item with its previous version (same source, same `id`), so every plugin that returns game items gets them, with nothing in the plugin (ADR 0031). Each goes to the ticker as a `game:event` (`GameEvent` in TS), right after the `items:updated` it came from. The core sends them for every game; the interruption queue (#62) chooses which to play (a followed team's, by type) and owns turning each off.
+
+```ts
+type GameEvent =
+  | { kind: "score_changed"; item: TickerItem; side: "home" | "away"; score: number; previous: number }
+  | { kind: "game_final"; item: TickerItem };   // item: the game as it is now
+```
+
+1. `score_changed`: a side's score went above the highest seen for it in this game. `score` is its new score, `previous` that highest. A correction that lowers a score never fires, nor does the score coming back to where it was. Not before the game (a game with no score yet counts as 0–0 while `pre`) or after its final. Both sides scoring between refreshes fire one each.
+2. `game_final`: the game went from `in` to `post`. Once per game: a game seen final is remembered for a day after it was last seen, across module and page restarts (in memory, so not across an app restart). Never from `pre` straight to `post`.
+3. Neither fires for a game with a `statusLabel` (postponed, canceled, suspended…; ADR 0030), whatever its state.
+4. Nothing fires on first sight of a game, for cached items (at startup or when a module or the page restarts: they reset the source's baseline), or when the previous version had passed its `staleAfter` (the computer slept, or the source was failing). A game missing from an update (one league's request failed) is kept until its `staleAfter`, then forgotten.
 
 ### The plugin contract
 
