@@ -5,7 +5,14 @@ import { page } from "vitest/browser";
 import { Compositor } from "../led/compositor";
 import type { LedImage } from "../led/image";
 import { COLORS } from "../led/palette";
-import { NCAAF_FINAL, NFL_LIVE, NHL_LIVE } from "../testing/games";
+import {
+  NCAAF_FINAL,
+  NFL_FINAL,
+  NFL_FINAL_NYG_PHI,
+  NFL_LIVE,
+  NFL_LIVE_MIA_DAL,
+  NHL_LIVE,
+} from "../testing/games";
 import { LADDER, SAMPLE_CLOCKS, SAMPLE_HEADLINES, SAMPLE_NOW } from "../testing/specimens";
 import type { TickerItem } from "../types";
 import { newsPage, pageHold } from "./cards";
@@ -49,6 +56,17 @@ const GAMES: Channel = {
   short: "NFL",
   color: [255, 70, 60],
   items: [NFL_LIVE, NHL_LIVE, NCAAF_FINAL],
+};
+/**
+ * One league's channel as the scores plugin sends it (#236; `board-cards-32-nfl.png`): KC is
+ * followed, so its final leads, then the live game, then the rest.
+ */
+const NFL: Channel = {
+  key: "espn-scores/NFL",
+  label: "NFL",
+  short: "NFL",
+  color: [255, 70, 60],
+  items: [NFL_FINAL, NFL_LIVE_MIA_DAL, NFL_FINAL_NYG_PHI],
 };
 const EMPTY: Channel = {
   key: "weather",
@@ -166,6 +184,22 @@ describe("ChannelView goldens", () => {
     await expect
       .element(page.getByTestId("channel-games-16"))
       .toMatchScreenshot("channel-games-16", STILL);
+  });
+
+  it("the NFL channel on 32 rows: its label, a followed team's final first, then live", async () => {
+    const box = board("channel-nfl-32", 32, [NFL]);
+    scrollTo(box, 0);
+    await expect
+      .element(page.getByTestId("channel-nfl-32"))
+      .toMatchScreenshot("channel-nfl-32", STILL);
+  });
+
+  it("the NFL channel on 16 rows: the short label, one-line matchups", async () => {
+    const box = board("channel-nfl-16", 16, [NFL]);
+    scrollTo(box, 0);
+    await expect
+      .element(page.getByTestId("channel-nfl-16"))
+      .toMatchScreenshot("channel-nfl-16", STILL);
   });
 
   it("NEWS on 32 rows, its first page in place", async () => {
