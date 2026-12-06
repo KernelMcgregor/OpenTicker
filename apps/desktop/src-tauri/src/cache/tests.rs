@@ -231,3 +231,62 @@ fn replaces_a_file_with_tables_but_no_version() {
     // On disk, not the in-memory fallback.
     assert!(Cache::open(&path).items("clocks").is_some());
 }
+
+#[test]
+fn round_trips_logos_apart_from_responses() {
+    let cache = Cache::in_memory();
+    cache.put_logo("https://x/logo.png", &response("png", 1));
+    assert_eq!(cache.logo("https://x/logo.png"), Some(response("png", 1)));
+    // Logos and responses are separate stores: one never crowds out the other.
+    assert_eq!(cache.response("https://x/logo.png"), None);
+    cache.touch_logo("https://x/logo.png", 9);
+    assert_eq!(cache.logo("https://x/logo.png").unwrap().fetched_at, 9);
+}
+
+#[test]
+fn keeps_only_the_most_recent_logos() {
+    let cache = Cache::in_memory();
+    for i in 0..(MAX_LOGOS + 3) {
+        cache.put_logo(&format!("https://x/{i}.png"), &response("b", i));
+    }
+    assert_eq!(cache.logo("https://x/0.png"), None);
+    assert!(
+        cache
+            .logo(&format!("https://x/{}.png", MAX_LOGOS + 2))
+            .is_some()
+    );
+}
+
+#[test]
+fn upgrades_a_version_1_cache_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.sqlite");
+    {
+        // Version 1's schema, with an item in it.
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE responses (url TEXT PRIMARY KEY, fetched_at INTEGER NOT NULL,
+               etag TEXT, last_modified TEXT, body BLOB NOT NULL);
+             CREATE INDEX responses_fetched_at ON responses (fetched_at);
+             CREATE TABLE items (source TEXT PRIMARY KEY, fetched_at INTEGER NOT NULL,
+               items TEXT NOT NULL);
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+        let items = serde_json::to_string(&[clock("a")]).unwrap();
+        conn.execute(
+            "INSERT INTO items VALUES ('clocks', 1, ?1)",
+            rusqlite::params![items],
+        )
+        .unwrap();
+    }
+    let cache = Cache::open(&path);
+    assert_eq!(cache.items("clocks").unwrap().items, vec![clock("a")]);
+    cache.put_logo("https://x/logo.png", &response("png", 1));
+    assert!(cache.logo("https://x/logo.png").is_some());
+    let conn = Connection::open(&path).unwrap();
+    let version: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, SCHEMA_VERSION);
+}

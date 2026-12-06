@@ -1,0 +1,115 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ledLogo > draws a synthetic logo the same at every size (golden) > 14x14 1`] = `
+"
+.....AAAA.....
+...AAAAAAAA...
+..AAAA..AAAA..
+.AAA......AAA.
+.AA........AA.
+ABC........CBA
+ADEEEEEEEEEEFA
+ADEEEEEEEEEEFA
+ABC........CBA
+.AA........AA.
+.AAA......AAA.
+..AAAA..AAAA..
+...AAAAAAAA...
+.....AAAA.....
+A = 16,77,215
+B = 78,124,209
+C = 140,170,204
+D = 207,183,71
+E = 255,207,0
+F = 209,175,34
+"
+`;
+
+exports[`ledLogo > draws a synthetic logo the same at every size (golden) > 22x22 1`] = `
+"
+.........AAAA.........
+......AAAAAAAAAA......
+....AAAAAAAAAAAAAA....
+...AAAAAAAAAAAAAAAA...
+..AAAAAA......AAAAAA..
+..AAAA..........AAAA..
+.AAAA............AAAA.
+.AAAA............AAAA.
+.AAA..............AAA.
+AABCDEEEEEEEEEEEEDCCFA
+AADCCCCCCCCCCCCCCCCCFA
+AADCCCCCCCCCCCCCCCCCFA
+AABCDEEEEEEEEEEEEDCCFA
+.AAA..............AAA.
+.AAAA............AAAA.
+.AAAA............AAAA.
+..AAAA..........AAAA..
+..AAAAAA......AAAAAA..
+...AAAAAAAAAAAAAAAA...
+....AAAAAAAAAAAAAA....
+......AAAAAAAAAA......
+.........AAAA.........
+A = 16,77,215
+B = 209,175,35
+C = 255,205,2
+D = 236,187,9
+E = 241,189,0
+F = 46,100,212
+"
+`;
+
+exports[`ledLogo > draws a synthetic logo the same at every size (golden) > 24x24 1`] = `
+"
+..........AAAA..........
+.......AAAAAAAAAA.......
+.....AAAAAAAAAAAAAA.....
+....AAAAAAAAAAAAAAAA....
+...AAAAAAA....AAAAAAA...
+..AAAAAA........AAAAAA..
+..AAAA............AAAA..
+.AAAAA............AAAAA.
+.AAAA..............AAAA.
+.ABBC..............CBBA.
+AADEEEEEEEEEEEEEEEEEEFAA
+AADEEEEEEEEEEEEEEEEEEFAA
+AADEEEEEEEEEEEEEEEEEEFAA
+AADEEEEEEEEEEEEEEEEEEFAA
+.ABBC..............CBBA.
+.AAAA..............AAAA.
+.AAAAA............AAAAA.
+..AAAA............AAAA..
+..AAAAAA........AAAAAA..
+...AAAAAAA....AAAAAAA...
+....AAAAAAAAAAAAAAAA....
+.....AAAAAAAAAAAAAA.....
+.......AAAAAAAAAA.......
+..........AAAA..........
+A = 16,77,215
+B = 44,98,212
+C = 69,117,210
+D = 207,182,65
+E = 255,206,0
+F = 242,194,13
+"
+`;
+
+exports[`ledLogo > outlines a logo whose edge is mostly dark, in the given color or white 1`] = `
+"
+...AAAAAAAA...
+..AABBBBBBAA..
+.AABBBBBBBBAA.
+AABBBBBBBBBBAA
+ABBBBBBBBBBBBA
+ABBBBBBBBBBBBA
+ABBBBBBBBBBBBA
+ABBBBBBBBBBBBA
+ABBBBBBBBBBBBA
+ABBBBBBBBBBBBA
+AABBBBBBBBBBAA
+.AABBBBBBBBAA.
+..AABBBBBBAA..
+...AAAAAAAA...
+A = 240,240,245
+B = 48,48,57
+"
+`;

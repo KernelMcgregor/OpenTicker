@@ -4,8 +4,6 @@ exports[`the sprite set > draws arrow down pixel for pixel 1`] = `
 "
 #####
 .###.
-.###.
-..#..
 ..#..
 "
 `;
@@ -13,8 +11,6 @@ exports[`the sprite set > draws arrow down pixel for pixel 1`] = `
 exports[`the sprite set > draws arrow up pixel for pixel 1`] = `
 "
 ..#..
-..#..
-.###.
 .###.
 #####
 "

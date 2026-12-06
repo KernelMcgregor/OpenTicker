@@ -2,6 +2,7 @@ pub mod cache;
 pub mod config;
 pub mod fixtures;
 pub mod hotkey;
+pub mod logos;
 pub mod model;
 pub mod net;
 pub mod plugins;
@@ -96,6 +97,24 @@ fn open_item(
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|err| err.to_string())
+}
+
+/// The logo at `url` for a card of `source`'s (#188), framed as `logos::Logo::framed` describes.
+/// Only a logo of an item on the board now, from the hosts the source declares (#212); an error
+/// means the card keeps its placeholder.
+#[tauri::command]
+async fn logo(
+    core: tauri::State<'_, runtime::CoreState>,
+    board: tauri::State<'_, runtime::Board>,
+    source: String,
+    url: String,
+) -> Result<tauri::ipc::Response, String> {
+    if !board.has_logo(&source, &url) {
+        return Err("no such logo on the board".into());
+    }
+    let core = core.core().ok_or("the core isn't ready")?;
+    let logo = core.logo(&source, &url).await.ok_or("no logo")?;
+    Ok(tauri::ipc::Response::new(logo.framed()))
 }
 
 /// `ctx.http` for the plugin worker (ADR 0014): the bridge checks the request id and the plugin's
@@ -212,6 +231,7 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
         window::apply_preset(&app, store.current().window.preset);
         app.manage(std::sync::Arc::clone(&store));
         let core = runtime::Core::new(cache, http, dispatch, sink);
+        core.start_logos();
         let config = store.current();
         let display = config.display.clone();
         tray::sync_window(&app, &config.window);
@@ -282,7 +302,8 @@ pub fn run() {
             plugin_http,
             plugin_result,
             plugin_host_ready,
-            open_item
+            open_item,
+            logo
         ])
         .setup(|app| {
             // Live in the menu bar only: no Dock icon, no app-switcher entry (spec, "How it runs").

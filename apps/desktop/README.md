@@ -14,13 +14,15 @@ apps/desktop/
 │       ├── window/     # ticker window: presets, toggles, snapping (tauri-window skill)
 │       ├── model/      # TickerItem, config, plugin manifest: the contracts, ts-rs exports (ADR 0010)
 │       ├── net/        # HTTP client, per-host budgets, ETag, backoff (ADR 0005)
-│       ├── cache/      # SQLite response cache
+│       ├── cache/      # SQLite cache: responses, items, logo downloads
+│       ├── logos/      # logo fetching: URL checks, 30-day cache, 2 a second per host behind data (#188)
 │       ├── scheduler/  # adaptive refresh per source, refresh-speed setting
 │       ├── secrets/    # OS keychain (ADR 0008)
 │       ├── config/     # config.json load, validate, watch
 │       └── plugins/    # plugin bridge: built-in registry, ctx.http checked per plugin (ADR 0014)
 └── src/
-    ├── ticker/         # the ticker window: subscribes to items:updated, runs packages/core's renderer
+    ├── ticker/         # the ticker window: subscribes to items:updated, runs packages/core's renderer,
+    │                   # turns logos from the core into LED art (logo-store.ts)
     └── settings/       # the settings window (React; ui-screen skill)
 ```
 

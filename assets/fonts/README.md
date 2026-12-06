@@ -1,6 +1,8 @@
 # assets/fonts
 
-Bitmap fonts (BDF) for the LED renderer, at fixed row heights: about 5–6, 7, 8, 10 and 15–16 rows; the renderer uses the tallest that fits (docs/design.md). Public domain or OFL only, with each font's license file next to it (`<font>.LICENSE`). Candidates: X11 misc-fixed (4×6, 5×7, 6×10, public domain), trip5/Matrix-Fonts (8-row), an OFL 5×8 dot-matrix font. Check each license before adding.
+Bitmap fonts (BDF) for the LED renderer. Public domain or OFL only, with each font's license file next to it (`<font>.LICENSE`).
+
+The X11 misc-fixed fonts are the type ladder (`docs/design.md`, Type; `packages/core/src/led/type.ts`): Small 4x6, Body 5x7, Title 6x10 bold, Headline 9x15, and Big, 5x7 doubled in height and bold. #120 compared the public-domain and OFL sign fonts against them and found none better. Whether headlines use Jersey 10 (OFL) instead of 9x15 is pending the owner's decision in #205. 5x8 isn't in the ladder; it stays as a public-domain spare that the font tests cover.
 
 | Font | Rows | License | Source |
 | --- | --- | --- | --- |

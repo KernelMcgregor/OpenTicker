@@ -44,7 +44,7 @@ The framework is already in the repo: `CLAUDE.md`, `.claude/` skills and agents,
 1. Virtual framebuffer: a `Uint8ClampedArray` of RGB per LED, sized `cols × rows`. Rows come from settings (8 / 16 / 32); cols = window width ÷ LED pitch.
 2. Bitmap text:
    1. Load BDF fonts (the format the Pi LED projects use) and parse them once into glyph bitmaps.
-   2. Start with open fonts: the X11 misc-fixed sizes (4×6, 5×7, 6×10, public domain), [trip5/Matrix-Fonts](https://github.com/trip5/Matrix-Fonts) for 8-row signs, and an OFL 5×8 dot-matrix font. Check each license before bundling.
+   2. Fonts: the X11 misc-fixed sizes (4×6, 5×7, 6×10, 9×15, public domain) are the type ladder (`docs/design.md`, Type). #120 compared the public-domain and OFL sign fonts and found none better; whether headlines use Jersey 10 (OFL) is the owner's decision in #205.
    3. `drawText(fb, x, y, text, font, color)` returns the width in LEDs, so layout can measure before drawing.
 3. Sprites: a tiny format for 8×8 / 16×16 icons (weather, arrows, possession ball, baseball diamond) defined as strings of pixels in code.
 4. Image down-sampling: a pure, area-weighted down-sample of decoded RGBA pixels to the grid, thresholded into a shape for single-color mode. The loader decodes the image (the core fetches the bytes, ADR 0005; the ticker decodes them, e.g. with `createImageBitmap` at a capped size).

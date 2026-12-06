@@ -1,6 +1,7 @@
 //! The on-disk cache (ADR 0005; data-sources.md rule 7): HTTP responses with their validators, so
-//! a restarted app revalidates instead of refetching, and each source's last good items, so the
-//! ticker starts instantly and keeps working offline (stale-while-revalidate, rule 1).
+//! a restarted app revalidates instead of refetching, each source's last good items, so the
+//! ticker starts instantly and keeps working offline (stale-while-revalidate, rule 1), and logos
+//! as downloaded, with their own validators (docs/logos.md, #188).
 //!
 //! A cache is never worth crashing over: a file that is corrupt or from a newer version is moved
 //! aside and a fresh one started; any other failure (locked, unwritable) runs in memory.
@@ -9,7 +10,7 @@
 //! touch disk outside the keychain (ADR 0008). A body that echoes a key back is not caught.
 //!
 //! Schema changes bump [`SCHEMA_VERSION`]; since this is only a cache, an older file may simply be
-//! discarded instead of migrated.
+//! discarded instead of migrated (version 1 gains the `logos` table in place).
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -21,10 +22,24 @@ use sha2::{Digest, Sha256};
 use crate::model::item::TickerItem;
 
 /// Schema version, in SQLite's `user_version`.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 /// Responses kept; the least recently fetched are dropped past this.
 const MAX_RESPONSES: i64 = 512;
+
+/// Logos kept (at most 512 KB each, most a few KB); the least recently fetched are dropped past
+/// this.
+const MAX_LOGOS: i64 = 1024;
+
+/// The `logos` table, added in version 2.
+const LOGOS_TABLE: &str = "CREATE TABLE logos (
+    url TEXT PRIMARY KEY,
+    fetched_at INTEGER NOT NULL,
+    etag TEXT,
+    last_modified TEXT,
+    body BLOB NOT NULL
+ );
+ CREATE INDEX logos_fetched_at ON logos (fetched_at);";
 
 /// A cached HTTP response.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -209,6 +224,71 @@ impl Cache {
         }
     }
 
+    /// The logo downloaded from `url`, if cached. Same shape as a response; checked again by the
+    /// caller before use.
+    pub fn logo(&self, url: &str) -> Option<CachedResponse> {
+        self.conn()
+            .query_row(
+                "SELECT etag, last_modified, body, fetched_at FROM logos WHERE url = ?1",
+                params![key(url)],
+                |row| {
+                    Ok(CachedResponse {
+                        etag: row.get(0)?,
+                        last_modified: row.get(1)?,
+                        body: row.get(2)?,
+                        fetched_at: row.get(3)?,
+                    })
+                },
+            )
+            .optional()
+            .unwrap_or_else(|err| {
+                eprintln!("reading a cached logo failed: {err}");
+                None
+            })
+    }
+
+    pub fn put_logo(&self, url: &str, logo: &CachedResponse) {
+        let mut conn = self.conn();
+        let result = conn.transaction().and_then(|tx| {
+            tx.execute(
+                "INSERT INTO logos (url, fetched_at, etag, last_modified, body)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(url) DO UPDATE SET fetched_at = ?2, etag = ?3, last_modified = ?4,
+                 body = ?5",
+                params![
+                    key(url),
+                    logo.fetched_at,
+                    logo.etag,
+                    logo.last_modified,
+                    logo.body
+                ],
+            )?;
+            let count: i64 = tx.query_row("SELECT COUNT(*) FROM logos", [], |r| r.get(0))?;
+            if count > MAX_LOGOS {
+                tx.execute(
+                    "DELETE FROM logos WHERE url IN
+                     (SELECT url FROM logos ORDER BY fetched_at ASC LIMIT ?1)",
+                    params![count - MAX_LOGOS],
+                )?;
+            }
+            tx.commit()
+        });
+        if let Err(err) = result {
+            eprintln!("caching a logo failed: {err}");
+        }
+    }
+
+    /// Marks `url`'s logo as fetched at `at` (a 304 confirmed it): good for another 30 days.
+    pub fn touch_logo(&self, url: &str, at: i64) {
+        let result = self.conn().execute(
+            "UPDATE logos SET fetched_at = ?2 WHERE url = ?1",
+            params![key(url), at],
+        );
+        if let Err(err) = result {
+            eprintln!("touching a cached logo failed: {err}");
+        }
+    }
+
     /// The last good items for `source`, if any (and if they still parse).
     pub fn items(&self, source: &str) -> Option<CachedItems> {
         let row: Option<(String, i64)> = self
@@ -319,7 +399,7 @@ fn init(conn: &Connection) -> Result<(), OpenError> {
     // First, so another instance opening at the same moment waits instead of failing.
     conn.busy_timeout(std::time::Duration::from_millis(500))?;
     let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if version != 0 && version != SCHEMA_VERSION {
+    if version != 0 && version != 1 && version != SCHEMA_VERSION {
         return Err(OpenError::Bad(format!(
             "cache schema version {version} is not {SCHEMA_VERSION}"
         )));
@@ -350,6 +430,15 @@ fn init(conn: &Connection) -> Result<(), OpenError> {
                 fetched_at INTEGER NOT NULL,
                 items TEXT NOT NULL
              );
+             {LOGOS_TABLE}
+             PRAGMA user_version = {SCHEMA_VERSION};
+             COMMIT;"
+        ))?;
+    } else if version == 1 {
+        // Version 1 had no logos; its responses and items are kept.
+        conn.execute_batch(&format!(
+            "BEGIN;
+             {LOGOS_TABLE}
              PRAGMA user_version = {SCHEMA_VERSION};
              COMMIT;"
         ))?;
