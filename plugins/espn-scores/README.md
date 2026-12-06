@@ -15,7 +15,7 @@ Module: scores, lines (default). Built in: Phase 6.
 - Canceled, postponed, abandoned and forfeited games are left out: no game state fits them.
 - TV network: not yet (#241).
 
-**Refresh:** every 2 min, never under 10 s (`docs/data-sources.md`); one scoreboard request per league, kept to 1 a second by the core. Faster while a followed game is live, slower with no games: #46. One league failing (a 5xx, a bad body) is skipped with a warning, since that can be one endpoint; a 429 on any league, or every league failing, fails the refresh, so the core backs off and keeps the last games.
+**Refresh:** adaptive (`docs/data-sources.md`, Refresh policy), decided in `src/refresh.ts` from the games just read and returned as `nextRefreshMs`: **15 s** while any game is live, from 10 min before a start, and through a start delayed by up to an hour; **2 min** if any game starts today (the system's local day), and **30 min** otherwise, either one cut short to end when the next game's 10-minute window opens. While a league is failing the wait is 2 min at most, since it may have live games of its own. Until followed teams arrive (#236), every game on a configured board counts as followed. The core never goes under `minRefreshMs` (10 s), scales the wait by the refresh speed setting, backs off on 429 / 5xx, and keeps ESPN to 1 request a second (one scoreboard request per league, so up to 10 s a refresh). One league failing (a 5xx, a bad body) is skipped with a warning, since that can be one endpoint; a 429 on any league, or every league failing, fails the refresh, so the core backs off and keeps the last games.
 
 **Hosts:** `site.api.espn.com` (scores) and `a.espncdn.com` (team logos, fetched by the core).
 

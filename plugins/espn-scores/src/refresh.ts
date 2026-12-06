@@ -1,0 +1,49 @@
+// Adaptive refresh (data-sources.md, "Refresh policy"): how soon to read the boards again, from the
+// games just read. The core clamps the answer to plugin.json's minRefreshMs, backs off on 429 / 5xx
+// and keeps ESPN to 1 request a second; this only says what the games call for.
+import type { TickerItem } from "@openticker/plugin-sdk";
+
+/** A followed game is live, or about to start. */
+export const LIVE_MS = 15_000;
+/** A game day with nothing live. */
+export const GAME_DAY_MS = 2 * 60_000;
+/** No games today. */
+export const IDLE_MS = 30 * 60_000;
+/** How long before a start the live pace begins. */
+const LEAD_MS = 10 * 60_000;
+/** How long a game may stay `pre` past its start (a delay) before it stops counting as starting. */
+const LATE_MS = 60 * 60_000;
+
+/**
+ * The wait before the next refresh for these games at `now`: 15 s while any is live or within
+ * 10 min of its start, 2 min if any starts today, else 30 min. A slower wait is cut short to end
+ * when the next game's 10-minute window opens. "Today" is the local day in `timeZone` (the
+ * system's by default). Until followed teams arrive (#236), every game shown counts as followed.
+ */
+export function nextRefreshMs(
+  items: readonly TickerItem[],
+  now: number,
+  timeZone?: string,
+): number {
+  const day = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const today = day.format(now);
+  let wait = IDLE_MS;
+  for (const item of items) {
+    if (item.kind !== "game") continue;
+    if (item.state === "in") return LIVE_MS;
+    const start = Date.parse(item.startTime);
+    if (Number.isNaN(start)) continue;
+    if (item.state === "pre") {
+      const opens = start - LEAD_MS;
+      if (opens <= now && now < start + LATE_MS) return LIVE_MS;
+      if (opens > now) wait = Math.min(wait, opens - now);
+    }
+    if (day.format(start) === today) wait = Math.min(wait, GAME_DAY_MS);
+  }
+  return Math.max(wait, LIVE_MS);
+}
