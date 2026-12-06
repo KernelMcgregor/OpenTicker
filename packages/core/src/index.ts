@@ -96,17 +96,43 @@ export {
   newsPage,
   newsPageCard,
 } from "./render/cards";
+export {
+  type AnimationSpec,
+  CARD_GAP,
+  type Channel,
+  type ChannelProgram,
+  type ChannelSpec,
+  type ChannelTape,
+  CONTENT_GAP,
+  channelProgram,
+  channelScroll,
+  channelSlide,
+  drawSideLabel,
+  END_HOLD_S,
+  FIRST_HOLD_S,
+  layoutTape,
+  MAX_TAPE_COLS,
+  SHORT_HOLD_S,
+  SLIDE_S,
+  scrollTravel,
+  sideWidth,
+  type TapeContext,
+  type TapeSpan,
+} from "./render/channel";
+export { ChannelView } from "./render/channel-view";
 export { LedStrip } from "./render/led-strip";
 export { Scroller } from "./render/scroller";
 export { paintStrip } from "./render/strip";
 export {
   MAX_TAPE_BYTES,
   MAX_TILE_PX,
+  paintTiles,
   renderPitch,
   scrollAnimation,
   type TapeGeometry,
   TapeView,
   tapeGeometry,
+  tileCanvases,
   tiles,
 } from "./render/tape-view";
 export {

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ticker-window",
-  "description": "The ticker window: moves and resizes itself, reads the tray's pause state, its items and display settings, runs the plugin host (ADR 0014), opens a clicked item's link (#39), and reads the logos of items on the board (#188)",
+  "description": "The ticker window: moves and resizes itself, reads the tray's pause state, its items, display settings and channels, runs the plugin host (ADR 0014), opens a clicked item's link (#39), and reads the logos of items on the board (#188)",
   "windows": [
     "ticker"
   ],
@@ -11,6 +11,7 @@
     "allow-ticker-paused",
     "allow-items-snapshot",
     "allow-display-config",
+    "allow-channels",
     "allow-plugin-http",
     "allow-plugin-result",
     "allow-plugin-host-ready",

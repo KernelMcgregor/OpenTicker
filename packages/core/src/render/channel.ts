@@ -1,0 +1,263 @@
+// Channels (docs/design.md, Channels and Looks; ADRs 0019, 0020): the board plays one module at a
+// time, with a side label in the channel's color. This file is the pure part: the label, the tape
+// of cards a channel scrolls, and its timing, as the mockup's `drawChannel()`, `vtext()`,
+// `program()` and `tick()` in docs/design-refs/board-mockup.html. `ChannelView` plays them.
+// Nothing here knows a source: a channel is a label, a color and items (ADR 0004).
+import { Framebuffer, type Rgb } from "../led/framebuffer";
+import { COLORS } from "../led/palette";
+import { drawSprite, STALE_DOT } from "../led/sprites";
+import { measureType, type TypeLadder } from "../led/type";
+import type { TickerItem } from "../types";
+import { type CardRows, layoutCard } from "./cards";
+import { STALE_BRIGHTNESS, STALE_MARK_GAP } from "./strip";
+
+/** What a channel is, whatever fills it. */
+export interface ChannelSpec {
+  /** Stable while the channel exists: what tapes are cached by. */
+  readonly key: string;
+  /** Its name on the 32-row board, e.g. `TIMES`. */
+  readonly label: string;
+  /** Its name on the 16-row board, e.g. `TIME`. */
+  readonly short: string;
+  /** The label block's color. */
+  readonly color: Rgb;
+}
+
+/** A channel and what it shows now. */
+export interface Channel extends ChannelSpec {
+  readonly items: readonly TickerItem[];
+  /** Items whose data has gone stale: drawn dimmed, with a mark (design.md). */
+  readonly stale?: ReadonlySet<TickerItem>;
+}
+
+/** The side label's width in LEDs: 10 columns on the standard board, 8 on the compact one. */
+export function sideWidth(rows: CardRows): number {
+  return rows === 32 ? 10 : 8;
+}
+
+/** Unlit columns between the side label and the content. */
+export const CONTENT_GAP = 2;
+
+/** LEDs of black between cards (`program()` in the mockup). */
+export const CARD_GAP = 7;
+
+/** The longest label drawn, before it's cut to the board's height. */
+const MAX_LABEL = 12;
+
+const BLACK: Rgb = [0, 0, 0];
+
+/** `text` cut to whole characters whose width fits `max` LEDs. */
+function fitLength(text: string, max: number, ladder: TypeLadder): string {
+  let chars = [...text.toUpperCase()].slice(0, MAX_LABEL);
+  while (chars.length > 0 && measureType(chars.join(""), ladder.small) - 1 > max) {
+    chars = chars.slice(0, -1);
+  }
+  return chars.join("");
+}
+
+/**
+ * The side label with its left edge at `x`: a block `sideWidth(rows)` wide and the board's height
+ * in `color`, with the channel's name (its short name on 16 rows) in black Small, set vertically,
+ * reading bottom to top and centered both ways (`vtext()` in the mockup).
+ */
+export function drawSideLabel(
+  fb: Framebuffer,
+  x: number,
+  channel: ChannelSpec,
+  rows: CardRows,
+  ladder: TypeLadder,
+): void {
+  const width = sideWidth(rows);
+  fb.fillRect(x, 0, width, rows, channel.color);
+  const font = ladder.small.font;
+  const text = fitLength(rows === 32 ? channel.label : channel.short, rows, ladder);
+  // The mockup's centering: the text's length less one, centered on the height; the font's
+  // height centered across the block.
+  const bottom = Math.floor((rows + measureType(text, ladder.small) - 1) / 2);
+  const x0 = x + Math.floor((width - font.height) / 2);
+  let pen = 0;
+  for (const char of text) {
+    const glyph = font.glyph(char.codePointAt(0) ?? 0);
+    if (!glyph) continue;
+    const top = font.ascent - (glyph.height + glyph.yOffset);
+    for (let r = 0; r < glyph.rows.length; r++) {
+      const bits = glyph.rows[r] ?? 0;
+      for (let k = 0; k < glyph.width; k++) {
+        if (((bits >>> (glyph.width - 1 - k)) & 1) === 0) continue;
+        fb.set(x0 + top + r, bottom - (pen + glyph.xOffset + k), BLACK);
+      }
+    }
+    pen += glyph.advance;
+  }
+}
+
+/** Where an item sits on a tape, for clicks. */
+export interface TapeSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly item: TickerItem;
+}
+
+/** A channel's cards drawn once, side by side, ready to scroll. */
+export interface ChannelTape {
+  /** At least the content width: a short channel is centered in it. */
+  readonly fb: Framebuffer;
+  readonly spans: readonly TapeSpan[];
+  /** How often its clocks change: every second while one shows seconds, else every minute. */
+  readonly tickMs: number;
+  /** Whether it shows the time, so it's laid out again when the clocks turn. */
+  readonly ticks: boolean;
+}
+
+/**
+ * The widest a tape gets, in LEDs. Cards past it are left off: a channel that long would take
+ * minutes to scroll, and its canvas tiles would need hundreds of megabytes.
+ */
+export const MAX_TAPE_COLS = 16_384;
+
+/** What laying out a channel needs besides its items. */
+export interface TapeContext {
+  readonly rows: CardRows;
+  readonly ladder: TypeLadder;
+  readonly now: Date;
+  /** LEDs to the right of the label: page cards (headlines) fill it; a short tape is centered. */
+  readonly width: number;
+}
+
+/**
+ * Lays out `channel`'s items as cards, `CARD_GAP` apart, and draws them once into a tape. Kinds
+ * with no card yet are left out. A stale card is drawn at half brightness with the 2×2 mark at
+ * its top right. Returns `undefined` when nothing has a card: an empty channel is skipped.
+ */
+export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | undefined {
+  const width = Math.max(1, Math.floor(ctx.width));
+  const cardCtx = { rows: ctx.rows, ladder: ctx.ladder, now: ctx.now, width };
+  const placed: { x: number; width: number; item: TickerItem; stale: boolean; draw: Draw }[] = [];
+  let x = 0;
+  for (const item of channel.items) {
+    const card = layoutCard(item, cardCtx);
+    if (!card) continue;
+    const stale = channel.stale?.has(item) === true;
+    const w = card.width + (stale ? STALE_MARK_GAP + STALE_DOT.width : 0);
+    const at = placed.length > 0 ? x + CARD_GAP : 0;
+    if (placed.length > 0 && at + w > MAX_TAPE_COLS) break;
+    placed.push({ x: at, width: w, item, stale, draw: card.draw });
+    x = at + w;
+  }
+  if (placed.length === 0) return undefined;
+  // A channel shorter than the board is centered and held (design.md, "Never a black bar").
+  const shift = x < width ? Math.floor((width - x) / 2) : 0;
+  const fb = new Framebuffer(Math.max(x, width), ctx.rows);
+  for (const card of placed) {
+    card.draw(fb, shift + card.x, 0);
+    if (card.stale) {
+      // `card.width` includes the mark's columns: the dot sits 1 LED after the card itself.
+      dim(fb, shift + card.x, card.width, STALE_BRIGHTNESS);
+      drawSprite(fb, shift + card.x + card.width - STALE_DOT.width, 1, STALE_DOT, {
+        color: COLORS.muted,
+      });
+    }
+  }
+  const ticks = placed.some((card) => card.item.kind === "clock");
+  const seconds = placed.some((card) => card.item.kind === "clock" && card.item.seconds === true);
+  return {
+    fb,
+    spans: placed.map((card) => ({
+      start: shift + card.x,
+      end: shift + card.x + card.width,
+      item: card.item,
+    })),
+    tickMs: seconds ? 1_000 : 60_000,
+    ticks,
+  };
+}
+
+type Draw = (fb: Framebuffer, x: number, y?: number) => void;
+
+/** Scales the colors in columns `x` to `x + width` by `k`, every row. */
+function dim(fb: Framebuffer, x: number, width: number, k: number): void {
+  const x0 = Math.max(0, x);
+  const x1 = Math.min(fb.cols, x + width);
+  for (let row = 0; row < fb.rows; row++) {
+    for (let i = (row * fb.cols + x0) * 3; i < (row * fb.cols + x1) * 3; i++) {
+      fb.data[i] = Math.round((fb.data[i] ?? 0) * k);
+    }
+  }
+  fb.markChanged();
+}
+
+/**
+ * How a channel plays. Cards scroll once (design.md, Looks: Cards). News pages, one at a time,
+ * held and faded, are the next kind (#187): a channel's program is chosen here, by what its items
+ * are, and `ChannelView` plays whichever it gets.
+ */
+export type ChannelProgram = { readonly kind: "scroll"; readonly tape: ChannelTape };
+
+/** The program for `channel`, or `undefined` if it has nothing to show (skip it). */
+export function channelProgram(channel: Channel, ctx: TapeContext): ChannelProgram | undefined {
+  const tape = layoutTape(channel, ctx);
+  return tape && { kind: "scroll", tape };
+}
+
+// ---------- timing (`tick()` in the mockup) ----------
+
+/** Seconds the first card sits before the scroll starts. */
+export const FIRST_HOLD_S = 1.2;
+/** Seconds the last card holds at the right edge before the next channel. */
+export const END_HOLD_S = 1.6;
+/** Seconds a channel that fits the board is held. */
+export const SHORT_HOLD_S = 4.5;
+/** Seconds the board takes to slide up to the next channel. */
+export const SLIDE_S = 0.55;
+
+/** A Web Animation: keyframes and timing. */
+export interface AnimationSpec {
+  readonly keyframes: Keyframe[];
+  readonly options: { duration: number; fill: "forwards" };
+}
+
+/** LEDs a tape `tapeCols` wide moves before its end reaches the right edge of `viewCols`. */
+export function scrollTravel(tapeCols: number, viewCols: number): number {
+  return Math.max(0, tapeCols - viewCols);
+}
+
+/**
+ * A channel's scroll: hold, move `travel` LEDs left at `speed` LEDs a second in whole-LED steps,
+ * stop with the last card at the right edge, hold. One that fits (`travel` 0) is held still.
+ */
+export function channelScroll(travel: number, stepCss: number, speed: number): AnimationSpec {
+  const at = (x: number) => `translateX(${x}px)`;
+  if (travel <= 0) {
+    return {
+      keyframes: [{ transform: at(0) }, { transform: at(0) }],
+      options: { duration: SHORT_HOLD_S * 1000, fill: "forwards" },
+    };
+  }
+  const moveS = travel / Math.max(1, speed);
+  const total = FIRST_HOLD_S + moveS + END_HOLD_S;
+  const end = at(-travel * stepCss);
+  return {
+    keyframes: [
+      { offset: 0, transform: at(0) },
+      // One LED per step: `steps(travel)` over `travel / speed` seconds.
+      { offset: FIRST_HOLD_S / total, transform: at(0), easing: `steps(${travel})` },
+      { offset: (FIRST_HOLD_S + moveS) / total, transform: end },
+      { offset: 1, transform: end },
+    ],
+    options: { duration: total * 1000, fill: "forwards" },
+  };
+}
+
+/**
+ * The change of channel: the whole board, label included, moves up `rows` LEDs one row per step
+ * over `SLIDE_S` (a cut, with reduced motion), bringing the next channel up under it.
+ */
+export function channelSlide(rows: number, stepCss: number, reduceMotion = false): AnimationSpec {
+  return {
+    keyframes: [
+      { transform: "translateY(0px)", easing: `steps(${rows})` },
+      { transform: `translateY(${-rows * stepCss}px)` },
+    ],
+    options: { duration: reduceMotion ? 0 : SLIDE_S * 1000, fill: "forwards" },
+  };
+}

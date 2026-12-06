@@ -71,6 +71,23 @@ pub const ITEMS_EVENT: &str = "items:updated";
 /// `DISPLAY_EVENT` in src/ticker/main.ts.
 pub const DISPLAY_EVENT: &str = "config:display";
 
+/// The event that carries the channels to play, in order (`model::channel::Channel`): sent when
+/// modules are turned on or off or reordered. Keep in step with `CHANNELS_EVENT` in
+/// src/ticker/main.ts.
+pub const CHANNELS_EVENT: &str = "config:channels";
+
+/// The channels `config` plays: its enabled modules, in order, labeled by the built-in plugins.
+fn channels_of(config: &model::config::Config) -> Vec<model::channel::Channel> {
+    let plugins = plugins::built_in();
+    model::channel::channels(config, plugins.iter().map(|p| p.as_ref()))
+}
+
+/// The channels to play, for a ticker page that just loaded.
+#[tauri::command]
+fn channels(core: tauri::State<'_, runtime::CoreState>) -> Vec<model::channel::Channel> {
+    channels_of(&core.config())
+}
+
 /// The current `display` settings, for a ticker page that just loaded.
 #[tauri::command]
 fn display_config(core: tauri::State<'_, runtime::CoreState>) -> model::config::DisplayConfig {
@@ -234,12 +251,16 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
         core.start_logos();
         let config = store.current();
         let display = config.display.clone();
+        let channels = channels_of(&config);
         tray::sync_window(&app, &config.window);
         app.state::<runtime::CoreState>()
             .set_core(std::sync::Arc::new(core), config);
         // A page that asked before the config loaded got the defaults.
         if let Err(err) = app.emit_to(TICKER_WINDOW, DISPLAY_EVENT, display) {
             eprintln!("sending display settings failed: {err}");
+        }
+        if let Err(err) = app.emit_to(TICKER_WINDOW, CHANNELS_EVENT, channels) {
+            eprintln!("sending channels failed: {err}");
         }
 
         // Re-applied live: each settled change that validates is applied; an invalid one is
@@ -262,11 +283,18 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
                     window::apply_preset(&app, config.window.preset);
                     let display_changed = before.display != config.display;
                     let display = config.display.clone();
+                    let channels = channels_of(&config);
+                    let channels_changed = channels_of(&before) != channels;
                     tauri::async_runtime::block_on(async { state.set_config(config) });
                     if display_changed
                         && let Err(err) = app.emit_to(TICKER_WINDOW, DISPLAY_EVENT, display)
                     {
                         eprintln!("sending display settings failed: {err}");
+                    }
+                    if channels_changed
+                        && let Err(err) = app.emit_to(TICKER_WINDOW, CHANNELS_EVENT, channels)
+                    {
+                        eprintln!("sending channels failed: {err}");
                     }
                 }
             }
@@ -299,6 +327,7 @@ pub fn run() {
             ticker_paused,
             items_snapshot,
             display_config,
+            channels,
             plugin_http,
             plugin_result,
             plugin_host_ready,

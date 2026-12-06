@@ -36,7 +36,12 @@ export class ItemStore {
     return stale;
   }
 
-  /** Every item, source by source in arrival order (module order from config.json comes with #32). */
+  /** `source`'s items, the same array until its next update (so a channel's layout is reused). */
+  itemsOf(source: string): readonly TickerItem[] {
+    return this.sources.get(source)?.items ?? [];
+  }
+
+  /** Every item, source by source in arrival order (the strip; the board plays channels, #63). */
   items(): TickerItem[] {
     return [...this.sources.values()].flatMap((update) => update.items);
   }

@@ -11,6 +11,17 @@
         "null"
       ]
     },
+    "channel": {
+      "description": "How its channel is labeled on the board. Without one, the module's name in white.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ChannelLabel"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "configSchema": {
       "description": "A JSON Schema for its module config in `config.json`.",
       "type": [
@@ -87,5 +98,34 @@
     "needsKey",
     "refreshMs",
     "minRefreshMs"
-  ]
+  ],
+  "$defs": {
+    "ChannelLabel": {
+      "description": "A module's channel label (docs/design.md, Channels; ADR 0019): the side label's name, its\nshort name on the 16-row board, and its color.",
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "The label block's color, `#rrggbb`.",
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "label": {
+          "description": "E.g. `\"TIMES\"`: capital letters, digits and spaces, 1 to 8.",
+          "type": "string",
+          "pattern": "^[A-Z0-9 ]{1,8}$"
+        },
+        "short": {
+          "description": "E.g. `\"TIME\"`: the same, 1 to 4.",
+          "type": "string",
+          "pattern": "^[A-Z0-9 ]{1,4}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "short",
+        "color"
+      ]
+    }
+  }
 }

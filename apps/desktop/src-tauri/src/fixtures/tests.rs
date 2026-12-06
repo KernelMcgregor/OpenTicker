@@ -18,6 +18,7 @@ fn plugin(hosts: &[&str], needs_key: bool) -> PluginManifest {
         refresh_ms: 600_000,
         min_refresh_ms: 300_000,
         config_schema: None,
+        channel: None,
     }
 }
 

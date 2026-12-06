@@ -1,14 +1,17 @@
 import type { TickerItem } from "@openticker/core";
+import type { ChannelConfig } from "@openticker/core/types";
 
 const base = { source: "demo", updatedAt: Date.now() };
+const clocks = { ...base, source: "demo-clocks" };
+const news = { ...base, source: "demo-news" };
 
 /**
- * Hard-coded items until the data core sends real ones (Phase 3): one of each kind, so the strip
- * shows every layout (build plan Phase 2, "Done when").
+ * Items for the page in a plain browser (screenshots), where no core sends real ones: one of each
+ * kind, so the strip shows every layout, and clocks and headlines for the board's channels.
  */
 export const DEMO_ITEMS: readonly TickerItem[] = [
   {
-    ...base,
+    ...clocks,
     id: "demo:clock:ny",
     kind: "clock",
     label: "NEW YORK",
@@ -16,7 +19,7 @@ export const DEMO_ITEMS: readonly TickerItem[] = [
     hour12: false,
   },
   {
-    ...base,
+    ...clocks,
     id: "demo:clock:rome",
     kind: "clock",
     label: "ROME",
@@ -24,7 +27,7 @@ export const DEMO_ITEMS: readonly TickerItem[] = [
     hour12: false,
   },
   {
-    ...base,
+    ...clocks,
     id: "demo:clock:tokyo",
     kind: "clock",
     label: "TOKYO",
@@ -73,10 +76,27 @@ export const DEMO_ITEMS: readonly TickerItem[] = [
     icon: "partly-cloudy",
   },
   {
-    ...base,
+    ...news,
     id: "demo:headline:1",
     kind: "headline",
-    feed: "Open Ticker",
+    feed: "OT",
+    category: "tech",
+    age: "2M",
     title: "Your desktop LED board is scrolling",
   },
+  {
+    ...news,
+    id: "demo:headline:2",
+    kind: "headline",
+    feed: "OT",
+    category: "world",
+    age: "5M",
+    title: "Every module plays as a channel, with its name down the side",
+  },
+];
+
+/** The demo's channels, as the core would send them for clocks and headlines. */
+export const DEMO_CHANNELS: readonly ChannelConfig[] = [
+  { source: "demo-clocks", label: "TIMES", short: "TIME", color: "#BE96FF" },
+  { source: "demo-news", label: "NEWS", short: "NEWS", color: "#F0F0F5" },
 ];

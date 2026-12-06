@@ -32,6 +32,19 @@ fn parses_a_valid_manifest() {
         m.remove("configSchema");
     });
     assert!(PluginManifest::parse(&bare).is_ok());
+    // A channel label (ADR 0019).
+    let labeled = manifest(|m| {
+        m["channel"] = serde_json::json!({ "label": "STOCKS", "short": "MKT", "color": "#28E65A" })
+    });
+    let parsed = PluginManifest::parse(&labeled).unwrap();
+    assert_eq!(
+        parsed.channel,
+        Some(ChannelLabel {
+            label: "STOCKS".into(),
+            short: "MKT".into(),
+            color: "#28E65A".into()
+        })
+    );
 }
 
 #[test]
@@ -168,6 +181,43 @@ fn rejects_malformed_manifests() {
         (
             "a config schema that isn't an object",
             manifest(|m| m["configSchema"] = json!(true)),
+        ),
+        (
+            "a channel label in lowercase",
+            manifest(|m| {
+                m["channel"] = json!({ "label": "Stocks", "short": "MKT", "color": "#28E65A" })
+            }),
+        ),
+        (
+            "a channel label too long for the side label",
+            manifest(|m| {
+                m["channel"] = json!({ "label": "MARKETPLACE", "short": "MKT", "color": "#28E65A" })
+            }),
+        ),
+        (
+            "a short name over 4 letters",
+            manifest(|m| {
+                m["channel"] = json!({ "label": "STOCKS", "short": "STOCK", "color": "#28E65A" })
+            }),
+        ),
+        (
+            "a blank channel label",
+            manifest(|m| {
+                m["channel"] = json!({ "label": "  ", "short": "MKT", "color": "#28E65A" })
+            }),
+        ),
+        (
+            "a channel color that isn't #rrggbb",
+            manifest(|m| {
+                m["channel"] = json!({ "label": "STOCKS", "short": "MKT", "color": "green" })
+            }),
+        ),
+        (
+            "a channel with an unknown field",
+            manifest(|m| {
+                m["channel"] =
+                    json!({ "label": "STOCKS", "short": "MKT", "color": "#28E65A", "html": "<b>" })
+            }),
         ),
     ];
     for (what, json) in cases {

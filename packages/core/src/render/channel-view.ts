@@ -1,0 +1,395 @@
+import { type Compositor, DEFAULT_LED_STYLE, type LedStyle } from "../led/compositor";
+import { Framebuffer } from "../led/framebuffer";
+import type { TypeLadder } from "../led/type";
+import type { TickerItem } from "../types";
+import type { CardRows } from "./cards";
+import {
+  type Channel,
+  type ChannelProgram,
+  CONTENT_GAP,
+  channelProgram,
+  channelScroll,
+  channelSlide,
+  drawSideLabel,
+  scrollTravel,
+  sideWidth,
+} from "./channel";
+import { paintTiles, type TapeGeometry, tapeGeometry, tileCanvases } from "./tape-view";
+
+/** A channel laid out for the board as it is now, and what it was laid out from. */
+interface Laid {
+  readonly channel: Channel;
+  /** Which of its items were stale, in order. */
+  readonly stale: readonly boolean[];
+  readonly program: ChannelProgram;
+  /** The content width it was laid out for. */
+  readonly width: number;
+  /** The clocks' time step it shows (`now / tickMs`), for channels that show the time. */
+  readonly step: number;
+}
+
+/** A channel on screen: its label and tape, and the tape's scroll. */
+interface Slot {
+  /** Replaced in place when a new layout is the same size (a clock turning). */
+  laid: Laid;
+  readonly el: HTMLDivElement;
+  readonly tape: HTMLDivElement;
+  scroll: Animation | undefined;
+}
+
+/**
+ * Plays channels on the board (docs/design.md, Looks: Cards): each channel's cards hold, scroll
+ * once, stop with the last card at the right edge and hold, then the whole board slides up to the
+ * next channel. A channel is laid out into a tape once, when its items change or its clocks turn,
+ * and painted into canvas tiles; every move is a Web Animation in whole-LED steps, so no
+ * JavaScript runs per frame (like `TapeView`, #135). Empty channels are skipped.
+ */
+export class ChannelView {
+  /** The whole LEDs that fit the window; it clips the board, so no partial LED shows. */
+  private readonly viewport: HTMLDivElement;
+  /** Holds the channels on screen; moved up during a change of channel. */
+  private readonly stage: HTMLDivElement;
+  private readonly compositor: Compositor;
+  private channels: readonly Channel[] = [];
+  /** Laid-out channels by key, reused until their items, the size or the time change. */
+  private readonly laid = new Map<string, Laid>();
+  private current: Slot | undefined;
+  /** The channel sliding in, during a change of channel. */
+  private incoming: Slot | undefined;
+  private slide: Animation | undefined;
+  private paused = false;
+  private g: TapeGeometry;
+  /** LEDs per second (spec default 32). A change applies from the next channel. */
+  speed = 32;
+  /** The time clocks show when a channel starts on its own (tests fix it). */
+  now: () => Date = () => new Date();
+
+  constructor(
+    private readonly container: HTMLElement,
+    readonly rows: CardRows,
+    private readonly ladder: TypeLadder,
+    makeCompositor: () => Compositor,
+    private style: LedStyle = DEFAULT_LED_STYLE,
+  ) {
+    this.compositor = makeCompositor();
+    this.viewport = document.createElement("div");
+    Object.assign(this.viewport.style, { position: "absolute", overflow: "hidden" });
+    this.stage = document.createElement("div");
+    Object.assign(this.stage.style, {
+      position: "absolute",
+      left: "0",
+      top: "0",
+      width: "100%",
+      height: "100%",
+      willChange: "transform",
+    });
+    this.viewport.append(this.stage);
+    container.append(this.viewport);
+    this.g = this.fit();
+  }
+
+  /** The channels to play, in order. The one on screen is updated in place if it changed. */
+  setChannels(channels: readonly Channel[], now = this.now()): void {
+    this.channels = channels;
+    const keys = new Set(channels.map((channel) => channel.key));
+    for (const key of this.laid.keys()) if (!keys.has(key)) this.laid.delete(key);
+    if (this.incoming) return; // the slide's end picks the changes up
+    if (this.current) this.refresh(now);
+    else this.startFirst(now);
+  }
+
+  /** Lays the board out again for the container's current size, keeping the channel's place. */
+  layout(now = this.now()): void {
+    if (this.incoming) this.endSlide(now);
+    this.g = this.fit();
+    if (this.current) this.refresh(now, true);
+    else this.startFirst(now);
+  }
+
+  /** How often to call `tick`: every second while a clock shows seconds, else every minute. */
+  get tickMs(): number {
+    const seconds = this.channels.some((channel) =>
+      channel.items.some((item) => item.kind === "clock" && item.seconds === true),
+    );
+    return seconds ? 1_000 : 60_000;
+  }
+
+  /** The clocks turned: the channel on screen is laid out again if it shows the time. */
+  tick(now = this.now()): void {
+    if (this.current && !this.incoming) this.refresh(now);
+  }
+
+  /** The item under a point in the window (client coordinates), or null. */
+  itemAt(clientX: number, clientY: number): TickerItem | null {
+    const slot = this.current;
+    if (!slot || this.incoming) return null;
+    const clip = (slot.tape.parentElement as HTMLElement).getBoundingClientRect();
+    if (clientX < clip.left || clientX >= clip.right) return null;
+    if (clientY < clip.top || clientY >= clip.bottom) return null;
+    const col = Math.floor((clientX - slot.tape.getBoundingClientRect().left) / this.g.stepCss);
+    const { spans } = slot.laid.program.tape;
+    return spans.find((span) => col >= span.start && col < span.end)?.item ?? null;
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    // During a slide the outgoing scroll has finished: playing it again would rewind it.
+    for (const animation of this.incoming ? [this.slide] : [this.current?.scroll]) {
+      if (paused) animation?.pause();
+      else animation?.play();
+    }
+  }
+
+  setStyle(style: LedStyle): void {
+    this.style = style;
+    for (const slot of [this.current, this.incoming]) if (slot) this.paint(slot);
+  }
+
+  /** Stops everything and removes the board, so a replaced view frees its canvases. */
+  dispose(): void {
+    this.slide?.cancel();
+    this.current?.scroll?.cancel();
+    this.current = undefined;
+    this.incoming = undefined;
+    this.viewport.remove();
+  }
+
+  // ---------- playing ----------
+
+  /** Starts the first channel with something to show; an empty board if none has. */
+  private startFirst(now: Date): void {
+    const laid = this.after(undefined, now);
+    if (!laid) return;
+    this.current = this.mount(laid, 0);
+    this.play(this.current, 0);
+  }
+
+  /**
+   * Brings the channel on screen up to date. A new layout (new items, a clock turned, a resize)
+   * replaces its tape in place at the same point in its scroll; an empty or removed channel
+   * slides away.
+   */
+  private refresh(now: Date, force = false): void {
+    const slot = this.current;
+    if (!slot) return;
+    const channel = this.channels.find((c) => c.key === slot.laid.channel.key);
+    const laid = channel && this.layoutOf(channel, now);
+    if (!laid) {
+      this.beginSlide(now);
+      return;
+    }
+    if (laid === slot.laid && !force) return;
+    if (!force && this.sameSize(laid, slot.laid)) {
+      // A clock turned and nothing moved: repaint the tiles, keep the scroll.
+      slot.laid = laid;
+      this.paint(slot);
+      return;
+    }
+    const at = Number(slot.scroll?.currentTime ?? 0);
+    slot.scroll?.cancel();
+    slot.el.remove();
+    this.current = this.mount(laid, 0);
+    this.play(this.current, at);
+  }
+
+  /** Starts `slot`'s scroll `atMs` in; when it ends, the next channel slides up. */
+  private play(slot: Slot, atMs: number): void {
+    const travel = scrollTravel(slot.laid.program.tape.fb.cols, slot.laid.width);
+    const { keyframes, options } = channelScroll(travel, this.g.stepCss, this.speed);
+    const scroll = slot.tape.animate(keyframes, options);
+    slot.scroll = scroll;
+    scroll.currentTime = Math.min(atMs, options.duration);
+    scroll.onfinish = () => {
+      if (this.current === slot && !this.incoming) this.beginSlide(this.now());
+    };
+    if (this.paused) scroll.pause();
+  }
+
+  /** Slides the board up to the next channel with something to show. */
+  private beginSlide(now: Date): void {
+    const from = this.current;
+    const next = this.after(from?.laid.channel.key, now);
+    if (!next) {
+      // Nothing left to show.
+      from?.scroll?.cancel();
+      from?.el.remove();
+      this.current = undefined;
+      return;
+    }
+    if (!from) {
+      this.startFirst(now);
+      return;
+    }
+    this.incoming = this.mount(next, this.g.cssHeight);
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const { keyframes, options } = channelSlide(this.rows, this.g.stepCss, reduce);
+    const slide = this.stage.animate(keyframes, options);
+    this.slide = slide;
+    slide.onfinish = () => {
+      if (this.slide === slide) this.endSlide(this.now());
+    };
+    if (this.paused) slide.pause();
+  }
+
+  /** The slide is over: the incoming channel takes the board and starts its scroll. */
+  private endSlide(now: Date): void {
+    const slot = this.incoming;
+    if (!slot) return;
+    this.current?.scroll?.cancel();
+    this.current?.el.remove();
+    this.slide?.cancel();
+    this.slide = undefined;
+    this.incoming = undefined;
+    slot.el.style.top = "0px";
+    this.current = slot;
+    this.refresh(now);
+    // Unless the refresh replaced it, or found it empty and started sliding away from it.
+    if (this.current === slot && !this.incoming) this.play(slot, 0);
+  }
+
+  /** The first channel after `key` (or from the start) that has something to show, laid out. */
+  private after(key: string | undefined, now: Date): Laid | undefined {
+    const n = this.channels.length;
+    const from = key === undefined ? -1 : this.channels.findIndex((c) => c.key === key);
+    for (let i = 1; i <= n; i++) {
+      const channel = this.channels[(from + i + n) % n];
+      const laid = channel && this.layoutOf(channel, now);
+      if (laid) return laid;
+    }
+    return undefined;
+  }
+
+  // ---------- layout and paint ----------
+
+  /** Fits the viewport to the container in whole LEDs. */
+  private fit(): TapeGeometry {
+    const g = tapeGeometry(
+      this.container.clientWidth,
+      this.container.clientHeight,
+      window.devicePixelRatio,
+      this.rows,
+    );
+    Object.assign(this.viewport.style, {
+      left: `${g.cssLeft}px`,
+      top: `${g.cssTop}px`,
+      width: `${g.cssWidth}px`,
+      height: `${g.cssHeight}px`,
+    });
+    return g;
+  }
+
+  /** LEDs to the right of the label. */
+  private get contentCols(): number {
+    return Math.max(1, this.g.viewCols - sideWidth(this.rows) - CONTENT_GAP);
+  }
+
+  /** `channel` laid out now: the cached layout if nothing it shows has changed. */
+  private layoutOf(channel: Channel, now: Date): Laid | undefined {
+    const width = this.contentCols;
+    const was = this.laid.get(channel.key);
+    if (was && this.fresh(was, channel, width, now)) return was;
+    const program = channelProgram(channel, {
+      rows: this.rows,
+      ladder: this.ladder,
+      now,
+      width,
+    });
+    if (!program) {
+      this.laid.delete(channel.key);
+      return undefined;
+    }
+    const { tickMs } = program.tape;
+    const laid: Laid = {
+      channel,
+      stale: channel.items.map((item) => channel.stale?.has(item) === true),
+      program,
+      width,
+      step: Math.floor(now.getTime() / tickMs),
+    };
+    this.laid.set(channel.key, laid);
+    return laid;
+  }
+
+  /** Whether `laid` still shows `channel` as it is, at this width and time. */
+  private fresh(laid: Laid, channel: Channel, width: number, now: Date): boolean {
+    const was = laid.channel;
+    if (laid.width !== width) return false;
+    if (was.label !== channel.label || was.short !== channel.short) return false;
+    if (was.color.some((v, i) => v !== channel.color[i])) return false;
+    if (was.items.length !== channel.items.length) return false;
+    for (let i = 0; i < channel.items.length; i++) {
+      const item = channel.items[i] as TickerItem;
+      if (item !== was.items[i]) return false;
+      if ((channel.stale?.has(item) === true) !== laid.stale[i]) return false;
+    }
+    const { tape } = laid.program;
+    return !tape.ticks || Math.floor(now.getTime() / tape.tickMs) === laid.step;
+  }
+
+  /** Whether `a` can be painted into `b`'s tiles: the same label and tape size and spans. */
+  private sameSize(a: Laid, b: Laid): boolean {
+    const [ta, tb] = [a.program.tape, b.program.tape];
+    return (
+      a.width === b.width &&
+      ta.fb.cols === tb.fb.cols &&
+      a.channel.label === b.channel.label &&
+      a.channel.short === b.channel.short &&
+      a.channel.color.every((v, i) => v === b.channel.color[i]) &&
+      ta.spans.length === tb.spans.length &&
+      ta.spans.every(
+        (span, i) => span.start === tb.spans[i]?.start && span.end === tb.spans[i]?.end,
+      )
+    );
+  }
+
+  /** Builds `laid`'s label and tape at `top` (CSS pixels) on the stage, painted. */
+  private mount(laid: Laid, top: number): Slot {
+    const { g } = this;
+    const el = document.createElement("div");
+    Object.assign(el.style, {
+      position: "absolute",
+      left: "0",
+      top: `${top}px`,
+      width: `${g.cssWidth}px`,
+      height: `${g.cssHeight}px`,
+    });
+    const labelCols = sideWidth(this.rows) + CONTENT_GAP;
+    const label = document.createElement("div");
+    Object.assign(label.style, { position: "absolute", left: "0", top: "0", display: "flex" });
+    label.append(...tileCanvases(labelCols, this.rows, g));
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "absolute",
+      left: `${labelCols * g.stepCss}px`,
+      top: "0",
+      width: `${laid.width * g.stepCss}px`,
+      height: `${g.cssHeight}px`,
+      overflow: "hidden",
+    });
+    const tape = document.createElement("div");
+    Object.assign(tape.style, {
+      position: "absolute",
+      left: "0",
+      top: "0",
+      display: "flex",
+      willChange: "transform",
+    });
+    tape.append(...tileCanvases(laid.program.tape.fb.cols, this.rows, g));
+    clip.append(tape);
+    el.append(label, clip);
+    this.stage.append(el);
+    const slot: Slot = { laid, el, tape, scroll: undefined };
+    this.paint(slot);
+    return slot;
+  }
+
+  /** Draws a slot's label and tape into their tiles: on layout and changes, never per frame. */
+  private paint(slot: Slot): void {
+    const labelTiles = slot.el.firstElementChild?.querySelectorAll("canvas") ?? [];
+    const label = new Framebuffer(sideWidth(this.rows) + CONTENT_GAP, this.rows);
+    drawSideLabel(label, 0, slot.laid.channel, this.rows, this.ladder);
+    paintTiles([...labelTiles], label, this.compositor, this.style);
+    const tapeTiles = [...slot.tape.querySelectorAll("canvas")];
+    paintTiles(tapeTiles, slot.laid.program.tape.fb, this.compositor, this.style);
+  }
+}

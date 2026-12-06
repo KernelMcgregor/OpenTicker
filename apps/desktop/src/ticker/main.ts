@@ -1,22 +1,15 @@
-// The ticker window: plain TypeScript and Canvas, no framework. `TapeView` (packages/core) draws
-// the strip once into canvas tiles and scrolls it with a compositor transform in whole-LED steps,
-// so nothing runs per frame (#135).
-import {
-  Compositor,
-  DEFAULT_LED_STYLE,
-  type LedRows,
-  LedStrip,
-  parseBdf,
-  TapeView,
-} from "@openticker/core";
-import type { DisplayConfig, ItemsUpdate, TickerItem } from "@openticker/core/types";
+// The ticker window: plain TypeScript and Canvas, no framework. The board (board.ts) draws once
+// into canvas tiles and moves them with compositor animations in whole-LED steps, so nothing runs
+// per frame (#135): channels of cards on the 16- and 32-row boards (#63), the strip otherwise.
+import { DEFAULT_LED_STYLE, type LedRows, type LedStyle } from "@openticker/core";
+import type { ChannelConfig, DisplayConfig, ItemsUpdate, TickerItem } from "@openticker/core/types";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import font5x7 from "../../../../assets/fonts/5x7.bdf?raw";
-import font9x15 from "../../../../assets/fonts/9x15.bdf?raw";
 import { startPluginHost } from "../plugin-host/host";
-import { DEMO_ITEMS } from "./demo-items";
-import { fontFor, ledRows, ledStyle, unsupported } from "./display";
+import { type Board, makeBoard } from "./board";
+import { boardChannels } from "./channels";
+import { DEMO_CHANNELS, DEMO_ITEMS } from "./demo-items";
+import { ledRows, ledStyle, unsupported } from "./display";
 import { ItemStore } from "./item-store";
 import { enableWindowDrag } from "./window-drag";
 
@@ -26,44 +19,49 @@ const ITEMS_EVENT = "items:updated";
 /** Carries the `display` section of config.json. Keep in step with `DISPLAY_EVENT` in lib.rs. */
 const DISPLAY_EVENT = "config:display";
 
-const FONTS = { "5x7": font5x7, "9x15": font9x15 } as const;
-
-/** A view of a board `rows` LEDs tall, with the right font. */
-function makeView(rows: LedRows): TapeView {
-  return new TapeView(
-    document.body,
-    new LedStrip(parseBdf(FONTS[fontFor(rows)]), rows),
-    () =>
-      new Compositor((width, height) => {
-        const layer = new OffscreenCanvas(width, height);
-        const ctx = layer.getContext("2d");
-        if (!ctx) throw new Error("no 2D offscreen canvas");
-        return { image: layer, ctx };
-      }),
-    DEFAULT_LED_STYLE,
-  );
-}
+/** Carries the channels to play, in order. Keep in step with `CHANNELS_EVENT` in lib.rs. */
+const CHANNELS_EVENT = "config:channels";
 
 /** The spec's default board: 32 LED rows (ADR 0017). Config can change it (applyDisplay). */
 let rows: LedRows = 32;
-let view = makeView(rows);
+let style: LedStyle = DEFAULT_LED_STYLE;
+let board: Board = makeBoard(document.body, rows, style);
 
-// In the app, items come from the core (below); in a plain browser (screenshots), demo items.
+// In the app, items and channels come from the core (below); in a plain browser (screenshots),
+// demo ones.
 const inTauri = "__TAURI_INTERNALS__" in window;
-let items: Parameters<TapeView["layout"]>[0] = inTauri ? [] : DEMO_ITEMS;
-/** Items whose source's data has gone stale: drawn dimmed (design.md). */
-let stale: ReadonlySet<TickerItem> = new Set();
 /** Items from the core, by source (filled in Tauri, below). */
 const store = new ItemStore();
-view.layout(items);
+/** The channels to play, in order, as the core last sent them. */
+let channels: readonly ChannelConfig[] = inTauri ? [] : DEMO_CHANNELS;
+if (!inTauri) {
+  const sources = [...new Set(DEMO_ITEMS.map((item) => item.source))];
+  store.applyAll(
+    sources.map((source, i) => ({
+      source,
+      items: DEMO_ITEMS.filter((item) => item.source === source),
+      fetchedAt: Date.now(),
+      staleAfter: Number.MAX_SAFE_INTEGER,
+      cached: false,
+      seq: i + 1,
+    })),
+  );
+}
+/** Items whose source's data has gone stale: drawn dimmed (design.md). */
+let stale: ReadonlySet<TickerItem> = new Set();
 
-/** Lays the strip out again with the store's items, and which of them are stale now. */
+/** Shows the store's items and channels, and which items are stale now. */
 function showStore(): void {
-  items = store.items();
-  stale = store.stale(Date.now());
-  view.layout(items, new Date(), stale);
+  const now = new Date();
+  stale = store.stale(now.getTime());
+  const content = {
+    items: store.items(),
+    channels: boardChannels(channels, store, stale),
+    stale,
+  };
+  board.show(content, now);
   // A clock may have turned seconds on or off: tick at the new rate from now.
-  if (view.tickMs !== tickMs) scheduleTick();
+  if (board.tickMs !== tickMs) scheduleTick();
 }
 
 /** The last warnings about unsupported settings, so each is reported when it changes. */
@@ -74,26 +72,26 @@ function applyDisplay(display: DisplayConfig): void {
   const now = unsupported(display);
   if (now.join() !== notes) for (const note of now) console.warn(`config.json: ${note}`);
   notes = now.join();
+  style = ledStyle(display.led);
   const wanted = ledRows(display.ledRows) ?? rows;
   if (wanted !== rows) {
     rows = wanted;
-    view.dispose();
-    view = makeView(rows);
+    board.dispose();
+    board = makeBoard(document.body, rows, style);
     applyPause();
-    scheduleTick();
   }
-  view.speed = display.speed;
-  view.setStyle(ledStyle(display.led));
-  view.layout(items, new Date(), stale);
+  board.speed = display.speed;
+  board.setStyle(style);
+  showStore();
 }
-window.addEventListener("resize", () => view.layout());
+window.addEventListener("resize", () => board.resize());
 
 /** Moving to a monitor with another scale changes the pixel ratio without a resize event. */
 function watchPixelRatio(): void {
   matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
     "change",
     () => {
-      view.layout();
+      board.resize();
       watchPixelRatio();
     },
     { once: true },
@@ -109,7 +107,7 @@ function everyTick(): void {
   const staleNow = store.stale(Date.now());
   const changed = staleNow.size !== stale.size || [...staleNow].some((item) => !stale.has(item));
   if (changed) showStore();
-  else view.tick();
+  else board.tick(new Date());
   scheduleTick();
 }
 
@@ -118,15 +116,16 @@ let tickTimer: ReturnType<typeof setTimeout> | undefined;
 let tickMs = 0;
 function scheduleTick(): void {
   clearTimeout(tickTimer);
-  tickMs = view.tickMs;
+  tickMs = board.tickMs;
   tickTimer = setTimeout(everyTick, tickMs - (Date.now() % tickMs) + 20);
 }
+showStore();
 everyTick();
 
 // Pause on hover (spec 2.1) and from the tray.
 let hover = false;
 let trayPaused = false;
-const applyPause = () => view.setPaused(hover || trayPaused);
+const applyPause = () => board.setPaused(hover || trayPaused);
 document.body.addEventListener("mouseenter", () => {
   hover = true;
   applyPause();
@@ -141,7 +140,7 @@ if (inTauri) {
   // A click on an item with a link opens it (#39). The core looks the link up by id: the page
   // never hands it a URL.
   enableWindowDrag(document.body, (x, y) => {
-    const item = view.itemAt(x, y);
+    const item = board.itemAt(x, y);
     if (item?.url) {
       invoke("open_item", { source: item.source, id: item.id }).catch((err: unknown) =>
         console.warn("open failed", err),
@@ -193,6 +192,22 @@ if (inTauri) {
       if (!heardDisplay) applyDisplay(display);
     })
     .catch((error: unknown) => console.error("reading display settings failed:", error));
+
+  // The channels to play: on load and whenever modules are turned on or off or reordered. Like
+  // the display settings, an event is newer than the startup reply.
+  let heardChannels = false;
+  void listen<ChannelConfig[]>(CHANNELS_EVENT, (event) => {
+    heardChannels = true;
+    channels = event.payload;
+    showStore();
+  })
+    .then(() => invoke<ChannelConfig[]>("channels"))
+    .then((list) => {
+      if (heardChannels) return;
+      channels = list;
+      showStore();
+    })
+    .catch((error: unknown) => console.error("reading channels failed:", error));
 
   // Plugins run in a worker; the core sends their fetches there (ADR 0014).
   startPluginHost().catch((error: unknown) =>

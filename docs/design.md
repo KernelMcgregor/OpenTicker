@@ -95,9 +95,9 @@ The same channels and data can be shown four ways (ADR 0020). The user picks a l
 
 The board plays **channels**, one at a time (ADR 0019). A channel is one module or league: NEWS, NFL, NCAAF, NBA, NCAAB, NHL, MLB, STOCKS, CRYPTO, WEATHER, TIMES, OVERHEAD, MY BETS. The user picks which channels play and in what order.
 
-- **Side label:** the left 10 columns (8 on the compact board) are a solid block in the channel's color with its name in black, set vertically in the 4×6 font, reading bottom to top. On the compact board it uses a short name (`CFB`, `CBB`, `MKT`, `WX`).
+- **Side label:** the left 10 columns (8 on the compact board) are a solid block in the channel's color with its name in black, set vertically in the 4×6 font, reading bottom to top. On the compact board it uses a short name (`CFB`, `CBB`, `MKT`, `WX`). Each plugin declares its channel's name (up to 8 letters), short name (up to 4) and color in `plugin.json` (`channel`); one without shows its module's name in white.
 - **Content:** to the right of the label, 2 columns in. Score and market channels scroll their cards across once; news shows one story at a time.
-- **Change of channel:** when the last card has left the board (or the last story has faded), the whole board, label included, **slides up** one row at a time over about 0.55 s, and the next channel rises in with its first card already in place.
+- **Change of channel:** when the last card has held at the right edge (1.6 s; a channel that fits the board is centered and held 4.5 s), or the last story has faded, the whole board, label included, **slides up** one row at a time over about 0.55 s, and the next channel rises in with its first card already in place.
 - Empty channels are skipped (no games today, markets closed with nothing configured). A channel with live games can be set to repeat until nothing is live.
 
 ## Cards (standard board, 32 rows)

@@ -176,17 +176,7 @@ export class TapeView {
       height: `${g.cssHeight}px`,
     });
     const board = this.strip.board;
-    const pitch = renderPitch(board.cols, board.rows, g.devPitch);
-    this.canvases = tiles(board.cols, pitch).map(({ start, cols }) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = cols * pitch;
-      canvas.height = board.rows * pitch;
-      // Laid out at the full pitch; scaled up by the browser only if memory capped `pitch`.
-      canvas.style.width = `${(cols * g.devPitch) / g.ratio}px`;
-      canvas.style.height = `${g.cssHeight}px`;
-      canvas.dataset.start = String(start);
-      return canvas;
-    });
+    this.canvases = tileCanvases(board.cols, board.rows, g);
     this.wrapper.replaceChildren(...this.canvases);
     this.paint();
     // Carry the position over (a clock changing width relayouts), instead of jumping to the start.
@@ -243,17 +233,45 @@ export class TapeView {
 
   /** Draws the tape into its tiles: only on layout and content changes, never per frame. */
   private paint(): void {
-    const board = this.strip.board;
-    for (const canvas of this.canvases) {
-      const start = Number(canvas.dataset.start);
-      const cols = Math.round(canvas.width / (canvas.height / board.rows));
-      const tile = new Framebuffer(cols, board.rows);
-      for (let row = 0; row < board.rows; row++) {
-        const from = (row * board.cols + start) * 3;
-        tile.data.set(board.data.subarray(from, from + cols * 3), row * cols * 3);
-      }
-      const ctx = canvas.getContext("2d");
-      if (ctx) this.compositor.draw(ctx, tile, this.style, canvas.width, canvas.height);
+    paintTiles(this.canvases, this.strip.board, this.compositor, this.style);
+  }
+}
+
+/**
+ * Canvases for a board `cols` x `rows` LEDs, split into tiles (see {@link tiles}) and sized for
+ * `g`, side by side. Each knows its first column (`data-start`) for {@link paintTiles}.
+ */
+export function tileCanvases(cols: number, rows: number, g: TapeGeometry): HTMLCanvasElement[] {
+  const pitch = renderPitch(cols, rows, g.devPitch);
+  return tiles(cols, pitch).map(({ start, cols: n }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = n * pitch;
+    canvas.height = rows * pitch;
+    // Laid out at the full pitch; scaled up by the browser only if memory capped `pitch`.
+    canvas.style.width = `${(n * g.devPitch) / g.ratio}px`;
+    canvas.style.height = `${g.cssHeight}px`;
+    canvas.style.flex = "none";
+    canvas.dataset.start = String(start);
+    return canvas;
+  });
+}
+
+/** Draws `board` into the tiles from {@link tileCanvases}: on layout and changes, never per frame. */
+export function paintTiles(
+  canvases: readonly HTMLCanvasElement[],
+  board: Framebuffer,
+  compositor: Compositor,
+  style: LedStyle,
+): void {
+  for (const canvas of canvases) {
+    const start = Number(canvas.dataset.start);
+    const cols = Math.round(canvas.width / (canvas.height / board.rows));
+    const tile = new Framebuffer(cols, board.rows);
+    for (let row = 0; row < board.rows; row++) {
+      const from = (row * board.cols + start) * 3;
+      tile.data.set(board.data.subarray(from, from + cols * 3), row * cols * 3);
     }
+    const ctx = canvas.getContext("2d");
+    if (ctx) compositor.draw(ctx, tile, style, canvas.width, canvas.height);
   }
 }

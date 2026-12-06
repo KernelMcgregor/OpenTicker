@@ -1,6 +1,7 @@
 //! The contracts shared with the TypeScript side: defined once here, generated to
 //! `packages/core/src/generated/` by ts-rs on `cargo test` / `pnpm gen:types` (ADR 0010).
 
+pub mod channel;
 pub mod config;
 pub mod item;
 pub mod manifest;
