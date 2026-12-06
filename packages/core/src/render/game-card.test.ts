@@ -180,6 +180,8 @@ describe("game card", () => {
   it("caps untrusted text before measuring it", () => {
     const long = { ...NFL_LIVE, detail: "X".repeat(500), period: "Q".repeat(500) };
     expect(gameCard(long, ctx(32)).width).toBeLessThan(400);
+    const total = (t: number) => gameCard({ ...NFL_PRE, line: { total: t } }, ctx(32)).width;
+    expect(total(48.4999999)).toBe(total(48.5));
     const longScore = { ...NFL_LIVE, away: { ...NFL_LIVE.away, score: 1e20 } };
     expect(gameCard(longScore, ctx(32)).width).toBeLessThan(120);
   });

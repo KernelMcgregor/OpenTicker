@@ -568,7 +568,11 @@ function matchupCard(item: Game, ctx: CardContext): Card {
     // TV networks come with #43: until then the day stands alone.
     const { time, day } = startFace(item, ctx.timeZone);
     const total = item.line?.total;
-    const ou = total !== undefined && Number.isFinite(total) ? `O/U ${total}` : "";
+    // One decimal, as books post them: a float from the source never widens the column.
+    const ou =
+      total !== undefined && Number.isFinite(total) && Math.abs(total) < 1000
+        ? `O/U ${Math.round(total * 10) / 10}`
+        : "";
     paints.push(
       text(p, 2, time, ladder.title, WHITE),
       text(p, 14, day, ladder.small, DIM),
@@ -595,6 +599,7 @@ function matchupCard(item: Game, ctx: CardContext): Card {
         text(p + sw - measureType(s, ladder.big), ys[side], s, ladder.big, lost ? DIM : WHITE),
       );
       const after = p + sw + 2;
+      // The ball: only football sets possession so far (baseball's bases and outs have no design yet).
       if (!done && item.possession === side)
         paints.push((fb, x, y) =>
           drawSprite(fb, x + after, y + ys[side] + 5, BALL, { boardColor: BALL_COLOR }),
