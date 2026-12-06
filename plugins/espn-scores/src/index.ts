@@ -3,6 +3,7 @@
 import { defineSource, HttpError, isHttpError } from "@openticker/plugin-sdk";
 import { isLeague, type League, scoreboard } from "./espn";
 import { normalize } from "./normalize";
+import { GAME_DAY_MS, nextRefreshMs } from "./refresh";
 
 export interface ScoresConfig {
   readonly leagues: readonly League[];
@@ -38,15 +39,16 @@ export default defineSource<ScoresConfig>({
         throw outcome.reason;
     }
     const now = ctx.now();
-    return {
-      items: settled.flatMap((outcome, i) => {
-        const league = leagues[i] as League;
-        if (outcome.status === "fulfilled") return normalize(outcome.value, { league, now });
-        ctx.log.warn(
-          `${league.id}: ${isHttpError(outcome.reason) ? outcome.reason.kind : "failed"}`,
-        );
-        return [];
-      }),
-    };
+    const items = settled.flatMap((outcome, i) => {
+      const league = leagues[i] as League;
+      if (outcome.status === "fulfilled") return normalize(outcome.value, { league, now });
+      ctx.log.warn(`${league.id}: ${isHttpError(outcome.reason) ? outcome.reason.kind : "failed"}`);
+      return [];
+    });
+    // Live games speed the next refresh up, a day without games slows it down. A skipped league
+    // may have live games of its own, so it holds the wait to the game-day pace at most.
+    const next = nextRefreshMs(items, now);
+    const failing = settled.some((s) => s.status === "rejected");
+    return { items, nextRefreshMs: failing ? Math.min(next, GAME_DAY_MS) : next };
   },
 });
