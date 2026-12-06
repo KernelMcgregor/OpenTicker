@@ -104,9 +104,13 @@ export class ChannelView {
     const shown = (this.incoming ?? this.current)?.laid.channel.key;
     if (shown !== undefined && !keys.has(shown)) {
       // Go on from where it sat: the first channel after it, in the old order, that's still here.
-      // Past the last one, the board wraps to the first.
-      const at = this.channels.findIndex((c) => c.key === shown);
-      const next = this.channels.slice(at + 1).find((c) => keys.has(c.key))?.key;
+      // Past the last one, the board wraps to the first. Removed already (more updates during
+      // its slide): search on from the one it was going on to.
+      const index = (k: string | undefined) => this.channels.findIndex((c) => c.key === k);
+      const at = index(shown);
+      const was = this.removed?.key === shown ? index(this.removed.next) : -1;
+      const from = at >= 0 ? at + 1 : was >= 0 ? was : this.channels.length;
+      const next = this.channels.slice(from).find((c) => keys.has(c.key))?.key;
       this.removed = { key: shown, next };
     }
     this.channels = channels;
@@ -291,7 +295,7 @@ export class ChannelView {
     const index = (k: string | undefined) => this.channels.findIndex((c) => c.key === k);
     let from = key === undefined ? -1 : index(key);
     if (from < 0 && key !== undefined && this.removed?.key === key) {
-      from = this.removed.next === undefined ? -1 : index(this.removed.next) - 1;
+      from = Math.max(-1, index(this.removed.next) - 1);
     }
     for (let i = 1; i <= n; i++) {
       const channel = this.channels[(from + i + n) % n];
