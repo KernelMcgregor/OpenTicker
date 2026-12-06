@@ -65,9 +65,10 @@ pub struct Rect {
     pub height: u32,
 }
 
-/// Height of a top or bottom strip, in points: a 3 pt pitch on the 16-row compact board, 1.5 pt on
-/// the default 32-row board (ADR 0017).
-pub const STRIP_THICKNESS: f64 = 48.0;
+/// Height of a top or bottom strip, in points: the default 32-row board (ADR 0017) at a 3 pt pitch.
+/// A fresh install's ticker is a top strip, so this is the default window height (docs/spec.md, section
+/// 1.2.2).
+pub const STRIP_THICKNESS: f64 = 96.0;
 /// Width of a left or right column, in points.
 pub const COLUMN_THICKNESS: f64 = 240.0;
 
@@ -221,25 +222,25 @@ mod tests {
                 x: 0,
                 y: 50,
                 width: 2880,
-                height: 96
+                height: 192
             }
         );
         assert_eq!(
             preset_rect(Preset::Bottom, RETINA, 2.0),
             Rect {
                 x: 0,
-                y: 1604,
+                y: 1508,
                 width: 2880,
-                height: 96
+                height: 192
             }
         );
         assert_eq!(
             preset_rect(Preset::Bottom, LEFT_MONITOR, 1.0),
             Rect {
                 x: -1920,
-                y: 992,
+                y: 944,
                 width: 1920,
-                height: 48
+                height: 96
             }
         );
     }
@@ -297,8 +298,26 @@ mod tests {
             width: 2560,
             height: 1400,
         };
-        assert_eq!(preset_rect(Preset::Top, area, 1.5).height, 72);
+        assert_eq!(preset_rect(Preset::Top, area, 1.5).height, 144);
         assert_eq!(preset_rect(Preset::Left, area, 1.25).width, 300);
+    }
+
+    #[test]
+    fn the_default_window_is_32_rows_at_3_pt() {
+        // No config.json: the default preset is a top strip, the default board at 3 pt per LED.
+        let rows = config::Config::default().display.led_rows;
+        assert_eq!(rows, 32);
+        let snap = Preset::from_config(config::Preset::default());
+        assert_eq!(snap, Some(Preset::Top));
+        let laptop = Rect {
+            x: 0,
+            y: 25,
+            width: 1440,
+            height: 875,
+        };
+        let r = preset_rect(Preset::Top, laptop, 1.0);
+        assert_eq!(r.height, rows * 3);
+        assert_eq!(preset_rect(Preset::Top, RETINA, 2.0).height, rows * 3 * 2);
     }
 
     #[test]
