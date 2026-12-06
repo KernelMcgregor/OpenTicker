@@ -55,6 +55,7 @@ Every size comes from the bundled public-domain bitmap fonts (`assets/fonts`), u
 - **Bold** is the glyph drawn twice, 1 LED apart horizontally, with 1 LED of extra letter spacing so letters don't merge.
 - **Big** is the 5×7 font doubled vertically only: tall and condensed like a stadium scoreboard. Never double the width; it turns into blobs.
 - Digits are tabular in every font (all bundled fonts are monospaced), so scores and prices don't jitter.
+- **Change arrows** (▲ ▼) are a 5×3 sprite in the up / down color, never a font glyph: 4×6 has none, and every card uses the same arrow.
 - Text is uppercase on the board except headlines, which keep the source's case in the clean style and go uppercase in LED style.
 - **Later:** a hand-drawn condensed bold font (MIT, ours) at 14 and 20 rows could replace the scaled 5×7 if it looks better; the type ladder stays the same.
 

@@ -83,3 +83,15 @@ exports[`drawText > draws a three-digit score and a price with an arrow in 5x8 1
 ....................................................#............
 "
 `;
+
+exports[`drawText styles > bolds by drawing each glyph twice, 1 LED apart, with 1 LED more between letters 1`] = `
+"
+.###....##..
+##.##..###..
+...##...##..
+..##....##..
+.##.....##..
+#####..####.
+............
+"
+`;

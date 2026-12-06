@@ -1,12 +1,13 @@
 import type { Rgb } from "../led/framebuffer";
+import { COLORS } from "../led/palette";
 import { ARROWS, STALE_DOT, weatherIcon } from "../led/sprites";
 import type { TickerItem } from "../types";
 import type { Target } from "./target";
 
 const LABEL: Rgb = [255, 176, 0];
 const VALUE: Rgb = [230, 230, 235];
-const UP: Rgb = [40, 210, 90];
-const DOWN: Rgb = [240, 60, 50];
+const UP: Rgb = COLORS.up;
+const DOWN: Rgb = COLORS.down;
 const DIM: Rgb = [110, 110, 120];
 
 /** Source text is untrusted: long headlines are cut here (CLAUDE.md). */
