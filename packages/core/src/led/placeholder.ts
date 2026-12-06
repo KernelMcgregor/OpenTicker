@@ -1,6 +1,6 @@
 import type { BitmapFont } from "./bdf";
-import { distance2, ledSafe, parseHex } from "./color";
 import type { Framebuffer, Rgb } from "./framebuffer";
+import { distance2, ledSafe, parseHex } from "./palette";
 import { drawText, measureText } from "./text";
 
 /**
