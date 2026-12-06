@@ -8,6 +8,73 @@
   "needsKey": false,
   "refreshMs": 120000,
   "minRefreshMs": 10000,
+  "channel": {
+    "label": "SCORES",
+    "short": "SCOR",
+    "color": "#F0F0F5",
+    "groups": [
+      {
+        "group": "NFL",
+        "label": "NFL",
+        "short": "NFL",
+        "color": "#FF463C"
+      },
+      {
+        "group": "NCAAF",
+        "label": "NCAAF",
+        "short": "CFB",
+        "color": "#FFD600"
+      },
+      {
+        "group": "NBA",
+        "label": "NBA",
+        "short": "NBA",
+        "color": "#FF961E"
+      },
+      {
+        "group": "WNBA",
+        "label": "WNBA",
+        "short": "WNBA",
+        "color": "#FF8CC8"
+      },
+      {
+        "group": "NCAAB",
+        "label": "NCAAB",
+        "short": "CBB",
+        "color": "#50A0FF"
+      },
+      {
+        "group": "NCAAW",
+        "label": "NCAAW",
+        "short": "WCBB",
+        "color": "#8CC8FF"
+      },
+      {
+        "group": "NHL",
+        "label": "NHL",
+        "short": "NHL",
+        "color": "#C8C8D7"
+      },
+      {
+        "group": "MLB",
+        "label": "MLB",
+        "short": "MLB",
+        "color": "#28E65A"
+      },
+      {
+        "group": "MLS",
+        "label": "MLS",
+        "short": "MLS",
+        "color": "#00E6B4"
+      },
+      {
+        "group": "EPL",
+        "label": "EPL",
+        "short": "EPL",
+        "color": "#B478FF"
+      }
+    ]
+  },
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -30,17 +97,43 @@
           },
           "required": ["sport", "id"]
         }
+      },
+      "myTeams": {
+        "type": "array",
+        "maxItems": 50,
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9]{1,6}$"
+        }
       }
     },
     "required": ["leagues"],
     "default": {
       "leagues": [
-        { "sport": "football", "id": "nfl" },
-        { "sport": "football", "id": "college-football" },
-        { "sport": "basketball", "id": "nba" },
-        { "sport": "basketball", "id": "mens-college-basketball" },
-        { "sport": "hockey", "id": "nhl" },
-        { "sport": "baseball", "id": "mlb" }
+        {
+          "sport": "football",
+          "id": "nfl"
+        },
+        {
+          "sport": "football",
+          "id": "college-football"
+        },
+        {
+          "sport": "basketball",
+          "id": "nba"
+        },
+        {
+          "sport": "basketball",
+          "id": "mens-college-basketball"
+        },
+        {
+          "sport": "hockey",
+          "id": "nhl"
+        },
+        {
+          "sport": "baseball",
+          "id": "mlb"
+        }
       ]
     }
   }
