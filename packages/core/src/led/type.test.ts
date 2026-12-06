@@ -1,16 +1,8 @@
 import { describe, expect, it } from "vitest";
 import matchupRef from "../../../../docs/design-refs/cards/matchup-live-football.png?inline";
-import newsRef from "../../../../docs/design-refs/cards/news-page-32-1.png?inline";
 import stockRef from "../../../../docs/design-refs/cards/stock.png?inline";
-import clockRef from "../../../../docs/design-refs/cards/world-clock.png?inline";
-import { decodePng, type Pixels } from "../testing/png";
-import {
-  clockSpecimen,
-  LADDER as ladder,
-  matchupSpecimen,
-  newsSpecimen,
-  stockSpecimen,
-} from "../testing/specimens";
+import { decodePng, mismatches } from "../testing/png";
+import { LADDER as ladder, matchupSpecimen, stockSpecimen } from "../testing/specimens";
 import { Framebuffer } from "./framebuffer";
 import { COLORS } from "./palette";
 import { measureText } from "./text";
@@ -65,35 +57,11 @@ describe("the type ladder", () => {
   });
 });
 
-/** Every LED in `fb` against the pixel reference, outside `skip` (logos, which aren't ours yet). */
-function mismatches(
-  fb: Framebuffer,
-  ref: Pixels,
-  skip: readonly [x: number, y: number, w: number, h: number][] = [],
-): string[] {
-  expect([fb.cols, fb.rows]).toEqual([ref.width, ref.height]);
-  const out: string[] = [];
-  for (let y = 0; y < ref.height; y++) {
-    for (let x = 0; x < ref.width; x++) {
-      if (skip.some(([sx, sy, w, h]) => x >= sx && x < sx + w && y >= sy && y < sy + h)) continue;
-      const want = ref.at(x, y).join();
-      const got = (fb.get(x, y) ?? [0, 0, 0]).join();
-      if (want !== got) out.push(`(${x}, ${y}): want ${want}, got ${got}`);
-    }
-  }
-  return out;
-}
-
 // The card text in docs/design-refs/cards/, drawn with the ladder at the mockup's positions
 // (src/testing/specimens.ts). Proves the ladder and palette draw what the reference shows, LED for LED.
+// The clock and news cards are checked against theirs in render/cards.test.ts.
 describe("matches the design pixel references", () => {
   const blank = (cols: number) => new Framebuffer(cols, 32);
-
-  it("world clock: city in Body, time in Big, day in Small", async () => {
-    const fb = blank(32);
-    clockSpecimen(fb, 0);
-    expect(mismatches(fb, await decodePng(clockRef))).toEqual([]);
-  });
 
   it("stock: rank and symbol in Title, cap and change in Body, the arrow, the price", async () => {
     const fb = blank(115);
@@ -107,11 +75,5 @@ describe("matches the design pixel references", () => {
     matchupSpecimen(fb, 0);
     // Team discs stand in for logos (#188).
     expect(mismatches(fb, await decodePng(matchupRef), [[3, 1, 14, 30]])).toEqual([]);
-  });
-
-  it("news page: source tag in bold Body, category and age in Small, 3 lines of Body", async () => {
-    const fb = blank(256);
-    newsSpecimen(fb, 0);
-    expect(mismatches(fb, await decodePng(newsRef))).toEqual([]);
   });
 });
