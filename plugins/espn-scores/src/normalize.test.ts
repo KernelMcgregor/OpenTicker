@@ -1,0 +1,362 @@
+import type { TickerItem } from "@openticker/plugin-sdk";
+import { describe, expect, it } from "vitest";
+import eplNext from "../../../fixtures/espn-scores/epl-20261212-2026-12-06.json" with {
+  type: "json",
+};
+import eplToday from "../../../fixtures/espn-scores/epl-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import mlbLastDay from "../../../fixtures/espn-scores/mlb-20260927-2026-12-06.json" with {
+  type: "json",
+};
+import mlbSeries from "../../../fixtures/espn-scores/mlb-20261028-2026-12-06.json" with {
+  type: "json",
+};
+import mlbToday from "../../../fixtures/espn-scores/mlb-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import mlsFinal from "../../../fixtures/espn-scores/mls-20261205-2026-12-06.json" with {
+  type: "json",
+};
+import mlsToday from "../../../fixtures/espn-scores/mls-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import nbaFinals from "../../../fixtures/espn-scores/nba-20261123-2026-12-06.json" with {
+  type: "json",
+};
+import nbaToday from "../../../fixtures/espn-scores/nba-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import ncaabFinals from "../../../fixtures/espn-scores/ncaab-20261205-2026-12-06.json" with {
+  type: "json",
+};
+import ncaabToday from "../../../fixtures/espn-scores/ncaab-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import ncaafRivalry from "../../../fixtures/espn-scores/ncaaf-20261128-2026-12-06.json" with {
+  type: "json",
+};
+import ncaafArmyNavy from "../../../fixtures/espn-scores/ncaaf-20261212-2026-12-06.json" with {
+  type: "json",
+};
+import ncaafToday from "../../../fixtures/espn-scores/ncaaf-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import nflFinals from "../../../fixtures/espn-scores/nfl-20261129-2026-12-06.json" with {
+  type: "json",
+};
+import nflToday from "../../../fixtures/espn-scores/nfl-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import nhlFinals from "../../../fixtures/espn-scores/nhl-20261201-2026-12-06.json" with {
+  type: "json",
+};
+import nhlToday from "../../../fixtures/espn-scores/nhl-scoreboard-2026-12-06.json" with {
+  type: "json",
+};
+import type { League } from "./espn";
+import { MAX_ABBREVIATION, MAX_NAME, normalize } from "./normalize";
+
+/** Shortly after the fixtures were recorded. */
+const NOW = Date.UTC(2026, 11, 6, 18, 0);
+
+type Game = Extract<TickerItem, { kind: "game" }>;
+
+const NFL: League = { sport: "football", id: "nfl" };
+const NCAAF: League = { sport: "football", id: "college-football" };
+const NBA: League = { sport: "basketball", id: "nba" };
+const NCAAB: League = { sport: "basketball", id: "mens-college-basketball" };
+const NHL: League = { sport: "hockey", id: "nhl" };
+const MLB: League = { sport: "baseball", id: "mlb" };
+const MLS: League = { sport: "soccer", id: "usa.1" };
+const EPL: League = { sport: "soccer", id: "eng.1" };
+
+/** Every recorded board, with its league and its label on the board. */
+const BOARDS: readonly (readonly [string, unknown, League, string])[] = [
+  ["nfl today", nflToday, NFL, "NFL"],
+  ["nfl finals", nflFinals, NFL, "NFL"],
+  ["ncaaf today", ncaafToday, NCAAF, "NCAAF"],
+  ["ncaaf rivalry week", ncaafRivalry, NCAAF, "NCAAF"],
+  ["ncaaf army-navy", ncaafArmyNavy, NCAAF, "NCAAF"],
+  ["nba today", nbaToday, NBA, "NBA"],
+  ["nba finals", nbaFinals, NBA, "NBA"],
+  ["ncaab today", ncaabToday, NCAAB, "NCAAB"],
+  ["ncaab finals", ncaabFinals, NCAAB, "NCAAB"],
+  ["nhl today", nhlToday, NHL, "NHL"],
+  ["nhl finals", nhlFinals, NHL, "NHL"],
+  ["mlb today", mlbToday, MLB, "MLB"],
+  ["mlb world series", mlbSeries, MLB, "MLB"],
+  ["mlb last day", mlbLastDay, MLB, "MLB"],
+  ["mls today", mlsToday, MLS, "MLS"],
+  ["mls final", mlsFinal, MLS, "MLS"],
+  ["epl today", eplToday, EPL, "EPL"],
+  ["epl next matchday", eplNext, EPL, "EPL"],
+];
+
+const games = (board: unknown, league: League): Game[] =>
+  normalize(board, { league, now: NOW }).map((item) => {
+    if (item.kind !== "game") throw new Error(`not a game: ${item.kind}`);
+    return item;
+  });
+
+const game = (board: unknown, league: League, eventId: string): Game => {
+  const found = games(board, league).find((g) => g.id === `espn:${league.id}:${eventId}`);
+  if (!found) throw new Error(`no game ${eventId}`);
+  return found;
+};
+
+/** A recorded pre-game event with a line, changed by `edit`: for hostile and broken input. */
+// biome-ignore lint/suspicious/noExplicitAny: edits recorded ESPN JSON in place, any field deep.
+function edited(edit: (event: Record<string, any>) => void): unknown {
+  const board = JSON.parse(JSON.stringify(nflToday));
+  board.events = board.events.filter((e: { id: string }) => e.id === "401873103");
+  edit(board.events[0]);
+  return board;
+}
+
+describe("normalize", () => {
+  it.each(BOARDS)(
+    "turns every game on the %s board into a valid game item",
+    (_, board, league, label) => {
+      const raw = (board as { events: { status: { type: { name: string } } }[] }).events;
+      const played = raw.filter((e) => e.status.type.name !== "STATUS_CANCELED");
+      const items = games(board, league);
+      expect(items).toHaveLength(played.length);
+      expect(new Set(items.map((g) => g.id)).size).toBe(items.length);
+      for (const g of items) {
+        expect(g).toMatchObject({
+          source: "espn-scores",
+          updatedAt: NOW,
+          league: label,
+          group: label,
+        });
+        expect(g.id).toMatch(new RegExp(`^espn:${league.id.replace(".", "\\.")}:\\d+$`));
+        expect(["pre", "in", "post"]).toContain(g.state);
+        expect(new Date(g.startTime).toISOString()).toBe(g.startTime);
+        expect(g.url).toMatch(/^https:\/\/www\.espn\.com\//);
+        for (const team of [g.home, g.away]) {
+          expect(team.id).toMatch(/^\d+$/);
+          expect(team.abbreviation).toMatch(/^[A-Z0-9&]{2,6}$/);
+          expect(team.name.length).toBeGreaterThan(0);
+          if (team.logo !== undefined) expect(team.logo).toMatch(/^https:\/\/a\.espncdn\.com\//);
+          if (team.color !== undefined) expect(team.color).toMatch(/^#[0-9a-f]{6}$/);
+          if (team.alternateColor !== undefined)
+            expect(team.alternateColor).toMatch(/^#[0-9a-f]{6}$/);
+          if (g.state === "pre") expect(team.score).toBeUndefined();
+          else expect(Number.isInteger(team.score)).toBe(true);
+          if (team.rank !== undefined) expect(team.rank).toBeGreaterThanOrEqual(1);
+          if (team.rank !== undefined) expect(team.rank).toBeLessThanOrEqual(25);
+        }
+      }
+    },
+  );
+
+  it("fills a pre-game matchup the way the card needs it", () => {
+    expect(game(nflToday, NFL, "401873103")).toEqual({
+      id: "espn:nfl:401873103",
+      source: "espn-scores",
+      group: "NFL",
+      url: "https://www.espn.com/nfl/game/_/gameId/401873103/dolphins-broncos",
+      updatedAt: NOW,
+      kind: "game",
+      league: "NFL",
+      state: "pre",
+      startTime: "2026-12-06T21:05:00.000Z",
+      away: {
+        id: "15",
+        abbreviation: "MIA",
+        name: "Dolphins",
+        color: "#008e97",
+        alternateColor: "#fc4c02",
+        logo: "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/mia.png",
+        record: "1-10",
+      },
+      home: {
+        id: "7",
+        abbreviation: "DEN",
+        name: "Broncos",
+        color: "#0a2343",
+        alternateColor: "#fc4c02",
+        logo: "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/den.png",
+        record: "8-3",
+      },
+      line: { spread: "DEN -16.5", total: 36.5, provider: "DraftKings" },
+    });
+  });
+
+  it("names the favorite in the spread, home or away", () => {
+    expect(game(nflToday, NFL, "401873104").line).toMatchObject({ spread: "PHI -3.5" });
+    expect(game(ncaabToday, NCAAB, "401909791").line).toMatchObject({ spread: "KU -5.5" });
+  });
+
+  it("uses the puck line and goal line, never the moneyline, as the spread", () => {
+    expect(game(nhlToday, NHL, "401892871").line).toEqual({
+      spread: "PIT -1.5",
+      total: 6.5,
+      provider: "DraftKings",
+    });
+    expect(game(nhlToday, NHL, "401892874").line).toMatchObject({ spread: "EDM -1.5" });
+    expect(game(eplNext, EPL, "401879206").line).toMatchObject({ spread: "BRE -0.5", total: 2.5 });
+    expect(game(eplNext, EPL, "401878743").line).toMatchObject({ spread: "LIV -0.5" });
+    for (const g of [...games(nhlToday, NHL), ...games(eplNext, EPL), ...games(mlsToday, MLS)]) {
+      expect(g.line?.spread ?? "").not.toMatch(/\d{3}/);
+    }
+  });
+
+  it("gives a live game its score, period and clock", () => {
+    expect(game(nflToday, NFL, "401873098")).toMatchObject({
+      state: "in",
+      period: "Q1",
+      clock: "5:20",
+      away: { abbreviation: "DET", score: 7 },
+      home: { abbreviation: "ATL", score: 2 },
+    });
+    expect(game(nflToday, NFL, "401873101")).toMatchObject({ period: "Q2", clock: "14:16" });
+    const live = game(ncaabToday, NCAAB, "401906776");
+    expect(live).toMatchObject({
+      state: "in",
+      period: "H2",
+      clock: "3:33",
+      home: { abbreviation: "FLA", score: 78, rank: 3 },
+      away: { abbreviation: "UVM", score: 45 },
+    });
+    expect(live.overtime).toBeUndefined();
+    expect(live.away.rank).toBeUndefined();
+  });
+
+  it("leaves the soccer minute and baseball innings for the per-sport details (#43)", () => {
+    const soccer = game(mlsToday, MLS, "401937455");
+    expect(soccer).toMatchObject({ state: "in", home: { score: 1 }, away: { score: 0 } });
+    expect(soccer.period).toBeUndefined();
+    expect(soccer.clock).toBeUndefined();
+  });
+
+  it("marks games that went past regulation, in every sport", () => {
+    const overtime = (board: unknown, league: League) =>
+      games(board, league)
+        .filter((g) => g.overtime === true)
+        .map((g) => g.id.split(":")[2]);
+    expect(overtime(nflFinals, NFL)).toEqual(["401873085"]);
+    expect(overtime(ncaafRivalry, NCAAF).sort()).toEqual(["401856877", "401858541"]);
+    expect(overtime(nhlFinals, NHL).sort()).toEqual(["401892836", "401892838", "401892839"]);
+    expect(overtime(nbaFinals, NBA)).toHaveLength(1);
+    expect(overtime(ncaabFinals, NCAAB)).toHaveLength(1);
+    expect(overtime(mlbLastDay, MLB)).toEqual(["401817116"]);
+    expect(overtime(eplToday, EPL)).toEqual([]);
+    for (const g of games(nflFinals, NFL)) expect(g.state).toBe("post");
+  });
+
+  it("drops a canceled game instead of showing it as a 0-0 final", () => {
+    const ids = games(mlbLastDay, MLB).map((g) => g.id);
+    expect(ids).toHaveLength(14);
+    expect(ids).not.toContain("espn:mlb:401817103");
+  });
+
+  it("ranks college teams from the AP poll, and only the top 25", () => {
+    const ranked = (board: unknown, league: League) =>
+      games(board, league)
+        .flatMap((g) => [g.home, g.away])
+        .filter((t) => t.rank !== undefined);
+    expect(ranked(ncaafRivalry, NCAAF)).toHaveLength(18);
+    expect(ranked(ncaabFinals, NCAAB)).toHaveLength(12);
+    expect(game(ncaafRivalry, NCAAF, "401858541")).toMatchObject({
+      away: { abbreviation: "WASH", rank: 24 },
+      home: { abbreviation: "ORE", rank: 12 },
+    });
+    expect(ranked(nflToday, NFL)).toEqual([]);
+  });
+
+  it("takes an unknown league's label from ESPN", () => {
+    const board = { ...eplToday, leagues: [{ abbreviation: "La Liga" }] };
+    const items = games(board, { sport: "soccer", id: "esp.1" });
+    expect(items[0]).toMatchObject({ league: "LA LIGA", group: "LA LIGA" });
+    expect(items[0]?.id).toMatch(/^espn:esp\.1:/);
+  });
+
+  it("returns nothing, without throwing, for a body that isn't a scoreboard", () => {
+    for (const body of [
+      null,
+      undefined,
+      42,
+      "<html>",
+      [],
+      {},
+      { events: "x" },
+      { events: [null, 1] },
+    ]) {
+      expect(normalize(body, { league: NFL, now: NOW })).toEqual([]);
+    }
+  });
+
+  it("drops an event it can't place, and keeps what it can of the rest", () => {
+    const noDate = edited((e) => {
+      e.date = "soon";
+    });
+    expect(normalize(noDate, { league: NFL, now: NOW })).toEqual([]);
+    const oneTeam = edited((e) => {
+      e.competitions[0].competitors.pop();
+    });
+    expect(normalize(oneTeam, { league: NFL, now: NOW })).toEqual([]);
+    const noState = edited((e) => {
+      delete e.competitions[0].status;
+      delete e.status;
+    });
+    expect(normalize(noState, { league: NFL, now: NOW })).toEqual([]);
+    const bare = edited((e) => {
+      for (const c of e.competitions[0].competitors) {
+        c.team = { id: c.team.id, abbreviation: c.team.abbreviation };
+        delete c.records;
+        delete c.curatedRank;
+      }
+      delete e.competitions[0].odds;
+      delete e.links;
+    });
+    const [g] = games(bare, NFL);
+    expect(g?.home).toEqual({
+      id: expect.any(String),
+      abbreviation: expect.any(String),
+      name: g?.home.abbreviation,
+    });
+    expect(g?.line).toBeUndefined();
+    expect(g?.url).toBeUndefined();
+  });
+
+  it("caps hostile text and drops links that aren't ESPN's http(s) pages", () => {
+    const hostile = edited((e) => {
+      const [home, away] = e.competitions[0].competitors;
+      home.team.shortDisplayName = `<img src=x onerror=alert(1)>${"A".repeat(10_000)}`;
+      home.team.abbreviation = "<script>alert(1)</script>";
+      home.team.logo = "javascript:alert(1)";
+      home.team.color = "red; background:url(x)";
+      home.records = [{ type: "total", summary: "9".repeat(10_000) }];
+      away.team.logo = "http://a.espncdn.com/logo.png";
+      away.team.alternateColor = "#00ff00";
+      e.links = [
+        { rel: ["desktop", "event"], href: "javascript:alert(1)" },
+        { rel: ["desktop", "event"], href: "https://sportsbook.draftkings.com/event/1" },
+      ];
+      e.competitions[0].odds[0].provider.name = "X".repeat(5_000);
+    });
+    const [g] = games(hostile, NFL);
+    if (!g) throw new Error("the game was dropped");
+    expect(Array.from(g.home.name).length).toBeLessThanOrEqual(MAX_NAME);
+    expect(g.home.name.startsWith("<img src=x")).toBe(true); // plain text: the renderer draws it as is
+    expect(g.home.abbreviation.length).toBeLessThanOrEqual(MAX_ABBREVIATION);
+    expect(g.home.logo).toBeUndefined();
+    expect(g.home.color).toBeUndefined();
+    expect(g.home.record?.length ?? 0).toBeLessThanOrEqual(12);
+    expect(g.away.logo).toBe("http://a.espncdn.com/logo.png");
+    expect(g.away.alternateColor).toBeUndefined();
+    expect(g.url).toBeUndefined();
+    expect(g.line?.provider?.length ?? 0).toBeLessThanOrEqual(24);
+    expect(JSON.stringify(g)).not.toMatch(/draftkings\.com|javascript:/i);
+  });
+
+  it("never passes on a sportsbook link from ESPN's odds", () => {
+    for (const [, board, league] of BOARDS) {
+      expect(JSON.stringify(normalize(board, { league, now: NOW }))).not.toMatch(
+        /sportsbook\.|draftkings\.com|wpcid/i,
+      );
+    }
+  });
+});

@@ -16,6 +16,7 @@ use crate::model::manifest::PluginManifest;
 const BUILT_IN: &[&str] = &[
     include_str!("../../../../../plugins/clocks/plugin.json"),
     include_str!("../../../../../plugins/rss-headlines/plugin.json"),
+    include_str!("../../../../../plugins/espn-scores/plugin.json"),
 ];
 
 /// The built-in plugins. A manifest that doesn't validate is a build bug (a test checks every one),

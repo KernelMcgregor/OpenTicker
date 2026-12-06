@@ -1,9 +1,21 @@
 # plugins/espn-scores
 
-Module: scores, lines. Built in: Phase 5.
+Module: scores, lines (default). Built in: Phase 6.
 
-**Source:** ESPN site API: `site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard` (`?dates=YYYYMMDD` for past days). Undocumented: keep all parsing in `normalize.ts`.
+**Source:** ESPN site API: `site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard` (`?dates=yyyymmdd` for one day). Undocumented and unsupported, so `src/espn.ts` only builds URLs and returns raw JSON (one function per endpoint), and every field is read in `src/normalize.ts`, which turns anything missing or odd into a dropped field or a skipped game, never a throw. Free, no key.
 
-**Produces:** Game items with state (pre / in / post), clock, period, `situation` (down, distance, possession, red zone), baseball count and bases, and the `odds` field as the sportsbook line. Refresh 10–15 s with a live game, 2 min on game days, 30 min otherwise; at most 1 request a second to ESPN.
+**Config:** `leagues: [{ sport, id }]`, with `sport` one of football, basketball, hockey, baseball, soccer and `id` ESPN's league id (`nfl`, `college-football`, `nba`, `mens-college-basketball`, `nhl`, `mlb`, `usa.1`, `eng.1`…; at most 16). Default: NFL, NCAAF, NBA, NCAAB, NHL, MLB. Followed teams and the days shown come with #236.
 
-**Must not:** call hosts not in `plugin.json`, refresh below its `minRefreshMs`, return HTML or non-http(s) URLs, or log a key. Fixtures: `fixtures/espn-scores/`.
+**Produces:** one `game` item per event, id `espn:{league}:{eventId}`, `group` and `league` the board's label (`NCAAB`, not ESPN's `NCAAM`), `url` the event's page on `www.espn.com`.
+- Teams: abbreviation, short name, score (none before the game), logo, `color` and `alternateColor` as `#rrggbb`, overall record, poll rank (1–25; ESPN's 99 is unranked).
+- State `pre` / `in` / `post`; start time as ISO 8601; `overtime` when `status.period` passed regulation (4 quarters, 2 halves in NCAAB, 3 periods, 9 innings, 2 halves).
+- Live: period and clock for football, basketball and hockey (`Q3 4:12`, `H2`, `P1`, `OT`, `HALF`). Down and distance, baseball inning, count and runners, and the soccer minute are #43, in `live()`.
+- `line`: ESPN's one book, with the spread naming the favorite (`DEN -16.5`) from `pointSpread`, the total and the book's name. ESPN's `details` text is not used: for hockey and soccer it's the moneyline. Bet links are never read (ADR 0007).
+- Canceled, postponed, abandoned and forfeited games are left out: no game state fits them.
+- TV network: not yet (#241).
+
+**Refresh:** every 2 min, never under 10 s (`docs/data-sources.md`); one scoreboard request per league, kept to 1 a second by the core. Faster while a followed game is live, slower with no games: #46. One league failing is skipped with a warning; if all fail, the refresh fails and the core backs off and keeps the last games.
+
+**Hosts:** `site.api.espn.com` (scores) and `a.espncdn.com` (team logos, fetched by the core).
+
+**Must not:** call hosts not in `plugin.json`, refresh below its `minRefreshMs`, pass on a sportsbook link, return HTML or non-http(s) URLs, or log a key. Fixtures: `fixtures/espn-scores/`.

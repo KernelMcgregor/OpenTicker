@@ -1,0 +1,47 @@
+{
+  "$schema": "../../packages/core/src/generated/plugin-manifest.schema.json",
+  "id": "espn-scores",
+  "name": "Sports scores (ESPN)",
+  "module": "scores",
+  "provider": "espn",
+  "hosts": ["site.api.espn.com", "a.espncdn.com"],
+  "needsKey": false,
+  "refreshMs": 120000,
+  "minRefreshMs": 10000,
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "leagues": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sport": {
+              "enum": ["football", "basketball", "hockey", "baseball", "soccer"]
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$",
+              "maxLength": 40
+            }
+          },
+          "required": ["sport", "id"]
+        }
+      }
+    },
+    "required": ["leagues"],
+    "default": {
+      "leagues": [
+        { "sport": "football", "id": "nfl" },
+        { "sport": "football", "id": "college-football" },
+        { "sport": "basketball", "id": "nba" },
+        { "sport": "basketball", "id": "mens-college-basketball" },
+        { "sport": "hockey", "id": "nhl" },
+        { "sport": "baseball", "id": "mlb" }
+      ]
+    }
+  }
+}
