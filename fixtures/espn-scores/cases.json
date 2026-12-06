@@ -70,5 +70,13 @@
   {
     "name": "epl-20261212",
     "url": "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=20261212"
+  },
+  {
+    "name": "nba-scoreboard-live",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+  },
+  {
+    "name": "nhl-scoreboard-live",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard"
   }
 ]
