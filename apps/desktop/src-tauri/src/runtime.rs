@@ -464,7 +464,10 @@ mod tests {
             .filter(|m| m.enabled)
             .map(|m| m.plugin.as_str())
             .collect();
-        assert_eq!(on, ["clocks", "rss-headlines", "espn-scores"]);
+        assert_eq!(
+            on,
+            ["clocks", "rss-headlines", "espn-scores", "yahoo-stocks"]
+        );
     }
 
     #[test]
