@@ -20,4 +20,8 @@ detail?: string, possession?: Side,
 /**
  * First, second, third base occupied.
  */
-bases?: [boolean, boolean, boolean], outs?: number, line?: Line, winProb?: WinProb, };
+bases?: [boolean, boolean, boolean], outs?: number, line?: Line, winProb?: WinProb, 
+/**
+ * The game went past regulation (ESPN `status.period` vs regulation periods).
+ */
+overtime?: boolean, };

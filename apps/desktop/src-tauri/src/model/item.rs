@@ -72,6 +72,9 @@ pub struct GameItem {
     pub line: Option<Line>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub win_prob: Option<WinProb>,
+    /// The game went past regulation (ESPN `status.period` vs regulation periods).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub overtime: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -106,6 +109,18 @@ pub struct Team {
     /// Team accent color as `#rrggbb`, for the clean style.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Secondary team color as `#rrggbb`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alternate_color: Option<String>,
+    /// Team logo; http(s) only (CLAUDE.md, "Data from sources is untrusted").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// Win-loss record so far, e.g. `"9-3"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub record: Option<String>,
+    /// Current poll or standings rank, e.g. AP Top 25.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<u32>,
 }
 
 /// A sportsbook line.
@@ -142,7 +157,7 @@ pub enum WinProbSource {
 /// A stock, index or crypto quote.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
+#[ts(export, optional_fields)]
 pub struct QuoteItem {
     pub symbol: String,
     pub price: f64,
@@ -150,6 +165,18 @@ pub struct QuoteItem {
     pub change_pct: f64,
     /// e.g. `"pre"`, `"open"`, `"after"`, `"closed"`.
     pub market_state: String,
+    /// The company or fund name, e.g. `"Apple Inc."`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// In the quote's currency.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub market_cap: Option<f64>,
+    /// A logo URL (http(s) only) or a key into `docs/logos.md`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// Position in the user's watchlist, for ordering.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<u32>,
 }
 
 /// A news headline. Untrusted text: render it as text only.
@@ -425,6 +452,10 @@ mod tests {
                     name: "Giants".into(),
                     score: Some(21),
                     color: Some("#0b2265".into()),
+                    alternate_color: Some("#a71930".into()),
+                    logo: Some("https://example.com/nyg.png".into()),
+                    record: Some("9-3".into()),
+                    rank: Some(4),
                 },
                 away: Team {
                     id: "6".into(),
@@ -432,6 +463,10 @@ mod tests {
                     name: "Cowboys".into(),
                     score: Some(17),
                     color: None,
+                    alternate_color: None,
+                    logo: None,
+                    record: None,
+                    rank: None,
                 },
                 start_time: "2026-12-06T18:00:00Z".into(),
                 clock: Some("4:12".into()),
@@ -450,6 +485,7 @@ mod tests {
                     away: 0.38,
                     source: WinProbSource::Kalshi,
                 }),
+                overtime: Some(true),
             })))
         };
         assert_json(
@@ -458,12 +494,15 @@ mod tests {
                 "id": "test:1", "source": "test", "group": "NFL",
                 "url": "https://example.com/game", "updatedAt": 1_765_000_000_000_i64,
                 "kind": "game", "league": "nfl", "state": "in",
-                "home": { "id": "19", "abbreviation": "NYG", "name": "Giants", "score": 21, "color": "#0b2265" },
+                "home": { "id": "19", "abbreviation": "NYG", "name": "Giants", "score": 21, "color": "#0b2265",
+                          "alternateColor": "#a71930", "logo": "https://example.com/nyg.png",
+                          "record": "9-3", "rank": 4 },
                 "away": { "id": "6", "abbreviation": "DAL", "name": "Cowboys", "score": 17 },
                 "startTime": "2026-12-06T18:00:00Z", "clock": "4:12", "period": "Q3",
                 "detail": "2nd & 5 at DAL 14", "possession": "home",
                 "line": { "spread": "NYG -3.5", "total": 44.5 },
-                "winProb": { "home": 0.62, "away": 0.38, "source": "kalshi" }
+                "winProb": { "home": 0.62, "away": 0.38, "source": "kalshi" },
+                "overtime": true
             }),
         );
     }
@@ -485,10 +524,32 @@ mod tests {
                 change: -1.25,
                 change_pct: -0.54,
                 market_state: "open".into(),
+                name: None,
+                market_cap: None,
+                logo: None,
+                rank: None,
             })),
             with(
                 json!({ "kind": "quote", "symbol": "AAPL", "price": 231.5, "change": -1.25,
                          "changePct": -0.54, "marketState": "open" }),
+            ),
+        );
+        assert_json(
+            &item(ItemContent::Quote(QuoteItem {
+                symbol: "AAPL".into(),
+                price: 231.5,
+                change: -1.25,
+                change_pct: -0.54,
+                market_state: "open".into(),
+                name: Some("Apple Inc.".into()),
+                market_cap: Some(3_500_000_000_000.0),
+                logo: Some("aapl".into()),
+                rank: Some(1),
+            })),
+            with(
+                json!({ "kind": "quote", "symbol": "AAPL", "price": 231.5, "change": -1.25,
+                         "changePct": -0.54, "marketState": "open", "name": "Apple Inc.",
+                         "marketCap": 3_500_000_000_000.0, "logo": "aapl", "rank": 1 }),
             ),
         );
         assert_json(

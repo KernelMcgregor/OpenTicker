@@ -15,4 +15,20 @@ abbreviation: string, name: string, score?: number,
 /**
  * Team accent color as `#rrggbb`, for the clean style.
  */
-color?: string, };
+color?: string, 
+/**
+ * Secondary team color as `#rrggbb`.
+ */
+alternateColor?: string, 
+/**
+ * Team logo; http(s) only (CLAUDE.md, "Data from sources is untrusted").
+ */
+logo?: string, 
+/**
+ * Win-loss record so far, e.g. `"9-3"`.
+ */
+record?: string, 
+/**
+ * Current poll or standings rank, e.g. AP Top 25.
+ */
+rank?: number, };

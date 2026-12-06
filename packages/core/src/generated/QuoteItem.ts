@@ -7,4 +7,20 @@ export type QuoteItem = { symbol: string, price: number, change: number, changeP
 /**
  * e.g. `"pre"`, `"open"`, `"after"`, `"closed"`.
  */
-marketState: string, };
+marketState: string, 
+/**
+ * The company or fund name, e.g. `"Apple Inc."`.
+ */
+name?: string, 
+/**
+ * In the quote's currency.
+ */
+marketCap?: number, 
+/**
+ * A logo URL (http(s) only) or a key into `docs/logos.md`.
+ */
+logo?: string, 
+/**
+ * Position in the user's watchlist, for ordering.
+ */
+rank?: number, };
