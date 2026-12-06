@@ -28,6 +28,7 @@ pub struct Config {
     /// list is added once, on, with its defaults, so a new module shows up after an update; one
     /// you delete afterwards stays deleted (ADR 0024).
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<String>>")]
     pub offered_modules: Vec<String>,
     pub profiles: ProfilesConfig,
 }

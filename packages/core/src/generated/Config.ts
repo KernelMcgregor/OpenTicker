@@ -22,4 +22,4 @@ modules: Array<ModuleConfig>,
  * list is added once, on, with its defaults, so a new module shows up after an update; one
  * you delete afterwards stays deleted (ADR 0024).
  */
-offeredModules: Array<string>, profiles: ProfilesConfig, };
+offeredModules?: Array<string>, profiles: ProfilesConfig, };

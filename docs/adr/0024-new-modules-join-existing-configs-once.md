@@ -16,5 +16,6 @@ A missing `config.json` is written with every built-in module on (ADR 0015). But
 
 ## Consequences
 - Updates show new modules without editing the file.
-- A file without `offeredModules` (every file written before this) gets each missing built-in once, then the list.
+- A file without `offeredModules` (every file written before this) gets each missing built-in once, then the list. A module someone deleted before this version comes back once, for the same reason.
+- Offering runs at startup only. If `config.json` is invalid then, it's skipped; after the fix, new modules appear at the next launch.
 - Removing `offeredModules` by hand re-offers the missing modules, which is a way to get defaults back.
