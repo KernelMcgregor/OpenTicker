@@ -143,7 +143,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
    2. Market status: pre-market, open, after-hours, closed.
    3. Optional sparkline in board mode.
 4. **Headlines**
-   1. Any RSS / Atom feed (default feeds in `docs/data-sources.md`), OPML import; Hacker News (top, best, Show HN) **later**.
+   1. RSS / Atom feeds from Google News (any topic or search) and the outlets listed in `docs/data-sources.md`, whose hosts the headlines plugin declares; a feed on another site is added to that list on request (ADR 0025). OPML import (of feeds on those hosts); Hacker News (top, best, Show HN) **later**.
    2. Per-feed label and color; click a headline to open it in the browser.
    3. Dedupe across feeds, and keep only items newer than N hours.
 5. **Weather** (**later**: after the MVP)
