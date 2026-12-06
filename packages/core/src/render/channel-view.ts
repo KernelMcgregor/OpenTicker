@@ -30,7 +30,8 @@ interface Laid {
 
 /** A channel on screen: its label and tape, and the tape's scroll. */
 interface Slot {
-  readonly laid: Laid;
+  /** Replaced in place when a new layout is the same size (a clock turning). */
+  laid: Laid;
   readonly el: HTMLDivElement;
   readonly tape: HTMLDivElement;
   scroll: Animation | undefined;
@@ -58,7 +59,7 @@ export class ChannelView {
   private slide: Animation | undefined;
   private paused = false;
   private g: TapeGeometry;
-  /** LEDs per second (spec default 32). */
+  /** LEDs per second (spec default 32). A change applies from the next channel. */
   speed = 32;
   /** The time clocks show when a channel starts on its own (tests fix it). */
   now: () => Date = () => new Date();
@@ -132,7 +133,8 @@ export class ChannelView {
 
   setPaused(paused: boolean): void {
     this.paused = paused;
-    for (const animation of [this.current?.scroll, this.slide]) {
+    // During a slide the outgoing scroll has finished: playing it again would rewind it.
+    for (const animation of this.incoming ? [this.slide] : [this.current?.scroll]) {
       if (paused) animation?.pause();
       else animation?.play();
     }
@@ -177,6 +179,12 @@ export class ChannelView {
       return;
     }
     if (laid === slot.laid && !force) return;
+    if (!force && this.sameSize(laid, slot.laid)) {
+      // A clock turned and nothing moved: repaint the tiles, keep the scroll.
+      slot.laid = laid;
+      this.paint(slot);
+      return;
+    }
     const at = Number(slot.scroll?.currentTime ?? 0);
     slot.scroll?.cancel();
     slot.el.remove();
@@ -235,7 +243,8 @@ export class ChannelView {
     slot.el.style.top = "0px";
     this.current = slot;
     this.refresh(now);
-    if (this.current === slot) this.play(slot, 0);
+    // Unless the refresh replaced it, or found it empty and started sliding away from it.
+    if (this.current === slot && !this.incoming) this.play(slot, 0);
   }
 
   /** The first channel after `key` (or from the start) that has something to show, laid out. */
@@ -315,6 +324,22 @@ export class ChannelView {
     }
     const { tape } = laid.program;
     return !tape.ticks || Math.floor(now.getTime() / tape.tickMs) === laid.step;
+  }
+
+  /** Whether `a` can be painted into `b`'s tiles: the same label and tape size and spans. */
+  private sameSize(a: Laid, b: Laid): boolean {
+    const [ta, tb] = [a.program.tape, b.program.tape];
+    return (
+      a.width === b.width &&
+      ta.fb.cols === tb.fb.cols &&
+      a.channel.label === b.channel.label &&
+      a.channel.short === b.channel.short &&
+      a.channel.color.every((v, i) => v === b.channel.color[i]) &&
+      ta.spans.length === tb.spans.length &&
+      ta.spans.every(
+        (span, i) => span.start === tb.spans[i]?.start && span.end === tb.spans[i]?.end,
+      )
+    );
   }
 
   /** Builds `laid`'s label and tape at `top` (CSS pixels) on the stage, painted. */

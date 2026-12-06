@@ -18,5 +18,7 @@ The cards (#58) exist for the 32- and 16-row boards only. The 64-row board is th
 
 ## Consequences
 - A third-party plugin labels its own channel, and the renderer still knows only labels, colors and items.
+- The core labels the built-in plugins' channels; third-party plugins (phase 11) join the same list when they're loaded.
+- A channel that's the only one with something to show slides up into itself, as the mockup does, so the board keeps its rhythm.
 - One plugin is one channel. One channel per league (phase 6) will split a source's items by `group` and needs a label and color per group: a later change to this field.
 - Until the game and quote cards land (#45, #52), those items show only on the 8- and 64-row strips.

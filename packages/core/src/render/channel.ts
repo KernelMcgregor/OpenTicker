@@ -151,6 +151,7 @@ export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | un
   for (const card of placed) {
     card.draw(fb, shift + card.x, 0);
     if (card.stale) {
+      // `card.width` includes the mark's columns: the dot sits 1 LED after the card itself.
       dim(fb, shift + card.x, card.width, STALE_BRIGHTNESS);
       drawSprite(fb, shift + card.x + card.width - STALE_DOT.width, 1, STALE_DOT, {
         color: COLORS.muted,

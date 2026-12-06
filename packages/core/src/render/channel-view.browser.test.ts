@@ -221,14 +221,31 @@ describe("ChannelView", () => {
     expect(scroll?.playState).toBe("paused");
   });
 
-  it("keeps its layout when nothing it shows changed, and re-lays it out when the clocks turn", () => {
+  it("keeps its layout when nothing changed, and repaints in place when the clocks turn", () => {
     const box = board("tick", 32, [TIMES]);
-    const before = box.querySelector("canvas");
+    const canvases = () => [...box.querySelectorAll("canvas")];
+    const before = canvases();
+    const pixels = () => before.map((c) => c.toDataURL()).join();
+    const was = pixels();
     view?.setChannels([TIMES], SAMPLE_NOW);
     view?.tick(SAMPLE_NOW);
-    expect(box.querySelector("canvas")).toBe(before);
+    expect(canvases()).toEqual(before);
+    // 6:04 to 6:05: the same width, so the same tiles, repainted, and the same scroll.
+    const [scroll] = animations(box);
     view?.tick(new Date(SAMPLE_NOW.getTime() + 60_000));
-    expect(box.querySelector("canvas")).not.toBe(before);
+    expect(canvases()).toEqual(before);
+    expect(pixels()).not.toBe(was);
+    expect(animations(box)[0]).toBe(scroll);
+  });
+
+  it("resumes a slide paused half way without rewinding the channel going out", async () => {
+    const box = board("pause-slide", 32, [NEWS, TIMES]);
+    const outgoing = scrollTo(box, 0);
+    const slide = await endChannel(box);
+    view?.setPaused(false);
+    view?.setPaused(true);
+    expect(outgoing.playState).toBe("finished");
+    expect(slide.playState).toBe("paused");
   });
 
   it("slides away from a channel that empties while it plays", async () => {
