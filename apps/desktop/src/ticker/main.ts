@@ -138,7 +138,16 @@ document.body.addEventListener("mouseleave", () => {
 
 // Tauri only: the page also runs in a plain browser for screenshots and the playground.
 if (inTauri) {
-  enableWindowDrag(document.body);
+  // A click on an item with a link opens it (#39). The core looks the link up by id: the page
+  // never hands it a URL.
+  enableWindowDrag(document.body, (x, y) => {
+    const item = view.itemAt(x, y);
+    if (item?.url) {
+      invoke("open_item", { source: item.source, id: item.id }).catch((err: unknown) =>
+        console.warn("open failed", err),
+      );
+    }
+  });
   const setTrayPaused = (paused: boolean) => {
     trayPaused = paused;
     applyPause();

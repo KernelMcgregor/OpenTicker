@@ -9,6 +9,7 @@ fn main() {
             "plugin_http",
             "plugin_result",
             "plugin_host_ready",
+            "open_item",
         ]),
     ))
     .expect("failed to run tauri-build");
