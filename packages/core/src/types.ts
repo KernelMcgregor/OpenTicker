@@ -7,6 +7,8 @@ export type { ClockItem } from "./generated/ClockItem";
 export type { Config } from "./generated/Config";
 export type { DisplayConfig } from "./generated/DisplayConfig";
 export type { Dot } from "./generated/Dot";
+export type { Feed } from "./generated/Feed";
+export type { FeedEntry } from "./generated/FeedEntry";
 export type { FetchedItems } from "./generated/FetchedItems";
 export type { FetchFailure } from "./generated/FetchFailure";
 export type { FetchRequest } from "./generated/FetchRequest";

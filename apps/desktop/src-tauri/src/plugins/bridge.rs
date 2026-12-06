@@ -106,6 +106,14 @@ impl Bridge {
             ReadAs::Text => Ok(serde_json::Value::String(
                 String::from_utf8_lossy(&fetched.body).into_owned(),
             )),
+            ReadAs::Feed => crate::net::feed::parse(&fetched.body)
+                .and_then(|feed| serde_json::to_value(feed).ok())
+                .ok_or_else(|| {
+                    HttpErrorData::new(
+                        HttpErrorKind::InvalidResponse,
+                        "the response isn't an RSS, Atom or JSON feed",
+                    )
+                }),
         }
     }
 

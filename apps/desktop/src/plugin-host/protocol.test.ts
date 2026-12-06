@@ -70,7 +70,8 @@ describe("plugin worker protocol", () => {
           auth: { secret: "apiKey", header: "X-Key" },
         });
         const text = await ctx.http.getText("https://a.example/t");
-        return { items: [{ ...clock, label: `${data.n}${text}` }] };
+        const feed = await ctx.http.getFeed("https://a.example/f");
+        return { items: [{ ...clock, label: `${data.n}${text}${feed.entries[0]?.title}` }] };
       },
     });
     const { posted, handle, settle } = harness({ p });
@@ -89,9 +90,17 @@ describe("plugin worker protocol", () => {
     expect(posted[1]).toMatchObject({ type: "http", callId: 1, readAs: "text", auth: null });
     handle({ type: "http-reply", callId: 1, ok: true, value: "!" });
     await settle();
-    expect(posted[2]).toMatchObject({
+    expect(posted[2]).toMatchObject({ type: "http", callId: 2, readAs: "feed", auth: null });
+    handle({
+      type: "http-reply",
+      callId: 2,
+      ok: true,
+      value: { entries: [{ id: "1", title: "?" }] },
+    });
+    await settle();
+    expect(posted[3]).toMatchObject({
       type: "result",
-      result: { outcome: "items", items: [{ label: "7!" }] },
+      result: { outcome: "items", items: [{ label: "7!?" }] },
     });
   });
 

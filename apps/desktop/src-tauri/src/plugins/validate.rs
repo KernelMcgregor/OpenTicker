@@ -100,11 +100,16 @@ fn clean_strings(value: &mut Value) {
     }
 }
 
-/// Control characters, and the bidi controls that can reorder text.
-fn is_unwanted(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+/// Control characters, the bidi controls and marks that can reorder text, and invisible format
+/// characters (zero-width spaces and joiners, the byte-order mark).
+pub fn is_unwanted(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}'
+        )
 }
 
-fn is_http_url(url: &str) -> bool {
+pub fn is_http_url(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
 }

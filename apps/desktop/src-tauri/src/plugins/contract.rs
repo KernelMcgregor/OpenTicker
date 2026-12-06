@@ -25,6 +25,8 @@ pub enum ReadAs {
     Json,
     /// The body as text.
     Text,
+    /// An RSS, Atom or JSON Feed document, parsed by the core into a `Feed` (ADR 0022).
+    Feed,
 }
 
 /// One of the plugin's own keys, named for the core to add to a request; never its value.

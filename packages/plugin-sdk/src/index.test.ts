@@ -44,6 +44,21 @@ describe("fakeContext", () => {
     ]);
   });
 
+  it("serves parsed feeds for getFeed, and a feed that didn't parse as invalid", async () => {
+    const feed = { title: "T", entries: [{ id: "1", title: "Hi", link: "https://a.example/1" }] };
+    const ctx = fakeContext({
+      responses: { "https://a.example/rss": feed, "https://a.example/html": null },
+    });
+    expect(await ctx.http.getFeed("https://a.example/rss")).toEqual(feed);
+    await expect(ctx.http.getFeed("https://a.example/html")).rejects.toMatchObject({
+      kind: "invalid-response",
+    });
+    expect(ctx.requests).toEqual([
+      { url: "https://a.example/rss", as: "feed" },
+      { url: "https://a.example/html", as: "feed" },
+    ]);
+  });
+
   it("parses text fixtures as JSON for getJson", async () => {
     const ctx = fakeContext({ responses: { "https://a.example/j": '{"n":2}' } });
     expect(await ctx.http.getJson("https://a.example/j")).toEqual({ n: 2 });
