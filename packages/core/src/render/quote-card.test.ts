@@ -81,7 +81,10 @@ describe("quote values as the board sets them", () => {
     expect(quotePrice(Number.NaN)).toBe("$--");
     expect(quotePrice(Number.POSITIVE_INFINITY)).toBe("$--");
     expect(quotePrice(-3)).toBe("$--");
-    expect(quotePrice(1e30).length).toBeLessThanOrEqual(12);
+    // Too long to draw: left out, never cut to a different number.
+    expect(quotePrice(1e10)).toBe("$--");
+    expect(quotePrice(1e30)).toBe("$--");
+    expect(quotePrice(999_999_999)).toBe("$999,999,999");
   });
 
   it("sets market caps to three figures with T, B, M or K", () => {
@@ -99,6 +102,8 @@ describe("quote values as the board sets them", () => {
     expect(marketCapText(Number.NaN)).toBe("");
     expect(marketCapText(0)).toBe("");
     expect(marketCapText(-5e9)).toBe("");
+    // Past what three figures and T can say: left out, not cut.
+    expect(marketCapText(1e18)).toBe("");
   });
 
   it("sets the change without its sign: the arrow and color say which way", () => {
@@ -108,7 +113,8 @@ describe("quote values as the board sets them", () => {
     // Rounds to nothing: no arrow for a move the board can't show.
     expect(changeText(-0.004)).toEqual({ text: "0.00%", way: "flat" });
     expect(changeText(Number.NaN)).toEqual({ text: "", way: "flat" });
-    expect(changeText(123_456.7).text.length).toBeLessThanOrEqual(8);
+    expect(changeText(9_999.99)).toEqual({ text: "9999.99%", way: "up" });
+    expect(changeText(123_456.78)).toEqual({ text: "", way: "flat" });
   });
 });
 
@@ -231,6 +237,12 @@ describe("the one-line quote (16 rows)", () => {
   it("is the same for a coin: no name or 24H on the one-line card", () => {
     const { fb } = drawn(BTC, 16);
     expect(anyIn(fb, COLORS.muted, 0, 0, fb.cols, 16)).toBe(false);
+  });
+
+  it("ends after the price when there's no change to show", () => {
+    const { card } = drawn({ ...AAPL, changePct: Number.NaN }, 16);
+    const price = measureType("$232.63", plainTitle);
+    expect(card.width).toBe(18 + measureType("AAPL", ladder.title) + 3 + price + 3 + 1);
   });
 
   it("draws an unchanged quote's change muted, with no arrow", () => {

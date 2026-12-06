@@ -844,8 +844,10 @@ const RANK_BOX = { width: 12, height: 15 } as const;
 /** The longest symbol and coin name drawn (source text, capped). */
 const MAX_SYMBOL = 8;
 const MAX_NAME = 12;
-/** The longest price and change drawn: no real quote needs more. */
+/** The longest price, market cap and change drawn: no real quote needs more. A number longer
+ * than this is left out (`$--` for a price), never cut: a cut number reads as a wrong one. */
 const MAX_PRICE = 12;
+const MAX_CAP = 7;
 const MAX_CHANGE = 8;
 
 /** Number formats by decimals, built once: prices are set on every update. */
@@ -869,7 +871,8 @@ function grouped(value: number, decimals: number): string {
 export function quotePrice(price: number): string {
   if (!Number.isFinite(price) || price < 0) return "$--";
   const decimals = price >= 10_000 ? 0 : price >= 1 ? 2 : 4;
-  return cap(`$${grouped(price, decimals)}`, MAX_PRICE);
+  const text = `$${grouped(price, decimals)}`;
+  return text.length <= MAX_PRICE ? text : "$--";
 }
 
 const CAP_UNITS = [
@@ -886,7 +889,8 @@ export function marketCapText(marketCap: number | undefined): string {
   // A cap that rounds up to the next unit takes it: `$1.00T`, never `$1000B`.
   const unit = CAP_UNITS.find(([size]) => marketCap >= size * 0.9995);
   if (!unit) return `$${Math.round(marketCap)}`;
-  return cap(`$${three(marketCap / unit[0])}${unit[1]}`, MAX_CHANGE);
+  const text = `$${three(marketCap / unit[0])}${unit[1]}`;
+  return text.length <= MAX_CAP ? text : "";
 }
 
 /**
@@ -895,7 +899,8 @@ export function marketCapText(marketCap: number | undefined): string {
  */
 export function changeText(changePct: number): { text: string; way: "up" | "down" | "flat" } {
   if (!Number.isFinite(changePct)) return { text: "", way: "flat" };
-  const text = cap(`${Math.abs(changePct).toFixed(2)}%`, MAX_CHANGE);
+  const text = `${Math.abs(changePct).toFixed(2)}%`;
+  if (text.length > MAX_CHANGE) return { text: "", way: "flat" };
   const way = text === "0.00%" ? "flat" : changePct > 0 ? "up" : "down";
   return { text, way };
 }
@@ -1033,7 +1038,8 @@ function inlineQuoteCard(item: Quote, ctx: CardContext): Card {
     paints.push(arrow(change.way, p, 6));
     p += 7;
   }
-  put(change.text, ladder.body, wayColor(change.way), 4);
+  // No change to show: the card ends after the price.
+  if (change.text) put(change.text, ladder.body, wayColor(change.way), 4);
   return {
     ...card(p + PAD, paints),
     flashes: [{ x: at, y: 3, width: priceW, height: plain.rows, value: price }],

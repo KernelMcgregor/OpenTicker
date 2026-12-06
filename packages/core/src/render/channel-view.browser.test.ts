@@ -456,6 +456,21 @@ describe("ChannelView: a moved price flashes", () => {
     expect(overlays(box)).toEqual([]);
   });
 
+  it("replaces a flash still up when the price moves again", () => {
+    const box = playing("flash-again");
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 424.5 })], SAMPLE_NOW);
+    expect(overlays(box)).toHaveLength(1);
+    expect(flashesOf(box).filter((a) => a.playState !== "idle")).toHaveLength(1);
+  });
+
+  it("ends a flash when the board pauses", () => {
+    const box = playing("flash-pause");
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);
+    view?.setPaused(true);
+    expect(overlays(box)).toEqual([]);
+  });
+
   it("doesn't flash on a paused board", () => {
     const box = board("flash-paused", 32, [STOCKS]);
     view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);

@@ -188,6 +188,8 @@ export class ChannelView {
       if (paused) animation?.pause();
       else animation?.play();
     }
+    // A paused board shows values as drawn: no flash held white.
+    if (paused) for (const slot of [this.current, this.incoming]) if (slot) this.stopFlashes(slot);
     // A paused board stands still, live dots too.
     for (const animation of this.pulseAnimations(this.current)) {
       if (paused) animation.pause();
@@ -523,10 +525,12 @@ export class ChannelView {
   /**
    * Flashes each of `boxes` on `slot`'s tape (docs/design.md, Color meaning): a canvas over just
    * that value with its lit LEDs in `FLASH_COLOR`, shown for `FLASH_S` and then removed. The tape
-   * isn't drawn again. None with reduced motion, or on a paused board.
+   * isn't drawn again. None with reduced motion, or on a paused board; pausing ends one.
    */
   private flash(slot: Slot, boxes: readonly Pulse[]): void {
     if (boxes.length === 0 || reduceMotion() || this.paused) return;
+    // A flash still up shows the value before this one: it goes.
+    this.stopFlashes(slot);
     const style = slot.grid ? { ...this.style, unlit: 0 } : this.style;
     const { keyframes, options } = valueFlash();
     for (const box of boxes) {
@@ -584,6 +588,12 @@ export class ChannelView {
       const pulse = canvas.animate(keyframes, options);
       if (this.paused) pulse.pause();
     }
+  }
+
+  /** Takes `slot`'s flashes off at once: the values show as drawn. */
+  private stopFlashes(slot: Slot): void {
+    for (const canvas of slot.flashes) this.removePulse(canvas);
+    slot.flashes = [];
   }
 
   private pulseAnimations(slot: Slot | undefined): Animation[] {

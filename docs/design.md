@@ -182,7 +182,7 @@ Logos are what make the board look like the reference, and what will take the mo
 | Live | Pulsing dot | Pulsing dot |
 | Final | Dimmed, winner at full brightness | Same |
 | Stale data | 50% brightness + a small raised dot right after the item (2 × 2 LEDs, at the top), so it can't be mistaken for the centred separator | Same |
-| Changed value | Brief flash (300 ms) | Same |
+| Changed value | Brief flash (300 ms): the value's lit LEDs go white, then back (a quote's price) | Same |
 
 ## Motion
 
