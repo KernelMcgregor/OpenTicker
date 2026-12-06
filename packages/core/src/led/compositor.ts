@@ -8,8 +8,11 @@ export const LED_COLORS = {
   white: [0xf0, 0xf0, 0xf5],
 } as const satisfies Record<string, Rgb>;
 
-/** Unlit LEDs in full-RGB mode: a neutral grey, so no hue is implied. */
-const RGB_OFF: Rgb = [200, 200, 210];
+/**
+ * Unlit LEDs in full-RGB mode: neutral white, so no hue is implied. At the default 5% that's
+ * `(13, 13, 13)`, the unlit dots of the reference boards (docs/design-refs/board).
+ */
+const RGB_OFF: Rgb = [255, 255, 255];
 
 /** How the LEDs look (docs/design.md; the spec config's `display.led`). */
 export interface LedStyle {
@@ -30,13 +33,16 @@ export interface LedStyle {
   readonly brightness: number;
 }
 
-/** design.md defaults: amber, flat round dots (no glow, ADR 0013), 20% gap, unlit at 8%. */
+/**
+ * design.md defaults (ADR 0017): full RGB, flat square dots (no glow, ADR 0013), 22% gap, unlit
+ * at 5%. Keep in step with `LedConfig::default` in src-tauri/src/model/config.rs.
+ */
 export const DEFAULT_LED_STYLE: LedStyle = {
-  color: LED_COLORS.amber,
-  dot: "round",
-  gap: 0.2,
+  color: "rgb",
+  dot: "square",
+  gap: 0.22,
   glow: 0,
-  unlit: 0.08,
+  unlit: 0.05,
   brightness: 1,
 };
 

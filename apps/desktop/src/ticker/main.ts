@@ -44,8 +44,8 @@ function makeView(rows: LedRows): TapeView {
   );
 }
 
-/** The spec's default board: 16 LED rows. Config can change it (applyDisplay). */
-let rows: LedRows = 16;
+/** The spec's default board: 32 LED rows (ADR 0017). Config can change it (applyDisplay). */
+let rows: LedRows = 32;
 let view = makeView(rows);
 
 // In the app, items come from the core (below); in a plain browser (screenshots), demo items.

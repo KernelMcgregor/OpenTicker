@@ -6,7 +6,9 @@ import { page } from "vitest/browser";
 import { SCENES, type Scene, sceneRenderer } from "../../playground/scenes";
 
 document.body.style.margin = "0";
-document.body.style.background = "#111";
+// The board is black (design.md), as in the ticker window: on a lighter page the 5% unlit dots
+// (ADR 0017) would read darker than the gaps between them.
+document.body.style.background = "#000";
 
 describe("renderer goldens", () => {
   it.each(SCENES.map((scene): [string, Scene] => [scene.name, scene]))(

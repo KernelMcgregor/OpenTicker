@@ -12,7 +12,7 @@ const led: LedConfig = {
   brightness: 1,
 };
 
-const display: DisplayConfig = { style: "led", mode: "scroll", speed: 40, ledRows: 16, led };
+const display: DisplayConfig = { style: "led", mode: "scroll", speed: 32, ledRows: 32, led };
 
 describe("display settings", () => {
   it("map each named color to its palette and rgb to full color", () => {
@@ -36,14 +36,15 @@ describe("display settings", () => {
   });
 
   it("accept only the board heights the renderer draws", () => {
-    expect([8, 16, 32].map(ledRows)).toEqual([8, 16, 32]);
-    expect([0, 12, 24, 64].map(ledRows)).toEqual([undefined, undefined, undefined, undefined]);
+    expect([8, 16, 32, 64].map(ledRows)).toEqual([8, 16, 32, 64]);
+    expect([0, 12, 24, 128].map(ledRows)).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it("pick the tallest font that fits", () => {
     expect(fontFor(8)).toBe("5x7");
     expect(fontFor(16)).toBe("9x15");
     expect(fontFor(32)).toBe("9x15");
+    expect(fontFor(64)).toBe("9x15");
   });
 
   it("report what isn't drawn yet", () => {

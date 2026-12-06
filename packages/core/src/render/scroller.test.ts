@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { Scroller } from "./scroller";
 
 describe("Scroller", () => {
+  it("scrolls at the spec's default 32 LEDs per second", () => {
+    expect(new Scroller().speed).toBe(32);
+  });
+
   it("moves left at the speed in LEDs per second, in steps the frame loop can follow", () => {
     const s = new Scroller(40, 10);
     s.setContentWidth(1000);

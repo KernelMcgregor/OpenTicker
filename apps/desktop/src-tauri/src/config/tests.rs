@@ -139,7 +139,7 @@ fn update_refuses_an_invalid_change() {
     let dir = tempfile::tempdir().unwrap();
     let store = ConfigStore::load(dir.path().join("config.json"), defaults_now());
     assert_eq!(store.update(|c| c.display.speed = 0), None);
-    assert_eq!(store.current().display.speed, 40);
+    assert_eq!(store.current().display.speed, defaults_now().display.speed);
 }
 
 #[test]

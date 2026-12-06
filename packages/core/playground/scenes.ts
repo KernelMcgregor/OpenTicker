@@ -113,28 +113,27 @@ export interface Scene {
   readonly offset?: number;
 }
 
+/** The default look (ADR 0017): full RGB, flat square dots. */
 const flat = DEFAULT_LED_STYLE;
+/** The single-color look in settings, with round dots. */
+const amber: LedStyle = { ...flat, color: LED_COLORS.amber, dot: "round" };
 
 /** Every style at a strip size, plus the size edge cases (from #21's list). */
 export const SCENES: readonly Scene[] = [
-  // Every style, starting on the clocks.
-  { name: "led-amber-16", rows: 16, width: 480, height: 48, style: flat },
-  { name: "led-amber-16-96px", rows: 16, width: 960, height: 96, style: flat },
-  { name: "led-amber-8-24px", rows: 8, width: 480, height: 24, style: flat },
-  { name: "led-amber-8-tiny-squares", rows: 8, width: 240, height: 12, style: flat },
-  { name: "led-square-16", rows: 16, width: 480, height: 48, style: { ...flat, dot: "square" } },
+  // Every style, starting on the clocks: the default 32-row board, then the other heights.
+  { name: "led-32", rows: 32, width: 960, height: 96, style: flat },
+  { name: "led-64", rows: 64, width: 480, height: 192, style: flat },
+  { name: "led-16", rows: 16, width: 480, height: 48, style: flat },
+  { name: "led-16-96px", rows: 16, width: 960, height: 96, style: flat },
+  { name: "led-8-24px", rows: 8, width: 480, height: 24, style: flat },
+  // Round dots too small to be round fall back to squares.
+  { name: "led-round-8-tiny-squares", rows: 8, width: 240, height: 12, style: amber },
+  { name: "led-amber-16", rows: 16, width: 480, height: 48, style: amber },
   { name: "led-glow-16", rows: 16, width: 480, height: 48, style: { ...flat, glow: 0.6 } },
   { name: "led-fractional-pitch", rows: 16, width: 480, height: 50, style: flat },
   // Scrolled so each item kind and its colors appear in some golden.
-  { name: "led-amber-16-game", rows: 16, width: 480, height: 48, style: flat, offset: 310 },
-  {
-    name: "led-rgb-16-quotes",
-    rows: 16,
-    width: 960,
-    height: 48,
-    style: { ...flat, color: "rgb" },
-    offset: 560,
-  },
+  { name: "led-16-game", rows: 16, width: 480, height: 48, style: flat, offset: 310 },
+  { name: "led-16-quotes", rows: 16, width: 960, height: 48, style: flat, offset: 560 },
   {
     name: "led-green-16-weather-headline",
     rows: 16,
@@ -145,7 +144,7 @@ export const SCENES: readonly Scene[] = [
   },
   // Clocks showing seconds, 24- and 12-hour.
   {
-    name: "led-amber-16-seconds",
+    name: "led-16-seconds",
     rows: 16,
     width: 960,
     height: 48,
@@ -172,7 +171,7 @@ export const SCENES: readonly Scene[] = [
   },
   // Stale items (design.md): the clocks fresh, the game and a quote stale, in both styles.
   {
-    name: "led-amber-16-stale",
+    name: "led-16-stale",
     rows: 16,
     width: 960,
     height: 48,
@@ -195,7 +194,8 @@ export const SCENES: readonly Scene[] = [
   { name: "clean-8-24px", rows: 8, width: 480, height: 24, style: "clean" },
 ];
 
-const fonts = { 8: parseBdf(font5x7), 16: parseBdf(font9x15), 32: parseBdf(font9x15) } as const;
+const big = parseBdf(font9x15);
+const fonts = { 8: parseBdf(font5x7), 16: big, 32: big, 64: big } as const;
 
 /** A drawing of `scene` that can be redrawn at any scroll offset. */
 export function sceneRenderer(canvas: HTMLCanvasElement, scene: Scene) {

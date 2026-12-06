@@ -3,7 +3,7 @@ import type { Dot } from "./Dot";
 import type { LedColor } from "./LedColor";
 
 /**
- * The LED look (spec 3.1.3; design.md; ADR 0013: flat by default).
+ * The LED look (spec 3.1.3; design.md; ADR 0013: flat by default; ADR 0017: full color, square).
  */
 export type LedConfig = { color: LedColor, dot: Dot, 
 /**

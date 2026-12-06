@@ -286,13 +286,13 @@ export default defineSource({
 
 ### The config file
 
-One `config.json` in the app's config folder (on macOS `~/Library/Application Support/dev.openticker.desktop/`, on Windows `%APPDATA%\dev.openticker.desktop\`). It's defined in Rust and has a generated JSON Schema (`packages/core/src/generated/config.schema.json`; point `"$schema"` at it for editor checks). Every field has a default, so a partial file works; unknown fields are rejected so typos are reported (ADR 0015). The app writes the defaults if the file is missing, watches it, and applies a valid change live (modules and `display` now; `window` with #102 / #110). `display.ledRows` is 8, 16 or 32; `style: "clean"` and modes other than `scroll` are accepted but not drawn yet (a warning is logged); an invalid file is reported and left alone while the app keeps the last good config. Keys never go in it, not even in a module's own settings (ADR 0008). When an update brings a new built-in module, it's added to an existing file once, on, with its defaults, and its id is recorded in `offeredModules`; a module you delete afterwards stays deleted (ADR 0024).
+One `config.json` in the app's config folder (on macOS `~/Library/Application Support/dev.openticker.desktop/`, on Windows `%APPDATA%\dev.openticker.desktop\`). It's defined in Rust and has a generated JSON Schema (`packages/core/src/generated/config.schema.json`; point `"$schema"` at it for editor checks). Every field has a default, so a partial file works; unknown fields are rejected so typos are reported (ADR 0015). The app writes the defaults if the file is missing, watches it, and applies a valid change live (modules and `display` now; `window` with #102 / #110). `display.ledRows` is 8, 16, 32 or 64; `style: "clean"` and modes other than `scroll` are accepted but not drawn yet (a warning is logged); an invalid file is reported and left alone while the app keeps the last good config. Keys never go in it, not even in a module's own settings (ADR 0008). When an update brings a new built-in module, it's added to an existing file once, on, with its defaults, and its id is recorded in `offeredModules`; a module you delete afterwards stays deleted (ADR 0024).
 
 ```json
 {
   "window": { "preset": "top", "layout": "auto", "alwaysOnTop": true, "allSpaces": true, "clickThrough": false },
-  "display": { "style": "led", "mode": "scroll", "speed": 40, "ledRows": 16,
-               "led": { "color": "amber", "dot": "round", "glow": 0, "unlit": 0.08 } },
+  "display": { "style": "led", "mode": "scroll", "speed": 32, "ledRows": 32,
+               "led": { "color": "rgb", "dot": "square", "gap": 0.22, "glow": 0, "unlit": 0.05 } },
   "refreshSpeed": "normal",
   "modules": [
     { "plugin": "clocks", "enabled": true, "config": { "hour12": false, "seconds": false, "zones": [

@@ -65,7 +65,8 @@ pub struct Rect {
     pub height: u32,
 }
 
-/// Height of a top or bottom strip, in points: 16 LED rows at a 3 pt pitch.
+/// Height of a top or bottom strip, in points: a 3 pt pitch on the 16-row compact board, 1.5 pt on
+/// the default 32-row board (ADR 0017).
 pub const STRIP_THICKNESS: f64 = 48.0;
 /// Width of a left or right column, in points.
 pub const COLUMN_THICKNESS: f64 = 240.0;
