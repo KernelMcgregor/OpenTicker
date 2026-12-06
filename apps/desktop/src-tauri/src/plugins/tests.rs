@@ -470,6 +470,56 @@ fn long_urls_are_dropped_never_truncated() {
 }
 
 #[test]
+fn logo_urls_are_kept_whole_or_dropped_never_truncated() {
+    use crate::model::item::ItemContent;
+    let fits = format!("https://example.com/{}", "a".repeat(600 - 20));
+    let long = format!("https://example.com/{}", "a".repeat(3000 - 20));
+    let game = |id: &str, home: &str, away: &str| {
+        json!({
+            "id": id, "updatedAt": 1, "kind": "game", "league": "NFL", "state": "pre",
+            "startTime": "2026-12-05T18:00:00Z",
+            "home": { "id": "h", "abbreviation": "NYG", "name": "Giants", "logo": home },
+            "away": { "id": "a", "abbreviation": "DAL", "name": "Cowboys", "logo": away }
+        })
+    };
+    let quote = |id: &str, logo: &str| {
+        json!({ "id": id, "updatedAt": 1, "kind": "quote", "symbol": "AAPL", "price": 1.0,
+                "change": 0.0, "changePct": 0.0, "marketState": "open", "logo": logo })
+    };
+    let kept = validate::items(
+        "p",
+        vec![
+            game("g1", &fits, &long),
+            game("g2", "javascript:alert(1)", &fits),
+            quote("q-fits", &fits),
+            quote("q-long", &long),
+            quote("q-js", "javascript:alert(1)"),
+            quote("q-key", "aapl"),
+        ],
+    );
+    let logos: Vec<(Option<&str>, Option<&str>)> = kept
+        .iter()
+        .map(|item| match &item.content {
+            ItemContent::Game(g) => (g.home.logo.as_deref(), g.away.logo.as_deref()),
+            ItemContent::Quote(q) => (q.logo.as_deref(), None),
+            _ => panic!("a game or a quote"),
+        })
+        .collect();
+    assert_eq!(fits.chars().count(), 600);
+    assert_eq!(
+        logos,
+        [
+            (Some(fits.as_str()), None),
+            (None, Some(fits.as_str())),
+            (Some(fits.as_str()), None),
+            (None, None),
+            (None, None),
+            (Some("aapl"), None),
+        ]
+    );
+}
+
+#[test]
 fn priority_group_and_ids_are_kept_in_bounds() {
     let mut loud = clock("loud");
     loud["priority"] = json!(i32::MAX);
