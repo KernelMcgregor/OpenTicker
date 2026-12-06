@@ -10,6 +10,6 @@ Module: headlines (default). Built in: Phase 4.
 
 **Refresh:** every 10 min, never under 5 min (`docs/data-sources.md`); the core sends `If-None-Match` / `If-Modified-Since`.
 
-**Hosts:** the default feeds' hosts plus the outlets whose feed URLs `docs/data-sources.md` lists (NYT, Washington Post, New York Post, The Hill, Fox News, Guardian, Al Jazeera); a feed on any other host is refused by the core.
+**Hosts:** the default feeds' hosts plus the outlets whose feed URLs `docs/data-sources.md` lists (NYT, Washington Post, New York Post, The Hill, Fox News, Guardian, Al Jazeera); a feed on any other host is refused by the core. To support another site, add its host here (at most 16) and its feed to `docs/data-sources.md` (ADR 0025).
 
 **Must not:** call hosts not in `plugin.json`, refresh below its `minRefreshMs`, return HTML or non-http(s) URLs, or log a key. Fixtures: `fixtures/rss-headlines/`.
