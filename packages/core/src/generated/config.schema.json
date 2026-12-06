@@ -36,6 +36,13 @@
         "$ref": "#/$defs/ModuleConfig"
       }
     },
+    "offeredModules": {
+      "description": "The built-in modules the app has already added to this file. A built-in missing from this\nlist is added once, on, with its defaults, so a new module shows up after an update; one\nyou delete afterwards stays deleted (ADR 0024).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "profiles": {
       "$ref": "#/$defs/ProfilesConfig",
       "default": {

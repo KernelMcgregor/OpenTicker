@@ -160,7 +160,11 @@ fn start_core(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> 
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let store = match tokio::task::spawn_blocking(move || {
-            config::ConfigStore::load(config_path, config::defaults(&plugins::built_in()))
+            let plugins = plugins::built_in();
+            let store = config::ConfigStore::load(config_path, config::defaults(&plugins));
+            // A module new in this version joins an existing config.json once (ADR 0024).
+            store.offer_new_modules(&plugins);
+            store
         })
         .await
         {

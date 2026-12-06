@@ -18,19 +18,35 @@ pub const DEBOUNCE: Duration = Duration::from_millis(300);
 
 /// The default config: every built-in plugin on, with its `configSchema` default.
 pub fn defaults(plugins: &[Arc<PluginManifest>]) -> Config {
-    Config {
-        schema: None,
-        modules: plugins
-            .iter()
-            .map(|plugin| ModuleConfig {
-                plugin: plugin.id.clone(),
-                enabled: true,
-                provider: None,
-                fallback: Vec::new(),
-                config: default_config(plugin),
-            })
-            .collect(),
-        ..Config::default()
+    let mut config = Config::default();
+    offer(&mut config, plugins);
+    config
+}
+
+/// Adds each built-in module `config` hasn't been offered yet, on and with its defaults, unless
+/// it's already there, and records it as offered (ADR 0024). Returns whether anything changed.
+pub fn offer(config: &mut Config, plugins: &[Arc<PluginManifest>]) -> bool {
+    let mut changed = false;
+    for plugin in plugins {
+        if config.offered_modules.contains(&plugin.id) {
+            continue;
+        }
+        if config.module(&plugin.id).is_none() {
+            config.modules.push(module_for(plugin));
+        }
+        config.offered_modules.push(plugin.id.clone());
+        changed = true;
+    }
+    changed
+}
+
+fn module_for(plugin: &PluginManifest) -> ModuleConfig {
+    ModuleConfig {
+        plugin: plugin.id.clone(),
+        enabled: true,
+        provider: None,
+        fallback: Vec::new(),
+        config: default_config(plugin),
     }
 }
 
@@ -112,6 +128,14 @@ impl ConfigStore {
             *current = config.clone();
         }
         Some(config)
+    }
+
+    /// Adds built-in modules this file hasn't been offered yet (`offer`) and saves it. Run once at
+    /// startup. `None` if there was nothing new, or the file is invalid (left for the user).
+    pub fn offer_new_modules(&self, plugins: &[Arc<PluginManifest>]) -> Option<Config> {
+        self.update(|config| {
+            offer(config, plugins);
+        })
     }
 
     pub fn path(&self) -> &Path {

@@ -160,3 +160,56 @@ fn update_builds_on_the_file_as_it_is_now() {
     assert_eq!(store.update(|c| c.window.click_through = false), None);
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ oops");
 }
+
+#[test]
+fn defaults_have_offered_every_built_in_module() {
+    let config = defaults_now();
+    let ids: Vec<&str> = config.modules.iter().map(|m| m.plugin.as_str()).collect();
+    assert_eq!(config.offered_modules, ids);
+}
+
+#[test]
+fn a_new_built_in_module_is_added_to_an_existing_file_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    // A file from before headlines: clocks only, nothing offered yet.
+    std::fs::write(
+        &path,
+        r#"{ "modules": [ { "plugin": "clocks", "enabled": true, "config": null } ] }"#,
+    )
+    .unwrap();
+    let store = ConfigStore::load(path.clone(), defaults_now());
+    let plugins = plugins::built_in();
+    let added = store.offer_new_modules(&plugins).expect("headlines added");
+    let headlines = added.module("rss-headlines").unwrap();
+    assert!(headlines.enabled);
+    assert_eq!(headlines.config["feeds"][0]["tag"], "TOP");
+    // Clocks is left as the user had it.
+    assert!(added.module("clocks").unwrap().config.is_null());
+    assert_eq!(added.offered_modules, ["clocks", "rss-headlines"]);
+    assert_eq!(
+        Config::parse(&std::fs::read_to_string(&path).unwrap()).unwrap(),
+        added
+    );
+
+    // Deleted by the user afterwards: it stays deleted.
+    let removed = store
+        .update(|c| c.modules.retain(|m| m.plugin != "rss-headlines"))
+        .unwrap();
+    assert!(removed.module("rss-headlines").is_none());
+    assert_eq!(store.offer_new_modules(&plugins), None);
+    assert!(store.current().module("rss-headlines").is_none());
+}
+
+#[test]
+fn offering_never_touches_an_invalid_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    std::fs::write(&path, r#"{ "display": { "speed": 0 } }"#).unwrap();
+    let store = ConfigStore::load(path.clone(), defaults_now());
+    assert_eq!(store.offer_new_modules(&plugins::built_in()), None);
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        r#"{ "display": { "speed": 0 } }"#
+    );
+}

@@ -16,4 +16,10 @@ refreshSpeed: RefreshSpeed,
 /**
  * The modules, in the order they're shown.
  */
-modules: Array<ModuleConfig>, profiles: ProfilesConfig, };
+modules: Array<ModuleConfig>, 
+/**
+ * The built-in modules the app has already added to this file. A built-in missing from this
+ * list is added once, on, with its defaults, so a new module shows up after an update; one
+ * you delete afterwards stays deleted (ADR 0024).
+ */
+offeredModules?: Array<string>, profiles: ProfilesConfig, };
