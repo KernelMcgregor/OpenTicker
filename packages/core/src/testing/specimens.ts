@@ -16,9 +16,9 @@ import { drawPrice, drawType, type TypeLadder, typeLadder } from "../led/type";
 import {
   type CardRows,
   clockCard,
-  drawNewsPage,
   headlineCard,
   type NewsPage,
+  newsPageCard,
 } from "../render/cards";
 import type { TickerItem } from "../types";
 
@@ -164,7 +164,7 @@ export function matchupSpecimen(fb: Framebuffer, x: number): number {
 
 /** News page, 256 x 32 (`news-page-32-1.png`): the breaking story, 3 lines of Body. */
 export function newsSpecimen(fb: Framebuffer, x: number): number {
-  drawNewsPage(fb, x, 0, 256, BREAKING_PAGE, 32, LADDER);
+  newsPageCard(BREAKING_PAGE, 256, 32, LADDER).draw(fb, x);
   return 256;
 }
 
@@ -185,7 +185,7 @@ export function timesSpecimen(fb: Framebuffer, rows: CardRows): void {
 export function headlineSpecimen(fb: Framebuffer, rows: CardRows, i: number): void {
   const item = SAMPLE_HEADLINES[i];
   if (!item) {
-    drawNewsPage(fb, 0, 0, fb.cols, BREAKING_PAGE, rows, LADDER);
+    newsPageCard(BREAKING_PAGE, fb.cols, rows, LADDER).draw(fb, 0);
     return;
   }
   headlineCard(item, { rows, ladder: LADDER, now: SAMPLE_NOW, width: fb.cols }).draw(fb, 0);

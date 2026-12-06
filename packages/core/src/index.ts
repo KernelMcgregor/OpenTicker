@@ -40,7 +40,14 @@ export {
   MAX_LOGO_BYTES,
   MAX_LOGO_SIDE,
 } from "./led/logo-decode";
-export { COLORS, LED_SAFE_MIN, ledSafe, parseHex, teamColor } from "./led/palette";
+export {
+  CATEGORY_COLORS,
+  COLORS,
+  LED_SAFE_MIN,
+  ledSafe,
+  parseHex,
+  teamColor,
+} from "./led/palette";
 export {
   type BadgeTeam,
   drawBadge,
@@ -75,20 +82,19 @@ export {
   typeLadder,
 } from "./led/type";
 export {
-  CATEGORY_COLORS,
   type Card,
   type CardContext,
   type CardLayout,
   type CardRows,
   clockCard,
   clockFace,
-  drawNewsPage,
   fitHeadline,
   type HeadlineFit,
   headlineCard,
   layoutCard,
   type NewsPage,
   newsPage,
+  newsPageCard,
 } from "./render/cards";
 export { LedStrip } from "./render/led-strip";
 export { Scroller } from "./render/scroller";

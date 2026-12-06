@@ -13,7 +13,7 @@ import newsTechRef from "../../../../docs/design-refs/cards/news-tech.png?inline
 import newsWorldRef from "../../../../docs/design-refs/cards/news-world.png?inline";
 import clockRef from "../../../../docs/design-refs/cards/world-clock.png?inline";
 import { Framebuffer } from "../led/framebuffer";
-import { COLORS } from "../led/palette";
+import { CATEGORY_COLORS, COLORS } from "../led/palette";
 import { measureType } from "../led/type";
 import { decodePng, mismatches } from "../testing/png";
 import {
@@ -29,10 +29,10 @@ import type { TickerItem } from "../types";
 import {
   type CardContext,
   clockFace,
-  drawNewsPage,
   fitHeadline,
   layoutCard,
   newsPage,
+  newsPageCard,
 } from "./cards";
 
 const ctx = (rows: 16 | 32, width = 256): CardContext => ({
@@ -86,7 +86,8 @@ describe("clock card", () => {
   it("is one line on 16 rows: city in Body, then the time in Title", () => {
     const card = layoutCard(SAMPLE_CLOCKS[3] as TickerItem, ctx(16));
     const city = measureType("TOKYO", ladder.body);
-    expect(card?.width).toBe(1 + city + 3 + measureType("8:04P", ladder.title) + 4);
+    // 1 LED of padding, 3 after the city, 3 after the time, then the padding again.
+    expect(card?.width).toBe(1 + city + 3 + measureType("8:04P", ladder.title) + 3 + 1);
     const fb = new Framebuffer(card?.width ?? 0, 16);
     card?.draw(fb, 0);
     // Nothing lit in the first column or below the Title line (rows 3 to 12).
@@ -111,7 +112,9 @@ describe("headline page", () => {
   });
 
   it("maps categories to tag colors: TOP and unknown use the default orange", () => {
-    expect(newsPage(headline("x", { category: "world" }) as never).color).toEqual([0, 200, 200]);
+    expect(newsPage(headline("x", { category: "world" }) as never).color).toBe(
+      CATEGORY_COLORS.world,
+    );
     expect(newsPage(headline("x", { category: "top" }) as never)).toMatchObject({
       category: "TOP",
       color: COLORS.sourceTag,
@@ -164,7 +167,7 @@ describe("headline page", () => {
   it("draws only its tag block when the page is too narrow for any headline", () => {
     // The BREAKING block is 33 LEDs wide; the headline would start 5 after it.
     const fb = new Framebuffer(60, 32);
-    drawNewsPage(fb, 0, 0, 40, BREAKING_PAGE, 32, ladder);
+    newsPageCard(BREAKING_PAGE, 40, 32, ladder).draw(fb, 0);
     for (let y = 0; y < 32; y++) {
       for (let x = 33; x < 60; x++) expect(fb.isLit(x, y)).toBe(false);
     }

@@ -3,7 +3,7 @@
 // row of cards before drawing any. Cards draw on whole LEDs with the type ladder and palette; the
 // positions are the mockup's (`clockCard()`, `newsPage()`, `inlineItem()` in board-mockup.html).
 import type { Framebuffer, Rgb } from "../led/framebuffer";
-import { COLORS } from "../led/palette";
+import { CATEGORY_COLORS, COLORS } from "../led/palette";
 import { drawText, measureText } from "../led/text";
 import { drawType, measureType, type Type, type TypeLadder } from "../led/type";
 import type { HeadlineCategory, TickerItem } from "../types";
@@ -47,9 +47,15 @@ const MAX_TAG = 10;
 const MAX_AGE = 4;
 const MAX_HEADLINE = 160;
 
+/** A card's padding left and right (docs/design.md, Cards). */
+const PAD = 1;
+/** LEDs after each part of a one-line card on the 16-row board (`inlineItem()` in the mockup). */
+const INLINE_GAP = 3;
+
 // ---------- clock ----------
 
 /** Formatters by `tz|hour12|seconds`, built once: clocks repaint every minute or second. */
+const MAX_FORMATTERS = 64;
 const formatters = new Map<
   string,
   { time: Intl.DateTimeFormat; day: Intl.DateTimeFormat } | null
@@ -73,6 +79,8 @@ function formattersFor(tz: string, hour12: boolean, seconds: boolean) {
     } catch {
       found = null; // an unknown time zone from source data
     }
+    // Keys come from item data: never let them grow without bound.
+    if (formatters.size >= MAX_FORMATTERS) formatters.clear();
     formatters.set(key, found);
   }
   return found;
@@ -107,13 +115,12 @@ export const clockCard: CardLayout<"clock"> = (item, { rows, ladder, now }) => {
   const label = cap(item.label, MAX_LABEL).toUpperCase();
   const { time, day } = clockFace(item, now);
   if (rows === 16) {
-    const a = measureType(label, ladder.body);
-    const b = measureType(time, ladder.title);
+    const at = PAD + measureType(label, ladder.body) + INLINE_GAP;
     return {
-      width: 1 + a + 3 + b + 3 + 1,
+      width: at + measureType(time, ladder.title) + INLINE_GAP + PAD,
       draw(fb, x, y = 0) {
-        drawType(fb, x + 1, y + 4, label, ladder.body, DIM);
-        drawType(fb, x + 1 + a + 3, y + 3, time, ladder.title, WHITE);
+        drawType(fb, x + PAD, y + 4, label, ladder.body, DIM);
+        drawType(fb, x + at, y + 3, time, ladder.title, WHITE);
       },
     };
   }
@@ -122,29 +129,19 @@ export const clockCard: CardLayout<"clock"> = (item, { rows, ladder, now }) => {
       measureType(label, ladder.body),
       measureType(time, ladder.big),
       measureType(day, ladder.small),
-    ) + 2;
+    ) +
+    2 * PAD;
   return {
     width,
     draw(fb, x, y = 0) {
-      drawType(fb, x + 1, y + 1, label, ladder.body, DIM);
-      drawType(fb, x + 1, y + 10, time, ladder.big, WHITE);
-      drawType(fb, x + 1, y + 26, day, ladder.small, DIM);
+      drawType(fb, x + PAD, y + 1, label, ladder.body, DIM);
+      drawType(fb, x + PAD, y + 10, time, ladder.big, WHITE);
+      drawType(fb, x + PAD, y + 26, day, ladder.small, DIM);
     },
   };
 };
 
 // ---------- headline ----------
-
-/** Category colors (docs/design.md, News pages). */
-export const CATEGORY_COLORS = {
-  breaking: COLORS.down,
-  us: COLORS.text,
-  politics: [190, 150, 255],
-  world: [0, 200, 200],
-  business: COLORS.up,
-  tech: [80, 160, 255],
-  sports: COLORS.sourceTag,
-} as const satisfies Record<string, Rgb>;
 
 /** What a news page shows, whatever the item: #197 adds `breaking` to the item model. */
 export interface NewsPage {
@@ -279,57 +276,52 @@ export function fitHeadline(
 }
 
 /**
- * Draws a news page `width` LEDs wide: the tag block in the category color with the tag in black
- * (bold Body on 32 rows, Small on 16), the category and age in Small under it, then the headline in
- * the largest type that fits.
+ * A news page `width` LEDs wide: the tag block in the category color with the tag in black (bold
+ * Body on 32 rows, Small on 16), the category and age in Small under it, then the headline in the
+ * largest type that fits. The fit is worked out here, once; drawing only paints.
  */
-export function drawNewsPage(
-  fb: Framebuffer,
-  x: number,
-  y: number,
-  width: number,
+export function newsPageCard(
   page: NewsPage,
+  width: number,
   rows: CardRows,
   ladder: TypeLadder,
-): void {
+): Card {
   const bold = { bold: true } as const;
   const tagFont = ladder.body.font;
+  const tagWidth =
+    rows === 32 ? measureText(page.tag, tagFont, bold) : measureType(page.tag, ladder.small);
   const block = Math.max(
     measureText(page.tag, tagFont, bold) + 4,
     measureType(page.category, ladder.small) + 1,
     20,
   );
-  if (rows === 32) {
-    fb.fillRect(x, y + 2, block, 11, page.color);
-    const w = measureText(page.tag, tagFont, bold);
-    drawText(fb, x + Math.round((block - w) / 2), y + 4, page.tag, tagFont, BLACK, bold);
-    drawType(fb, x, y + 17, page.category, ladder.small, page.color);
-    drawType(fb, x, y + 25, page.age, ladder.small, DIM);
-  } else {
-    fb.fillRect(x, y + 1, block, 9, page.color);
-    const w = measureType(page.tag, ladder.small);
-    drawType(fb, x + Math.round((block - w) / 2), y + 3, page.tag, ladder.small, BLACK);
-    drawType(fb, x, y + 11, page.age, ladder.small, DIM);
-  }
-  const hx = x + block + 5;
-  const max = width - (hx - x) - 1;
-  if (max <= 0) return;
-  const fit = fitHeadline(page.title, max, rows, ladder);
-  fit.lines.forEach((line, i) => {
-    drawType(fb, hx, y + (fit.ys[i] ?? 0), line, fit.type, WHITE);
-  });
-}
-
-/** A headline is a page: it fills the width it's given (docs/design.md, News pages). */
-export const headlineCard: CardLayout<"headline"> = (item, { rows, ladder, width }) => {
-  const page = newsPage(item);
+  const tagX = Math.round((block - tagWidth) / 2);
+  const hx = block + 5;
+  const max = width - hx - 1;
+  const fit = max > 0 ? fitHeadline(page.title, max, rows, ladder) : undefined;
   return {
     width,
     draw(fb, x, y = 0) {
-      drawNewsPage(fb, x, y, width, page, rows, ladder);
+      if (rows === 32) {
+        fb.fillRect(x, y + 2, block, 11, page.color);
+        drawText(fb, x + tagX, y + 4, page.tag, tagFont, BLACK, bold);
+        drawType(fb, x, y + 17, page.category, ladder.small, page.color);
+        drawType(fb, x, y + 25, page.age, ladder.small, DIM);
+      } else {
+        fb.fillRect(x, y + 1, block, 9, page.color);
+        drawType(fb, x + tagX, y + 3, page.tag, ladder.small, BLACK);
+        drawType(fb, x, y + 11, page.age, ladder.small, DIM);
+      }
+      fit?.lines.forEach((line, i) => {
+        drawType(fb, x + hx, y + (fit.ys[i] ?? 0), line, fit.type, WHITE);
+      });
     },
   };
-};
+}
+
+/** A headline is a page: it fills the width it's given (docs/design.md, News pages). */
+export const headlineCard: CardLayout<"headline"> = (item, { rows, ladder, width }) =>
+  newsPageCard(newsPage(item), width, rows, ladder);
 
 // ---------- dispatch ----------
 
