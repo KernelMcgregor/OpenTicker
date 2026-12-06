@@ -1,0 +1,11 @@
+7x13B.bdf: X11 "misc-fixed" bitmap font, unchanged.
+
+License: public domain. The font's own COPYRIGHT property reads:
+  "Public domain font.  Share and enjoy."
+
+Source: https://gitlab.freedesktop.org/xorg/font/misc-misc (7x13B.bdf)
+
+Credits (from that project's AUTHORS file): the original ASCII and Latin-1 glyphs are thought to
+come from MIT's Project Athena / DEC in the 1980s; Markus Kuhn (University of Cambridge) led the
+Unicode extension from 1997 with Robert Brady, Birger Langkjer, Constantine Stathopoulos, Mark
+Leisher and others.

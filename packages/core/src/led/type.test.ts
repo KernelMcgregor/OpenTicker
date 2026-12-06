@@ -12,7 +12,16 @@ const { text: WHITE, price: CYAN } = COLORS;
 describe("the type ladder", () => {
   it("has the sizes docs/design.md lists", () => {
     const rows = Object.fromEntries(Object.entries(ladder).map(([role, t]) => [role, t.rows]));
-    expect(rows).toEqual({ big: 14, title: 10, body: 7, small: 6, headline: 15 });
+    expect(rows).toEqual({
+      big: 14,
+      title: 10,
+      body: 7,
+      small: 6,
+      headline: 15,
+      headlineXl: 20,
+      headlineL: 15,
+      headlineM: 13,
+    });
     expect(TYPE_LADDER.big).toEqual({ font: "5x7", style: { bold: true, tall: true } });
     expect(TYPE_LADDER.title).toEqual({ font: "6x10", style: { bold: true } });
   });

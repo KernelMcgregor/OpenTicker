@@ -27,6 +27,8 @@ Every card state and board frame in `board-mockup.html`, rendered from its galle
 
 ### Phase 5 · Times and headlines
 
+The news pictures (`news-*.png`) show the old, thinner headline ladder (9x15, Title, Body). Since #205 headlines are bold and larger (ADR 0033; `docs/design.md`, News pages): the tag, category and age still match these pictures, but the headline doesn't. The golden images in `packages/core/src/render/__screenshots__` show the current headline ladder.
+
 | Card | Picture (read this) | Pixel reference | Size (LEDs) | Mockup function |
 | --- | --- | --- | --- | --- |
 | World clock | [`world-clock@5x.png`](cards/world-clock@5x.png) | [`world-clock.png`](cards/world-clock.png) | 32×32 | `clockCard()` |

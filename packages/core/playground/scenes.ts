@@ -299,7 +299,7 @@ export const SCENES: readonly Scene[] = [
     specimen: (fb) => headlineSpecimen(fb, 32, 1),
   },
   {
-    // Wide enough for the short headline in one line of Headline (9x15).
+    // Wide enough for the short headline in one line of Headline L (9x15B).
     name: "card-news-32-headline",
     rows: 32,
     width: 1152,
@@ -363,7 +363,41 @@ export const SCENES: readonly Scene[] = [
     style: flat,
     specimen: longHeadline(16),
   },
+  // The headline ladder (#205): a short, a medium and a long headline on a 300-LED board.
+  ...[32, 16].flatMap((rows) =>
+    (["short", "medium", "long"] as const).map(
+      (length): Scene => ({
+        name: `card-news-${rows}-${length}`,
+        rows: rows as 16 | 32,
+        width: 1200,
+        height: rows * 4,
+        style: flat,
+        specimen: (fb) => lengthHeadline(fb, rows as 16 | 32, length),
+      }),
+    ),
+  ),
 ];
+
+/** The headlines that show each end of the ladder (#205). */
+const LADDER_HEADLINES = {
+  short: "Fed holds rates steady",
+  medium: "EU leaders agree on new energy package",
+  long: "Senate passes stopgap funding bill, sending it to the House ahead of Friday's deadline",
+} as const;
+
+/** A WORLD story of each length, drawn the board's width. */
+function lengthHeadline(fb: Framebuffer, rows: 16 | 32, length: keyof typeof LADDER_HEADLINES) {
+  const item: TickerItem = {
+    ...base,
+    id: `ladder-${length}`,
+    kind: "headline",
+    feed: "BBC",
+    category: "world",
+    age: "35M",
+    title: LADDER_HEADLINES[length],
+  };
+  headlineCard(item, { rows, ladder: LADDER, now: SAMPLE_NOW, width: fb.cols }).draw(fb, 0);
+}
 
 /** A TOP story far too long for the page, drawn the board's width. */
 function longHeadline(rows: 16 | 32) {

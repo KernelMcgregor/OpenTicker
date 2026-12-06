@@ -42,7 +42,7 @@ The layout engine picks the board from the window's aspect ratio (spec 1.1.2) an
 
 ## Type
 
-Every size comes from the bundled public-domain bitmap fonts (`assets/fonts`), used as is or scaled by whole numbers. No new font files are needed for v1.
+Every size comes from the bundled public-domain bitmap fonts (`assets/fonts`, X11 misc-fixed), used as is or scaled by whole numbers.
 
 | Role | Font | Rows (cap height) | Used for |
 | --- | --- | --- | --- |
@@ -50,7 +50,12 @@ Every size comes from the bundled public-domain bitmap fonts (`assets/fonts`), u
 | **Title** | 6×10, bold | 10 (7) | Symbols (`$AAPL`), team names and abbreviations, situation (`2ND & 5`) |
 | **Body** | 5×7 | 7 (6) | Change %, market cap, date, time, line, period and clock |
 | **Small** | 4×6 | 6 (5) | Records (`11-0`), ages (`12M`), high / low, `vs` |
-| **Headline** | 9×15 | 15 (10) | Headline text on the standard board |
+| **Headline XL** | 10×20 (bold) | 20 (13) | A short headline, one line, standard board |
+| **Headline L** | 9×15B | 15 (10) | One or two lines of headline; one line on the compact board |
+| **Headline M** | 7×13B | 13 (9) | One or two lines of a longer headline |
+| **Headline** | 9×15 | 15 (10) | Placeholder tiles' letters; a headline no bold font has the characters for |
+
+The headline rungs and the order they're tried in are under News pages (ADR 0033).
 
 - **Bold** is the glyph drawn twice, 1 LED apart horizontally, with 1 LED of extra letter spacing so letters don't merge.
 - **Big** is the 5×7 font doubled vertically only: tall and condensed like a stadium scoreboard. Never double the width; it turns into blobs.
@@ -146,7 +151,12 @@ Row numbers are from the top. Each card has 1 LED of padding left and right. Wid
 News never scrolls a long headline past the reader. Each story is a **page** that fills the visible width, is held whole, then changes.
 
 - **Left block:** a source tag (orange is the default; red for breaking) in Body bold black on the category color, with the category in Small (row 17) and the age in Small muted (row 25).
-- **Headline:** uppercase, in the largest type in which the whole headline fits the width left: 1 line of Headline (15 rows), else 2 lines of Title (rows 4 / 18), else 3 lines of Body (rows 2 / 12 / 22), else 4 lines of Small, with `...` only as a last resort. The width depends on the window, so this is decided at draw time.
+- **Headline:** uppercase and bold, in the largest type in which the whole headline fits the width left (ADR 0033), so a short headline fills the board:
+  - **32 rows:** 1 line of Headline XL (row 6), else 1 or 2 lines of Headline L (row 9; rows 1 / 16), else 1 or 2 of Headline M (row 9; rows 3 / 16), else up to 3 of bold Body (row 13; rows 8 / 18; rows 2 / 12 / 22).
+  - **16 rows:** 1 line of Headline L (row 1), else 1 of Headline M (row 2), else 1 or 2 of bold Body (row 5; rows 1 / 9).
+  - Then, as a last resort, the thin rungs: 3 lines of Body (rows 2 / 12 / 22) and 4 of Small on 32 rows, 2 of Body (rows 0 / 8) and 2 of Small on 16, with `...` only when nothing fits.
+  - Lines are placed so their capitals sit centred on the board. A bold rung whose font lacks a character in the headline is skipped.
+  - The width depends on the window, so this is decided when the page is laid out, once; drawing only paints.
 - **Timing:** hold 5 s (longer for longer headlines: +1 s per 40 characters, up to 9 s), then change.
 - **Change:** a fade in 6 brightness steps out and in (0.45 s each), the default. Settings offer pixel dissolve and wipe-up. Reduced motion: cut, no animation.
 - **Category colors:** BREAKING red, US white, POLITICS lavender (deliberately neither party color), WORLD teal, BUSINESS green, TECH blue, SPORTS orange. TOP stories, and headlines with no category (or one this version doesn't know), use the default orange tag.

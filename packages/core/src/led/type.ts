@@ -2,11 +2,19 @@ import type { BitmapFont } from "./bdf";
 import type { Framebuffer, Rgb } from "./framebuffer";
 import { drawText, measureText, type TextStyle } from "./text";
 
-/** The bundled fonts the type ladder is built from (X11 misc-fixed, `assets/fonts`; #120). */
-export type LadderFont = "4x6" | "5x7" | "6x10" | "9x15";
+/** The bundled fonts the type ladder is built from (X11 misc-fixed, `assets/fonts`; #120, #205). */
+export type LadderFont = "4x6" | "5x7" | "6x10" | "9x15" | "10x20" | "9x15B" | "7x13B";
 
 /** A size on the board, by what it's used for (docs/design.md, Type). */
-export type TypeRole = "big" | "title" | "body" | "small" | "headline";
+export type TypeRole =
+  | "big"
+  | "title"
+  | "body"
+  | "small"
+  | "headline"
+  | "headlineXl"
+  | "headlineL"
+  | "headlineM";
 
 /** One rung of the ladder: a font and how it's drawn. */
 export interface TypeSpec {
@@ -27,8 +35,14 @@ export const TYPE_LADDER = {
   body: { font: "5x7", style: {} },
   /** 6 rows: records, ages, high / low, `vs`. */
   small: { font: "4x6", style: {} },
-  /** 15 rows: headline text on the standard board. */
+  /** 15 rows: placeholder tiles' letters; headlines that no bold rung can set (#205). */
   headline: { font: "9x15", style: {} },
+  /** 20 rows (capitals 13), bold: a short headline in one line on the standard board. */
+  headlineXl: { font: "10x20", style: {} },
+  /** 15 rows (capitals 10), bold: one or two lines of headline. */
+  headlineL: { font: "9x15B", style: {} },
+  /** 13 rows (capitals 9), bold: one or two lines of a longer headline. */
+  headlineM: { font: "7x13B", style: {} },
 } as const satisfies Record<TypeRole, TypeSpec>;
 
 /** A rung of the ladder with its font parsed: what drawing needs. */
@@ -54,6 +68,9 @@ export function typeLadder(fonts: Readonly<Record<LadderFont, BitmapFont>>): Typ
     body: bind(TYPE_LADDER.body),
     small: bind(TYPE_LADDER.small),
     headline: bind(TYPE_LADDER.headline),
+    headlineXl: bind(TYPE_LADDER.headlineXl),
+    headlineL: bind(TYPE_LADDER.headlineL),
+    headlineM: bind(TYPE_LADDER.headlineM),
   };
 }
 
