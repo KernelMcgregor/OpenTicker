@@ -27,6 +27,11 @@ export interface Card {
   readonly width: number;
   /** Draws the card with its left edge at `x` and its top at `y` (0 by default). */
   draw(fb: Framebuffer, x: number, y?: number): void;
+  /**
+   * Set on page cards (headlines): the seconds the page is held. A channel of pages plays them one
+   * at a time instead of scrolling (docs/design.md, News pages).
+   */
+  readonly hold?: number;
 }
 
 type Kind = TickerItem["kind"];
@@ -275,6 +280,19 @@ export function fitHeadline(
   return { type, lines: ellipsize(title, type, max, ys.length), ys };
 }
 
+/** Seconds a news page is held: 5, plus 1 per whole 40 characters (docs/design.md, News pages). */
+export const PAGE_HOLD_S = 5;
+/** Characters that add a second to a page's hold. */
+export const PAGE_HOLD_CHARS = 40;
+/** The longest a page is held. */
+export const PAGE_HOLD_MAX_S = 9;
+
+/** How long a page showing `title` is held: 5 s plus 1 s per 40 characters, at most 9 s. */
+export function pageHold(title: string): number {
+  const chars = [...title].length;
+  return Math.min(PAGE_HOLD_MAX_S, PAGE_HOLD_S + Math.floor(chars / PAGE_HOLD_CHARS));
+}
+
 /**
  * A news page `width` LEDs wide: the tag block in the category color with the tag in black (bold
  * Body on 32 rows, Small on 16), the category and age in Small under it, then the headline in the
@@ -301,6 +319,7 @@ export function newsPageCard(
   const fit = max > 0 ? fitHeadline(page.title, max, rows, ladder) : undefined;
   return {
     width,
+    hold: pageHold(page.title),
     draw(fb, x, y = 0) {
       if (rows === 32) {
         fb.fillRect(x, y + 2, block, 11, page.color);

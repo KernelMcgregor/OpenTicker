@@ -96,6 +96,8 @@ export interface TapeSpan {
   readonly start: number;
   readonly end: number;
   readonly item: TickerItem;
+  /** A page card's hold in seconds (`Card.hold`). */
+  readonly hold?: number;
 }
 
 /** A channel's cards drawn once, side by side, ready to scroll. */
@@ -132,16 +134,28 @@ export interface TapeContext {
 export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | undefined {
   const width = Math.max(1, Math.floor(ctx.width));
   const cardCtx = { rows: ctx.rows, ladder: ctx.ladder, now: ctx.now, width };
-  const placed: { x: number; width: number; item: TickerItem; stale: boolean; draw: Draw }[] = [];
+  const placed: {
+    x: number;
+    width: number;
+    item: TickerItem;
+    stale: boolean;
+    draw: Draw;
+    hold: number | undefined;
+  }[] = [];
+  const mark = STALE_MARK_GAP + STALE_DOT.width;
   let x = 0;
   for (const item of channel.items) {
-    const card = layoutCard(item, cardCtx);
+    let card = layoutCard(item, cardCtx);
     if (!card) continue;
     const stale = channel.stale?.has(item) === true;
-    const w = card.width + (stale ? STALE_MARK_GAP + STALE_DOT.width : 0);
+    // A stale page is laid out narrower, so the page and its mark still fill the width exactly.
+    if (stale && card.hold !== undefined)
+      card = layoutCard(item, { ...cardCtx, width: Math.max(1, width - mark) });
+    if (!card) continue;
+    const w = card.width + (stale ? mark : 0);
     const at = placed.length > 0 ? x + CARD_GAP : 0;
     if (placed.length > 0 && at + w > MAX_TAPE_COLS) break;
-    placed.push({ x: at, width: w, item, stale, draw: card.draw });
+    placed.push({ x: at, width: w, item, stale, draw: card.draw, hold: card.hold });
     x = at + w;
   }
   if (placed.length === 0) return undefined;
@@ -166,6 +180,7 @@ export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | un
       start: shift + card.x,
       end: shift + card.x + card.width,
       item: card.item,
+      ...(card.hold !== undefined && { hold: card.hold }),
     })),
     tickMs: seconds ? 1_000 : 60_000,
     ticks,
@@ -187,16 +202,20 @@ function dim(fb: Framebuffer, x: number, width: number, k: number): void {
 }
 
 /**
- * How a channel plays. Cards scroll once (design.md, Looks: Cards). News pages, one at a time,
- * held and faded, are the next kind (#187): a channel's program is chosen here, by what its items
- * are, and `ChannelView` plays whichever it gets.
+ * How a channel plays. Cards scroll once (design.md, Looks: Cards); a channel whose cards are all
+ * pages (headlines) shows them one at a time, each held, then faded to the next (News pages). The
+ * program is chosen here, by what its cards are, never by source; `ChannelView` plays either.
  */
-export type ChannelProgram = { readonly kind: "scroll"; readonly tape: ChannelTape };
+export type ChannelProgram =
+  | { readonly kind: "scroll"; readonly tape: ChannelTape }
+  | { readonly kind: "pages"; readonly tape: ChannelTape };
 
 /** The program for `channel`, or `undefined` if it has nothing to show (skip it). */
 export function channelProgram(channel: Channel, ctx: TapeContext): ChannelProgram | undefined {
   const tape = layoutTape(channel, ctx);
-  return tape && { kind: "scroll", tape };
+  if (!tape) return undefined;
+  const pages = tape.spans.every((span) => span.hold !== undefined);
+  return { kind: pages ? "pages" : "scroll", tape };
 }
 
 // ---------- timing (`tick()` in the mockup) ----------
@@ -209,6 +228,10 @@ export const END_HOLD_S = 1.6;
 export const SHORT_HOLD_S = 4.5;
 /** Seconds the board takes to slide up to the next channel. */
 export const SLIDE_S = 0.55;
+/** Seconds a page takes to fade out, and the next to fade in (`FADE` in the mockup). */
+export const FADE_S = 0.45;
+/** Brightness steps in a fade (`LEVELS` in the mockup). */
+export const FADE_LEVELS = 6;
 
 /** A Web Animation: keyframes and timing. */
 export interface AnimationSpec {
@@ -259,5 +282,58 @@ export function channelSlide(rows: number, stepCss: number, reduceMotion = false
       { transform: `translateY(${-rows * stepCss}px)` },
     ],
     options: { duration: reduceMotion ? 0 : SLIDE_S * 1000, fill: "forwards" },
+  };
+}
+
+/** A page on a tape of pages: where it starts and how long it's held. */
+export interface PageSpan {
+  readonly start: number;
+  readonly hold?: number;
+}
+
+/**
+ * A channel of pages (design.md, News pages), as the mockup's `tick()` plays them: each page
+ * held, faded out in `FADE_LEVELS` brightness steps over `FADE_S`, the tape moved on to the next
+ * page while it's dark, the next faded in the same way; after the last page fades out the channel
+ * ends. The fade is the lit layer's opacity, `steps(n, start)`: 5/6, 4/6 … 0 out and 1/6 … 1 in,
+ * the mockup's levels. With reduced motion pages change with a cut and nothing fades.
+ */
+export function channelPages(
+  pages: readonly PageSpan[],
+  stepCss: number,
+  reduceMotion = false,
+): AnimationSpec {
+  const at = (page: PageSpan | undefined) => `translateX(${-(page?.start ?? 0) * stepCss}px)`;
+  const fade = reduceMotion ? 0 : FADE_S;
+  const easing = `steps(${FADE_LEVELS}, start)`;
+  // Times in seconds; turned into offsets once the total is known.
+  const frames: { t: number; transform: string; opacity: number; easing?: string }[] = [];
+  let t = 0;
+  frames.push({ t, transform: at(pages[0]), opacity: 1 });
+  pages.forEach((page, i) => {
+    t += page.hold ?? 0;
+    const next = pages[i + 1];
+    if (fade === 0) {
+      // A cut: hold the page to its end, then the next one at once.
+      frames.push({ t, transform: at(page), opacity: 1 });
+      if (next) frames.push({ t, transform: at(next), opacity: 1 });
+      return;
+    }
+    frames.push({ t, transform: at(page), opacity: 1, easing });
+    t += fade;
+    frames.push({ t, transform: at(page), opacity: 0 });
+    if (!next) return;
+    frames.push({ t, transform: at(next), opacity: 0, easing });
+    t += fade;
+    frames.push({ t, transform: at(next), opacity: 1 });
+  });
+  const total = Math.max(t, 0.001);
+  return {
+    keyframes: frames.map(({ t: time, easing: e, ...props }) => ({
+      offset: Math.min(1, time / total),
+      ...props,
+      ...(e && { easing: e }),
+    })),
+    options: { duration: total * 1000, fill: "forwards" },
   };
 }
