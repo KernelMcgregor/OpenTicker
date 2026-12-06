@@ -585,10 +585,7 @@ fn png_header(width: u32, height: u32) -> Vec<u8> {
 }
 
 /// Mounts `body` at `/logo.png` with `content_type`, and returns what `get_image` makes of it.
-async fn get_image_of(
-    content_type: &str,
-    body: Vec<u8>,
-) -> Result<(Fetched, image::ImageInfo), NetError> {
+async fn get_image_of(content_type: &str, body: Vec<u8>) -> Result<ImageFetch, NetError> {
     let server = MockServer::start().await;
     Mock::given(path("/logo.png"))
         .respond_with(
@@ -599,15 +596,24 @@ async fn get_image_of(
         .mount(&server)
         .await;
     client(&server)
-        .get_image(&format!("{}/logo.png", server.uri()), &[&host(&server)])
+        .get_image(
+            &format!("{}/logo.png", server.uri()),
+            &[&host(&server)],
+            None,
+        )
         .await
 }
 
 #[tokio::test]
 async fn get_image_returns_the_body_and_its_size() {
     let body = png_header(500, 500);
-    let (fetched, info) = get_image_of("image/png", body.clone()).await.unwrap();
-    assert_eq!(fetched.body, body);
+    let ImageFetch::Fresh {
+        body: got, info, ..
+    } = get_image_of("image/png", body.clone()).await.unwrap()
+    else {
+        panic!("expected a fresh image");
+    };
+    assert_eq!(got, body);
     assert_eq!(
         (info.format, info.width, info.height),
         (image::ImageFormat::Png, 500, 500)
@@ -653,33 +659,131 @@ async fn get_image_refuses_other_content_types_and_non_images() {
 async fn get_image_keeps_the_host_check() {
     let server = MockServer::start().await;
     let err = client(&server)
-        .get_image(&format!("{}/logo.png", server.uri()), &["a.espncdn.com"])
+        .get_image(
+            &format!("{}/logo.png", server.uri()),
+            &["a.espncdn.com"],
+            None,
+        )
         .await
         .unwrap_err();
     assert!(matches!(err, NetError::HostNotAllowed(_)), "{err:?}");
 }
 
 #[tokio::test]
-async fn get_image_checks_a_remembered_body_on_304() {
-    // The same URL fetched first as data (allowed up to 5 MB), then as an image: the 304 serves
-    // the remembered body, which must still pass the image check.
+async fn get_image_revalidates_with_the_callers_validators() {
     let server = MockServer::start().await;
     Mock::given(path("/logo.png"))
         .and(header("if-none-match", "\"v1\""))
+        // Not matched by value: wiremock splits header values on commas, as in an HTTP date.
+        .and(header_exists("if-modified-since"))
         .respond_with(ResponseTemplate::new(304))
         .mount(&server)
         .await;
     Mock::given(path("/logo.png"))
         .respond_with(
             ResponseTemplate::new(200)
+                .insert_header("content-type", "image/png")
                 .insert_header("etag", "\"v1\"")
-                .set_body_bytes(png_header(9000, 9000)),
+                .insert_header("last-modified", "Sat, 05 Dec 2026 10:00:00 GMT")
+                .set_body_bytes(png_header(64, 64)),
         )
         .mount(&server)
         .await;
     let c = client(&server);
     let url = format!("{}/logo.png", server.uri());
-    c.get(&url, &[&host(&server)]).await.unwrap();
-    let err = c.get_image(&url, &[&host(&server)]).await.unwrap_err();
-    assert!(matches!(err, NetError::BadImage(_)), "{err:?}");
+    let ImageFetch::Fresh { validators, .. } =
+        c.get_image(&url, &[&host(&server)], None).await.unwrap()
+    else {
+        panic!("expected a fresh image");
+    };
+    assert_eq!(validators.etag.as_deref(), Some("\"v1\""));
+    let again = c
+        .get_image(&url, &[&host(&server)], Some(&validators))
+        .await
+        .unwrap();
+    assert_eq!(again, ImageFetch::NotModified);
+    // The image's validators stay with the caller: data responses keep the shared store.
+    assert_eq!(c.remembered_len(), 0);
+}
+
+#[tokio::test]
+async fn get_image_refuses_a_304_it_did_not_ask_for() {
+    let server = MockServer::start().await;
+    Mock::given(path("/logo.png"))
+        .respond_with(ResponseTemplate::new(304))
+        .mount(&server)
+        .await;
+    let url = format!("{}/logo.png", server.uri());
+    let err = client(&server)
+        .get_image(&url, &[&host(&server)], None)
+        .await
+        .unwrap_err();
+    assert_eq!(err, NetError::Status(304));
+}
+
+#[tokio::test]
+async fn images_have_their_own_budget_of_two_a_second_per_host() {
+    let server = MockServer::start().await;
+    Mock::given(path("/logo.png"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "image/png")
+                .set_body_bytes(png_header(64, 64)),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(path("/data"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    // A generous data budget: only the image budget can slow this down.
+    let c = client(&server);
+    let hosts = [host(&server)];
+    let hosts: Vec<&str> = hosts.iter().map(String::as_str).collect();
+    let url = format!("{}/logo.png", server.uri());
+    let start = Instant::now();
+    for _ in 0..3 {
+        c.get_image(&url, &hosts, None).await.unwrap();
+    }
+    // 2 a second, no burst: the third waits ~1 s.
+    let images = start.elapsed();
+    assert!(images >= Duration::from_millis(950), "{images:?}");
+    // Data requests don't wait for the image budget.
+    let start = Instant::now();
+    c.get(&format!("{}/data", server.uri()), &hosts)
+        .await
+        .unwrap();
+    assert!(
+        start.elapsed() < Duration::from_millis(450),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn data_idle_waits_for_data_requests_in_flight() {
+    let server = MockServer::start().await;
+    Mock::given(path("/slow"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_millis(300)))
+        .mount(&server)
+        .await;
+    let c = Arc::new(client(&server));
+    // Idle at first.
+    tokio::time::timeout(Duration::from_millis(50), c.data_idle())
+        .await
+        .unwrap();
+    let url = format!("{}/slow", server.uri());
+    let data = {
+        let (c, hosts) = (Arc::clone(&c), [host(&server)]);
+        tokio::spawn(async move { c.get(&url, &[&hosts[0]]).await })
+    };
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let start = Instant::now();
+    c.data_idle().await;
+    assert!(
+        start.elapsed() >= Duration::from_millis(100),
+        "{:?}",
+        start.elapsed()
+    );
+    data.await.unwrap().unwrap();
 }

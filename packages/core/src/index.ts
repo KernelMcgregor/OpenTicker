@@ -24,6 +24,13 @@ export {
   type RgbaImage,
 } from "./led/image";
 export {
+  type LedLogoOptions,
+  LOGO_COLORS,
+  LOGO_PIPELINE_VERSION,
+  ledLogo,
+  NEAR_BLACK_LIFT,
+} from "./led/logo";
+export {
   DECODE_SCALE,
   type DecodeImage,
   decodeLogo,
@@ -33,6 +40,13 @@ export {
   MAX_LOGO_BYTES,
   MAX_LOGO_SIDE,
 } from "./led/logo-decode";
+export {
+  type BadgeTeam,
+  drawBadge,
+  drawTile,
+  type PlaceholderFonts,
+  type TileQuote,
+} from "./led/placeholder";
 export {
   ARROWS,
   type DrawSpriteOptions,

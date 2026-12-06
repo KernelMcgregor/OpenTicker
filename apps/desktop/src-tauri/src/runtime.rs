@@ -1,12 +1,13 @@
 //! Wires the data core into the app (ADR 0005, ADR 0014): the cache, the shared HTTP client, the
-//! plugin bridge and the scheduler. Built-in plugins start once both the core is built and the
-//! ticker page's plugin host says it's ready, whichever comes last, so no fetch is sent before
-//! anything listens.
+//! plugin bridge, the scheduler and the logo store. Built-in plugins start once both the core is
+//! built and the ticker page's plugin host says it's ready, whichever comes last, so no fetch is
+//! sent before anything listens.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use crate::cache::{Cache, now_ms};
+use crate::logos::{self, Logos};
 use crate::model::config::{Config, RefreshSpeed};
 use crate::model::manifest::PluginManifest;
 use crate::net::HttpClient;
@@ -57,6 +58,15 @@ impl Board {
             .and_then(|item| item.url.clone())
             .filter(|url| crate::plugins::validate::is_http_url(url))
     }
+
+    /// Whether `url` is the logo of one of `source`'s items on the board now. The ticker asks for
+    /// logos by URL, so the core fetches only the ones a source gave (like [`link`](Self::link)).
+    pub fn has_logo(&self, source: &str, url: &str) -> bool {
+        self.inner()
+            .latest
+            .get(source)
+            .is_some_and(|update| logos::urls(&update.items).any(|u| u == url))
+    }
 }
 
 /// How much slower everything refreshes while the ticker is hidden (refresh rule 4).
@@ -81,7 +91,8 @@ pub struct Core {
     scheduler: Scheduler,
     sink: Sink,
     cache: Arc<Cache>,
-    plugins: Vec<Arc<PluginManifest>>,
+    plugins: Arc<[Arc<PluginManifest>]>,
+    logos: Arc<Logos>,
     /// What each running source was started with.
     running: Mutex<HashMap<String, Running>>,
     /// What each source was last started with, kept while it's off: its cached items belong to
@@ -90,13 +101,27 @@ pub struct Core {
 }
 
 impl Core {
+    /// Builds the core. Its logo worker waits for [`start_logos`](Self::start_logos).
     pub fn new(cache: Arc<Cache>, http: Arc<HttpClient>, dispatch: Dispatch, sink: Sink) -> Self {
+        let plugins: Arc<[Arc<PluginManifest>]> = plugins::built_in().into();
+        let logos = Logos::new(Arc::clone(&http), Arc::clone(&cache));
+        // New items queue their logos for prefetching, on their source's declared hosts.
+        let sink: Sink = {
+            let (plugins, logos) = (Arc::clone(&plugins), Arc::clone(&logos));
+            Arc::new(move |update: Update| {
+                if let Some(plugin) = plugins.iter().find(|p| p.id == update.source) {
+                    logos.prefetch(&update.items, &hosts(plugin));
+                }
+                sink(update);
+            })
+        };
         Core {
             bridge: Bridge::new(http, dispatch),
             scheduler: Scheduler::new(Arc::clone(&cache), Arc::clone(&sink)),
             sink,
             cache,
-            plugins: plugins::built_in(),
+            plugins,
+            logos,
             running: Mutex::default(),
             last_started: Mutex::default(),
         }
@@ -106,12 +131,24 @@ impl Core {
         &self.bridge
     }
 
+    /// Starts fetching logos. Must be called within the tokio runtime.
+    pub fn start_logos(&self) {
+        self.logos.start();
+    }
+
+    /// The logo at `url` for a card of `source`'s, fetched only from the hosts its `plugin.json`
+    /// declares (#212). `None` for an unknown source or a logo that can't be had.
+    pub async fn logo(&self, source: &str, url: &str) -> Option<logos::Logo> {
+        let plugin = self.plugins.iter().find(|p| p.id == source)?;
+        self.logos.get(url, &hosts(plugin)).await
+    }
+
     /// Runs the modules `config` turns on and stops the rest. A module whose settings or provider
     /// changed restarts; `restart_all` restarts every one (a reloaded page). Each still waits out
     /// its minimum interval since its last refresh. Must be called within the tokio runtime.
     fn apply(&self, config: &Config, restart_all: bool) {
         let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
-        for plugin in &self.plugins {
+        for plugin in self.plugins.iter() {
             let wanted = config
                 .module(&plugin.id)
                 .filter(|m| m.enabled)
@@ -167,6 +204,11 @@ impl Core {
     }
 }
 
+/// The hosts `plugin` declares.
+fn hosts(plugin: &PluginManifest) -> Vec<&str> {
+    plugin.hosts.iter().map(String::as_str).collect()
+}
+
 /// A plugin's config until `config.json` exists (#32): its config schema's `default`, so the core
 /// stays source-agnostic.
 pub fn default_config(plugin: &PluginManifest) -> serde_json::Value {
@@ -209,6 +251,11 @@ impl CoreState {
     /// The config the core runs with (the defaults until it's loaded).
     pub fn config(&self) -> Config {
         self.inner().config.clone()
+    }
+
+    /// The core, once built.
+    pub fn core(&self) -> Option<Arc<Core>> {
+        self.inner().core.clone()
     }
 
     /// The bridge, once the core is built.

@@ -1,7 +1,9 @@
 //! The one way out to the network (ADR 0005): every source request goes through [`HttpClient`],
 //! which checks the plugin's allowed hosts, keeps each host inside its rate budget, sends a
 //! User-Agent, reuses `ETag` / `Last-Modified` validators, decodes gzip, and caps response sizes
-//! (smaller for images, which are also checked before anything decodes them: [`image`]).
+//! (smaller for images, which are also checked before anything decodes them: [`image`]). Images
+//! (logos) have their own per-host budget, and can wait until no data request is in flight
+//! ([`HttpClient::data_idle`]), so they never delay scores.
 //! Retrying, interval doubling and provider fallback are the scheduler's job (#29); this layer
 //! reports 429 and 5xx as typed errors.
 
@@ -35,6 +37,10 @@ pub const MAX_BODY_BYTES: usize = 5 * 1024 * 1024;
 
 /// Default per-host budget: 1 request a second (ESPN and NWS ask for at most that).
 const DEFAULT_PER_SECOND: NonZeroU32 = NonZeroU32::MIN;
+
+/// Per-host budget for images: at most 2 logo requests a second (docs/logos.md), counted apart from
+/// the host's data budget.
+pub const IMAGE_PER_SECOND: NonZeroU32 = NonZeroU32::new(2).unwrap();
 
 /// Redirects followed per request; each hop is checked against the allowed hosts.
 const MAX_REDIRECTS: usize = 5;
@@ -112,10 +118,59 @@ struct Validators {
     seq: u64,
 }
 
+/// Validators the caller keeps for an image (the logo cache, #188), sent so an unchanged image
+/// comes back as a bodiless 304.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ImageValidators {
+    pub etag: Option<String>,
+    pub last_modified: Option<String>,
+}
+
+/// What [`HttpClient::get_image`] got.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageFetch {
+    /// `304 Not Modified`: the caller's copy is still current.
+    NotModified,
+    /// A new image, checked by [`image::check`], with its validators.
+    Fresh {
+        body: Vec<u8>,
+        info: image::ImageInfo,
+        validators: ImageValidators,
+    },
+}
+
+/// Which budget a request waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Budget {
+    Data,
+    Image,
+}
+
+/// Counts a data request as in flight until dropped.
+struct InFlight<'a>(&'a tokio::sync::watch::Sender<usize>);
+
+impl<'a> InFlight<'a> {
+    fn start(count: &'a tokio::sync::watch::Sender<usize>) -> Self {
+        count.send_modify(|n| *n += 1);
+        InFlight(count)
+    }
+}
+
+impl Drop for InFlight<'_> {
+    fn drop(&mut self) {
+        self.0.send_modify(|n| *n = n.saturating_sub(1));
+    }
+}
+
 /// The HTTP client every source shares.
 pub struct HttpClient {
     client: reqwest::Client,
     limiters: Mutex<HashMap<String, Arc<DefaultDirectRateLimiter>>>,
+    /// Per-host limiters for images, apart from the data ones.
+    image_limiters: Mutex<HashMap<String, Arc<DefaultDirectRateLimiter>>>,
+    image_per_second: NonZeroU32,
+    /// Data requests in flight (not images), for [`data_idle`](Self::data_idle).
+    data_in_flight: tokio::sync::watch::Sender<usize>,
     budgets: HashMap<String, NonZeroU32>,
     validators: Mutex<HashMap<String, Validators>>,
     seq: std::sync::atomic::AtomicU64,
@@ -142,6 +197,9 @@ impl HttpClient {
         Ok(HttpClient {
             client,
             limiters: Mutex::default(),
+            image_limiters: Mutex::default(),
+            image_per_second: IMAGE_PER_SECOND,
+            data_in_flight: tokio::sync::watch::Sender::new(0),
             budgets: HashMap::new(),
             validators: Mutex::default(),
             seq: std::sync::atomic::AtomicU64::new(0),
@@ -217,14 +275,34 @@ impl HttpClient {
         self
     }
 
-    fn limiter(&self, host: &str) -> Arc<DefaultDirectRateLimiter> {
-        let mut limiters = self.limiters.lock().unwrap_or_else(|e| e.into_inner());
+    /// Sets every host's image budget (default [`IMAGE_PER_SECOND`]); tests raise it.
+    pub fn with_image_budget(mut self, per_second: NonZeroU32) -> Self {
+        self.image_per_second = per_second;
+        self
+    }
+
+    /// Waits until no data request is in flight, so an image fetched next doesn't compete with
+    /// one (logos queue behind data requests, docs/logos.md). Data requests are spaced by their
+    /// budgets, so there is always a gap.
+    pub async fn data_idle(&self) {
+        let mut count = self.data_in_flight.subscribe();
+        // The sender lives as long as `self`, so this can't fail while we're borrowed.
+        let _ = count.wait_for(|n| *n == 0).await;
+    }
+
+    fn limiter(&self, host: &str, budget: Budget) -> Arc<DefaultDirectRateLimiter> {
+        let (limiters, per_second) = match budget {
+            Budget::Data => (
+                &self.limiters,
+                self.budgets
+                    .get(host)
+                    .copied()
+                    .unwrap_or(DEFAULT_PER_SECOND),
+            ),
+            Budget::Image => (&self.image_limiters, self.image_per_second),
+        };
+        let mut limiters = limiters.lock().unwrap_or_else(|e| e.into_inner());
         Arc::clone(limiters.entry(host.to_owned()).or_insert_with(|| {
-            let per_second = self
-                .budgets
-                .get(host)
-                .copied()
-                .unwrap_or(DEFAULT_PER_SECOND);
             // No bursts: "1 a second" means requests are spaced, not let through in a clump.
             Arc::new(RateLimiter::direct(
                 Quota::per_second(per_second).allow_burst(NonZeroU32::MIN),
@@ -236,38 +314,65 @@ impl HttpClient {
     /// Redirects are followed (up to [`MAX_REDIRECTS`]) only to allowed hosts, each hop waiting
     /// for its own host's budget.
     pub async fn get(&self, url: &str, allowed_hosts: &[&str]) -> Result<Fetched, NetError> {
-        let (response, key, remembered) = self.send(url, allowed_hosts, true).await?;
+        let _in_flight = InFlight::start(&self.data_in_flight);
+        let (response, key, remembered) = self.send(url, allowed_hosts, How::Remembered).await?;
         self.finish(response, key, remembered, MAX_BODY_BYTES).await
     }
 
-    /// Like [`get`](Self::get), for an image such as a logo (#126): a 200 must say it's PNG, JPEG,
-    /// GIF or WebP, the body is cut off past [`image::MAX_IMAGE_BYTES`], and the header must pass
-    /// [`image::check`] (a remembered body on a 304 too), so nothing oversized reaches a decoder.
+    /// GETs an image such as a logo (#126, #188), on the image budget ([`IMAGE_PER_SECOND`] per
+    /// host), each hop only once no data request is in flight ([`data_idle`](Self::data_idle)). A
+    /// 200 must say it's PNG, JPEG, GIF or WebP, the body is cut off past
+    /// [`image::MAX_IMAGE_BYTES`], and the header must pass [`image::check`], so nothing oversized
+    /// reaches a decoder. The caller keeps the image and its validators (`since`), so images never
+    /// crowd data responses out of the shared validator store.
     pub async fn get_image(
         &self,
         url: &str,
         allowed_hosts: &[&str],
-    ) -> Result<(Fetched, image::ImageInfo), NetError> {
-        let (response, key, remembered) = self.send(url, allowed_hosts, true).await?;
-        // A 304 has no type to check; its remembered body still goes through the header check.
-        if response.status().is_success() {
-            let content_type = response
-                .headers()
-                .get(CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .unwrap_or_default();
-            if !image::ImageFormat::is_accepted_mime(content_type) {
-                return Err(NetError::BadImage(format!(
-                    "content type {:?}",
-                    content_type.chars().take(64).collect::<String>()
-                )));
-            }
+        since: Option<&ImageValidators>,
+    ) -> Result<ImageFetch, NetError> {
+        let (response, _, _) = self.send(url, allowed_hosts, How::Image(since)).await?;
+        let status = response.status();
+        if status == StatusCode::NOT_MODIFIED {
+            // A 304 to a request without validators only comes from a misbehaving server.
+            return if since.is_some() {
+                Ok(ImageFetch::NotModified)
+            } else {
+                Err(NetError::Status(304))
+            };
         }
-        let fetched = self
-            .finish(response, key, remembered, image::MAX_IMAGE_BYTES)
-            .await?;
-        match image::check(&fetched.body) {
-            Ok(info) => Ok((fetched, info)),
+        if let Some(err) = error_status(&response) {
+            return Err(err);
+        }
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default();
+        if !image::ImageFormat::is_accepted_mime(content_type) {
+            return Err(NetError::BadImage(format!(
+                "content type {:?}",
+                content_type.chars().take(64).collect::<String>()
+            )));
+        }
+        let text = |name| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|v: &HeaderValue| v.to_str().ok())
+                .map(str::to_owned)
+        };
+        let validators = ImageValidators {
+            etag: text(ETAG),
+            last_modified: text(LAST_MODIFIED),
+        };
+        let body = read_body(response, image::MAX_IMAGE_BYTES).await?;
+        match image::check(&body) {
+            Ok(info) => Ok(ImageFetch::Fresh {
+                body,
+                info,
+                validators,
+            }),
             Err(image::ImageError::TooLarge) => Err(NetError::TooLarge),
             Err(err) => Err(NetError::BadImage(err.to_string())),
         }
@@ -281,37 +386,53 @@ impl HttpClient {
         url: &str,
         allowed_hosts: &[&str],
     ) -> Result<(u16, Vec<u8>), NetError> {
-        let (response, _, _) = self.send(url, allowed_hosts, false).await?;
+        let _in_flight = InFlight::start(&self.data_in_flight);
+        let (response, _, _) = self.send(url, allowed_hosts, How::Plain).await?;
         let status = response.status().as_u16();
         Ok((status, read_body(response, MAX_BODY_BYTES).await?))
     }
 
     /// Sends the request, following redirects to allowed hosts, and returns the first response
-    /// that isn't a redirect, with its cache key and (when `conditional`) remembered validators.
+    /// that isn't a redirect, with its cache key and (for [`How::Remembered`]) the remembered
+    /// validators it sent.
     async fn send(
         &self,
         url: &str,
         allowed_hosts: &[&str],
-        conditional: bool,
+        how: How<'_>,
     ) -> Result<(reqwest::Response, String, Option<Validators>), NetError> {
         let mut current = checked(url, allowed_hosts)?;
+        let budget = match how {
+            How::Image(_) => Budget::Image,
+            How::Plain | How::Remembered => Budget::Data,
+        };
         for _ in 0..=MAX_REDIRECTS {
             let host = current.host_str().unwrap_or_default().to_owned();
-            self.limiter(&host).until_ready().await;
+            self.limiter(&host, budget).until_ready().await;
+            if budget == Budget::Image {
+                // After the image budget, so no data request starts while this one waited for it.
+                self.data_idle().await;
+            }
             let key = current.as_str().to_owned();
-            let remembered = if conditional {
-                self.remembered(&key).await
-            } else {
-                None
+            let remembered = match how {
+                How::Remembered => self.remembered(&key).await,
+                How::Plain | How::Image(_) => None,
             };
             let mut headers = HeaderMap::new();
-            if let Some(v) = &remembered {
-                if let Some(etag) = &v.etag {
-                    headers.insert(IF_NONE_MATCH, etag.clone());
+            let header =
+                |v: &Option<String>| v.as_deref().and_then(|v| HeaderValue::from_str(v).ok());
+            let (etag, modified) = match (&remembered, how) {
+                (Some(v), _) => (v.etag.clone(), v.last_modified.clone()),
+                (None, How::Image(Some(given))) => {
+                    (header(&given.etag), header(&given.last_modified))
                 }
-                if let Some(modified) = &v.last_modified {
-                    headers.insert(IF_MODIFIED_SINCE, modified.clone());
-                }
+                _ => (None, None),
+            };
+            if let Some(etag) = etag {
+                headers.insert(IF_NONE_MATCH, etag);
+            }
+            if let Some(modified) = modified {
+                headers.insert(IF_MODIFIED_SINCE, modified);
             }
             let response = self
                 .client
@@ -366,16 +487,8 @@ impl HttpClient {
                 not_modified: true,
             });
         }
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            let retry_after = response
-                .headers()
-                .get(RETRY_AFTER)
-                .and_then(|v| v.to_str().ok())
-                .and_then(|v| retry_after(v, std::time::SystemTime::now()));
-            return Err(NetError::RateLimited { retry_after });
-        }
-        if !status.is_success() {
-            return Err(NetError::Status(status.as_u16()));
+        if let Some(err) = error_status(&response) {
+            return Err(err);
         }
 
         let etag = response.headers().get(ETAG).cloned();
@@ -417,6 +530,31 @@ impl HttpClient {
     }
 }
 
+/// How [`HttpClient::send`] sends a request.
+#[derive(Debug, Clone, Copy)]
+enum How<'a> {
+    /// No validators (the fixture recorder).
+    Plain,
+    /// With the validators remembered for the URL (data requests).
+    Remembered,
+    /// On the image budget, with the caller's validators, if any.
+    Image(Option<&'a ImageValidators>),
+}
+
+/// The error for a 429 or any other non-success status that isn't a 304, if it's one.
+fn error_status(response: &reqwest::Response) -> Option<NetError> {
+    let status = response.status();
+    if status == StatusCode::TOO_MANY_REQUESTS {
+        let retry_after = response
+            .headers()
+            .get(RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| retry_after(v, std::time::SystemTime::now()));
+        return Some(NetError::RateLimited { retry_after });
+    }
+    (!status.is_success()).then(|| NetError::Status(status.as_u16()))
+}
+
 /// Reads a response's body, at most `max_bytes`.
 async fn read_body(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>, NetError> {
     if response
@@ -442,7 +580,7 @@ async fn read_body(mut response: reqwest::Response, max_bytes: usize) -> Result<
 }
 
 /// Parses `url` and checks it's http(s) on an allowed host.
-fn checked(url: &str, allowed_hosts: &[&str]) -> Result<Url, NetError> {
+pub(crate) fn checked(url: &str, allowed_hosts: &[&str]) -> Result<Url, NetError> {
     let parsed = Url::parse(url).map_err(|_| NetError::BadUrl(host_of(url)))?;
     if !matches!(parsed.scheme(), "http" | "https") {
         return Err(NetError::BadUrl(host_of(url)));
