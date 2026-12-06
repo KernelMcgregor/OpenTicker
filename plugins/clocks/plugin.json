@@ -6,6 +6,7 @@
   "hosts": [],
   "needsKey": false,
   "refreshMs": 3600000,
+  "channel": { "label": "TIMES", "short": "TIME", "color": "#BE96FF" },
   "minRefreshMs": 60000,
   "configSchema": {
     "type": "object",

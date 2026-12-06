@@ -30,6 +30,7 @@ fn plugin(id: &str, hosts: &[&str]) -> Arc<PluginManifest> {
         refresh_ms: 60_000,
         min_refresh_ms: 10_000,
         config_schema: None,
+        channel: None,
     })
 }
 

@@ -76,4 +76,15 @@ describe("ItemStore", () => {
     store.apply(update("clocks", ["c2"], 3, 7_000));
     expect(ids(7_500)).toEqual(["n"]);
   });
+
+  it("gives a source's items as the same array until its next update", () => {
+    const store = new ItemStore();
+    store.apply(update("clocks", ["c1"], 1));
+    const first = store.itemsOf("clocks");
+    store.apply(update("weather", ["w1"], 2));
+    expect(store.itemsOf("clocks")).toBe(first);
+    store.apply(update("clocks", ["c2"], 3));
+    expect(store.itemsOf("clocks").map((i) => i.id)).toEqual(["c2"]);
+    expect(store.itemsOf("none")).toEqual([]);
+  });
 });

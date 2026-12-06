@@ -6,6 +6,7 @@ fn main() {
             "ticker_paused",
             "items_snapshot",
             "display_config",
+            "channels",
             "plugin_http",
             "plugin_result",
             "plugin_host_ready",

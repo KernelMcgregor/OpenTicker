@@ -88,7 +88,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
 
 ### 2. Channels and looks
 
-1. **Channels** (ADR 0019). Content plays as channels, one at a time: TIMES, NEWS, one per league (NFL, NCAAF, NBA, NCAAB, NHL, MLB…), STOCKS, CRYPTO, and later WEATHER, ODDS and others. A vertical label in the channel's color sits at the left edge. Channel order and on / off are set in config; an empty channel is skipped.
+1. **Channels** (ADR 0019). Content plays as channels, one at a time: TIMES, NEWS, one per league (NFL, NCAAF, NBA, NCAAB, NHL, MLB…), STOCKS, CRYPTO, and later WEATHER, ODDS and others. A vertical label in the channel's color sits at the left edge. Channel order and on / off are the order of `modules` in config and each one's `enabled`; an empty channel (or one whose items have no card yet) is skipped. The 16- and 32-row boards play channels; the 8- and 64-row boards still show the plain strip until their looks are built (phase 8).
 2. **Looks** (ADR 0020). The same channels can be shown four ways:
    1. **Cards** (default, MVP). A channel's cards hold, scroll left (speed in LEDs per second, default 32), stop with the last card at the right edge, hold, then the next channel slides up. The board never runs out into black.
    2. **Broadcast** (later). Pages of cards that fill the board flip in place, like a TV bottom line.
@@ -259,6 +259,7 @@ New kinds can be added later; unknown kinds fall back to a `text` rendering so o
   "needsKey": false,
   "refreshMs": 120000,
   "minRefreshMs": 10000,
+  "channel": { "label": "NFL", "short": "NFL", "color": "#FF463C" },
   "configSchema": { /* JSON Schema: leagues, teams, window, myTeamsOnly */ }
 }
 
@@ -279,6 +280,7 @@ export default defineSource({
 });
 ```
 
+- `channel` (optional) labels the module's channel on the board: `label` (1 to 8 capitals, digits or spaces), `short` for the 16-row board (1 to 4) and `color` (`#rrggbb`). Without it, the channel shows the module's name in white (ADR 0019).
 - A plugin's config comes from `config.json`; until a user sets one, its `configSchema`'s standard `default` is used.
 - `ctx.http` goes through the core (rate limits, cache, allowed hosts). Plugins run in a Web Worker with no `fetch`, DOM or Tauri access (ADR 0014).
 - A plugin never reads a key: it names one in a request (`ctx.http.getJson(url, { auth: { secret: "apiKey", header: "X-Api-Key" } })`) and the core adds it from the keychain, for the plugin's declared hosts only (ADR 0008, ADR 0014).

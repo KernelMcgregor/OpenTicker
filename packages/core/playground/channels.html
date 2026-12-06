@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Open Ticker channels</title>
+    <style>
+      body { margin: 0; padding: 16px; background: #111; color: #999; font: 13px system-ui, sans-serif; }
+      a { color: #ffb000; }
+      h1 { font-size: 16px; color: #ddd; margin: 0 0 4px; }
+      .board { position: relative; margin: 6px 0 18px; background: #000; overflow: hidden; }
+      body.full { padding: 0; }
+      body.full .board { position: fixed; inset: 0; margin: 0; width: 100vw; height: 100vh; }
+      body.full h1, body.full .label, body.full .note { display: none; }
+    </style>
+  </head>
+  <body>
+    <h1>Channels</h1>
+    <div class="note">TIMES and NEWS as the ticker window plays them (#63), with an empty WEATHER channel that is skipped. Hover to pause. <a href="?full">Full window</a> · <a href="./">Playground</a> · <a href="perf.html?scene=channels">Perf</a></div>
+    <div id="boards"></div>
+    <script type="module" src="./channels.ts"></script>
+  </body>
+</html>

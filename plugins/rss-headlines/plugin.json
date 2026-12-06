@@ -18,6 +18,7 @@
   ],
   "needsKey": false,
   "refreshMs": 600000,
+  "channel": { "label": "NEWS", "short": "NEWS", "color": "#F0F0F5" },
   "minRefreshMs": 300000,
   "configSchema": {
     "type": "object",

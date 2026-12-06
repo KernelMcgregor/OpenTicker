@@ -1,0 +1,223 @@
+import { describe, expect, it } from "vitest";
+import times16Board from "../../../../docs/design-refs/board/board-cards-16-times.png?inline";
+import news32Board from "../../../../docs/design-refs/board/board-cards-32-news.png?inline";
+import times32Board from "../../../../docs/design-refs/board/board-cards-32-times.png?inline";
+import { Framebuffer, type Rgb } from "../led/framebuffer";
+import { COLORS } from "../led/palette";
+import { decodePng, mismatches, type Pixels } from "../testing/png";
+import {
+  LADDER as ladder,
+  SAMPLE_CLOCKS,
+  SAMPLE_HEADLINES,
+  SAMPLE_NOW,
+} from "../testing/specimens";
+import type { TickerItem } from "../types";
+import { layoutCard } from "./cards";
+import {
+  CARD_GAP,
+  type Channel,
+  CONTENT_GAP,
+  channelProgram,
+  channelScroll,
+  channelSlide,
+  drawSideLabel,
+  END_HOLD_S,
+  FIRST_HOLD_S,
+  layoutTape,
+  MAX_TAPE_COLS,
+  SHORT_HOLD_S,
+  scrollTravel,
+  sideWidth,
+} from "./channel";
+
+/** The mockup's channel colors (`CHANNELS` in board-mockup.html). */
+const TIMES: Channel = {
+  key: "times",
+  label: "TIMES",
+  short: "TIME",
+  color: [190, 150, 255],
+  items: SAMPLE_CLOCKS,
+};
+const NEWS: Channel = {
+  key: "news",
+  label: "NEWS",
+  short: "NEWS",
+  color: COLORS.text,
+  items: SAMPLE_HEADLINES,
+};
+
+/**
+ * A board picture (docs/design-refs/board/, 4 screen pixels per LED) read back as LEDs: the
+ * centre of each dot. Unlit dots (the mockup draws them at 5%) read as black.
+ */
+async function boardLeds(dataUrl: string, rows: number): Promise<Pixels> {
+  const png = await decodePng(dataUrl);
+  const pitch = 4;
+  return {
+    width: Math.floor(png.width / pitch),
+    height: rows,
+    at(x, y) {
+      const c = png.at(x * pitch + 2, y * pitch + 2);
+      return Math.max(...c) < 40 ? [0, 0, 0] : c;
+    },
+  };
+}
+
+/** The board as the mockup's `drawChannel()` draws it, the tape `offset` LEDs in. */
+function frame(cols: number, channel: Channel, rows: 16 | 32, offset = 0): Framebuffer {
+  const fb = new Framebuffer(cols, rows);
+  drawSideLabel(fb, 0, channel, rows, ladder);
+  const left = sideWidth(rows) + CONTENT_GAP;
+  const tape = layoutTape(channel, { rows, ladder, now: SAMPLE_NOW, width: cols - left });
+  if (!tape) throw new Error("empty channel");
+  for (let y = 0; y < rows; y++) {
+    for (let x = left; x < cols; x++) {
+      const c = tape.fb.get(x - left + offset, y);
+      if (c) fb.set(x, y, c);
+    }
+  }
+  return fb;
+}
+
+describe("drawSideLabel", () => {
+  it("is 10 columns on the standard board and 8 on the compact one", () => {
+    expect(sideWidth(32)).toBe(10);
+    expect(sideWidth(16)).toBe(8);
+  });
+
+  it("matches the TIMES board on 32 rows: label, gap and centered clocks, LED for LED", async () => {
+    const ref = await boardLeds(times32Board, 32);
+    expect(mismatches(frame(ref.width, TIMES, 32), ref)).toEqual([]);
+  });
+
+  it("matches the TIMES board on 16 rows: the short name, then the clocks from the left", async () => {
+    const ref = await boardLeds(times16Board, 16);
+    expect(mismatches(frame(ref.width, TIMES, 16), ref)).toEqual([]);
+  });
+
+  it("matches the NEWS label in white", async () => {
+    const ref = await boardLeds(news32Board, 32);
+    const fb = new Framebuffer(ref.width, 32);
+    drawSideLabel(fb, 0, NEWS, 32, ladder);
+    // The label and the two unlit columns after it; the page is #187's.
+    const skip: [number, number, number, number][] = [[12, 0, ref.width - 12, 32]];
+    expect(mismatches(fb, ref, skip)).toEqual([]);
+  });
+
+  it("cuts a name too long for the board to whole letters", () => {
+    const draw = (short: string) => {
+      const fb = new Framebuffer(8, 16);
+      drawSideLabel(fb, 0, { ...TIMES, short }, 16, ladder);
+      return fb.data;
+    };
+    // 4x6 letters are 4 LEDs: four fit 16 rows (the last one's spacing doesn't count), five don't.
+    expect(draw("OVERHEADS")).toEqual(draw("OVER"));
+    expect(draw("OVER")).not.toEqual(draw("OVE"));
+  });
+});
+
+describe("layoutTape", () => {
+  const ctx = { rows: 32 as const, ladder, now: SAMPLE_NOW, width: 100 };
+
+  it("puts the cards 7 LEDs apart and records where each item is", () => {
+    const tape = layoutTape(TIMES, ctx);
+    const widths = SAMPLE_CLOCKS.map((item) => layoutCard(item, ctx)?.width ?? 0);
+    const total = widths.reduce((a, b) => a + b) + CARD_GAP * (widths.length - 1);
+    expect(tape?.fb.cols).toBe(total);
+    expect(tape?.spans.map((s) => s.item)).toEqual(SAMPLE_CLOCKS);
+    expect(tape?.spans[1]?.start).toBe((widths[0] ?? 0) + CARD_GAP);
+  });
+
+  it("centers a channel narrower than the board in a tape the board's width", () => {
+    const one = { ...TIMES, items: SAMPLE_CLOCKS.slice(0, 1) };
+    const tape = layoutTape(one, { ...ctx, width: 200 });
+    const w = layoutCard(SAMPLE_CLOCKS[0] as TickerItem, ctx)?.width ?? 0;
+    expect(tape?.fb.cols).toBe(200);
+    expect(tape?.spans[0]?.start).toBe(Math.floor((200 - w) / 2));
+    expect(scrollTravel(tape?.fb.cols ?? 0, 200)).toBe(0);
+  });
+
+  it("leaves out kinds with no card yet, and is empty when nothing has one", () => {
+    const text = { source: "s", updatedAt: 0, id: "t", kind: "text", text: "hi" } as const;
+    expect(layoutTape({ ...TIMES, items: [text] }, ctx)).toBeUndefined();
+    expect(layoutTape({ ...TIMES, items: [] }, ctx)).toBeUndefined();
+    expect(channelProgram({ ...TIMES, items: [] }, ctx)).toBeUndefined();
+    const tape = layoutTape({ ...TIMES, items: [text, ...SAMPLE_CLOCKS] }, ctx);
+    expect(tape?.spans).toHaveLength(SAMPLE_CLOCKS.length);
+  });
+
+  it("dims a stale card to half and marks it with the 2x2 dot at its top right", () => {
+    const first = SAMPLE_CLOCKS[0] as TickerItem;
+    const fresh = layoutTape(TIMES, ctx);
+    const stale = layoutTape({ ...TIMES, stale: new Set([first]) }, ctx);
+    const w = layoutCard(first, ctx)?.width ?? 0;
+    // A lit LED of the time, in Big at row 10.
+    let at: [number, number] | undefined;
+    for (let x = 0; x < w && !at; x++) if (fresh?.fb.isLit(x, 12)) at = [x, 12];
+    if (!at) throw new Error("no lit LED");
+    const lit: Rgb = fresh?.fb.get(...at) ?? [0, 0, 0];
+    expect(stale?.fb.get(...at)).toEqual(lit.map((v) => Math.round(v * 0.5)));
+    expect(stale?.spans[0]?.end).toBe(w + 3);
+    expect(stale?.fb.get(w + 1, 1)).toEqual(COLORS.muted);
+    expect(stale?.fb.get(w + 2, 2)).toEqual(COLORS.muted);
+  });
+
+  it("stops adding cards past MAX_TAPE_COLS", () => {
+    const many = Array.from({ length: 400 }, (_, i) => ({ ...SAMPLE_CLOCKS[0], id: `c${i}` }));
+    const tape = layoutTape({ ...TIMES, items: many as TickerItem[] }, ctx);
+    expect(tape?.fb.cols).toBeLessThanOrEqual(MAX_TAPE_COLS);
+    expect(tape?.spans.length).toBeLessThan(400);
+  });
+
+  it("ticks every minute when it shows clocks, every second with seconds, never without", () => {
+    expect(layoutTape(TIMES, ctx)).toMatchObject({ ticks: true, tickMs: 60_000 });
+    const seconds = SAMPLE_CLOCKS.map((c) => ({ ...c, seconds: true }));
+    expect(layoutTape({ ...TIMES, items: seconds }, ctx)?.tickMs).toBe(1_000);
+    expect(layoutTape(NEWS, ctx)?.ticks).toBe(false);
+  });
+
+  it("lays headlines out as pages the content's width (until #187 pages them)", () => {
+    const tape = layoutTape(NEWS, { ...ctx, width: 240 });
+    expect(tape?.spans[0]).toMatchObject({ start: 0, end: 240 });
+    expect(tape?.spans[1]?.start).toBe(240 + CARD_GAP);
+  });
+});
+
+describe("timing", () => {
+  it("holds a channel that fits the board for 4.5 s without moving", () => {
+    const { keyframes, options } = channelScroll(0, 3, 32);
+    expect(options.duration).toBe(SHORT_HOLD_S * 1000);
+    expect(new Set(keyframes.map((k) => k.transform))).toEqual(new Set(["translateX(0px)"]));
+  });
+
+  it("holds, scrolls a LED per step at the speed, stops at the end and holds", () => {
+    const travel = 64;
+    const { keyframes, options } = channelScroll(travel, 3, 32);
+    const total = FIRST_HOLD_S + 2 + END_HOLD_S;
+    expect(options.duration).toBeCloseTo(total * 1000);
+    expect(keyframes.map((k) => k.transform)).toEqual([
+      "translateX(0px)",
+      "translateX(0px)",
+      "translateX(-192px)",
+      "translateX(-192px)",
+    ]);
+    expect(keyframes[1]).toMatchObject({ easing: "steps(64)" });
+    expect(keyframes[1]?.offset).toBeCloseTo(FIRST_HOLD_S / total);
+    expect(keyframes[2]?.offset).toBeCloseTo((FIRST_HOLD_S + 2) / total);
+  });
+
+  it("slides the board up one row per step in 0.55 s, or cuts with reduced motion", () => {
+    const slide = channelSlide(32, 2);
+    expect(slide.keyframes).toEqual([
+      { transform: "translateY(0px)", easing: "steps(32)" },
+      { transform: "translateY(-64px)" },
+    ]);
+    expect(slide.options.duration).toBe(550);
+    expect(channelSlide(32, 2, true).options.duration).toBe(0);
+  });
+
+  it("travels until the tape's end reaches the right edge, never past it", () => {
+    expect(scrollTravel(500, 289)).toBe(211);
+    expect(scrollTravel(200, 289)).toBe(0);
+  });
+});

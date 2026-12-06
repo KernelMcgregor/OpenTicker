@@ -74,6 +74,69 @@ pub struct PluginManifest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "Record<string, unknown>")]
     pub config_schema: Option<serde_json::Map<String, serde_json::Value>>,
+    /// How its channel is labeled on the board. Without one, the module's name in white.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub channel: Option<ChannelLabel>,
+}
+
+/// The longest channel name: what the 4x6 font fits down the side of the 32-row board.
+pub const MAX_CHANNEL_LABEL: usize = 8;
+
+/// The longest short name, for the 16-row board.
+pub const MAX_CHANNEL_SHORT: usize = 4;
+
+/// A module's channel label (docs/design.md, Channels; ADR 0019): the side label's name, its
+/// short name on the 16-row board, and its color.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ChannelLabel {
+    /// E.g. `"TIMES"`: capital letters, digits and spaces, 1 to 8.
+    #[schemars(regex(pattern = r"^[A-Z0-9 ]{1,8}$"))]
+    pub label: String,
+    /// E.g. `"TIME"`: the same, 1 to 4.
+    #[schemars(regex(pattern = r"^[A-Z0-9 ]{1,4}$"))]
+    pub short: String,
+    /// The label block's color, `#rrggbb`.
+    #[schemars(regex(pattern = r"^#[0-9a-fA-F]{6}$"))]
+    pub color: String,
+}
+
+impl ChannelLabel {
+    /// Checks the names fit the side label and the color is `#rrggbb`.
+    fn validate(&self) -> Result<(), ManifestError> {
+        let name = |s: &str, max: usize| {
+            (1..=max).contains(&s.len())
+                && !s.trim().is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b' ')
+        };
+        if !name(&self.label, MAX_CHANNEL_LABEL) {
+            return Err(ManifestError(format!(
+                "channel label {:?} must be 1 to {MAX_CHANNEL_LABEL} capital letters, digits or spaces",
+                self.label
+            )));
+        }
+        if !name(&self.short, MAX_CHANNEL_SHORT) {
+            return Err(ManifestError(format!(
+                "channel short name {:?} must be 1 to {MAX_CHANNEL_SHORT} capital letters, digits or spaces",
+                self.short
+            )));
+        }
+        if !is_hex_color(&self.color) {
+            return Err(ManifestError(format!(
+                "channel color {:?} must be #rrggbb",
+                self.color
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// `#` and six hex digits.
+pub(crate) fn is_hex_color(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Why a `plugin.json` was rejected.
@@ -143,6 +206,9 @@ impl PluginManifest {
                 "refreshMs must be minRefreshMs ({}) to {MAX_REFRESH_MS}",
                 self.min_refresh_ms
             ));
+        }
+        if let Some(channel) = &self.channel {
+            channel.validate()?;
         }
         Ok(())
     }

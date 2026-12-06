@@ -3,6 +3,9 @@
 
 export type { AuthHeader } from "./generated/AuthHeader";
 export type { AuthQuery } from "./generated/AuthQuery";
+// The wire type: the renderer's `Channel` (render/channel.ts) is a channel with its items.
+export type { Channel as ChannelConfig } from "./generated/Channel";
+export type { ChannelLabel } from "./generated/ChannelLabel";
 export type { ClockItem } from "./generated/ClockItem";
 export type { Config } from "./generated/Config";
 export type { DisplayConfig } from "./generated/DisplayConfig";

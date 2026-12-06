@@ -1,41 +1,66 @@
 // Perf page (CLAUDE.md budget: under 2% CPU scrolling a strip, 60 fps at full screen).
 // ?scene=strip (default): a 1920×48 strip at 16 rows. ?scene=board: the full window at 32 rows.
-// Uses the ticker window's path (TapeView: tiles scrolled by a compositor transform), so no
-// JavaScript runs per frame; CPU has to be read from the OS (Activity Monitor / top) on the
-// browser or ticker process. This page reports the paint time and the frame rate it sees.
+// ?scene=channels: TIMES and NEWS as channels (#63) on a 1920×96 strip at 32 rows, the default
+// window; ?scene=channels-board: the same filling the window.
+// Uses the ticker window's paths (tiles moved by compositor animations), so no JavaScript runs per
+// frame; CPU has to be read from the OS (Activity Monitor / top) on the browser or ticker process.
+// This page reports the layout and paint time and the frame rate it sees.
 import font9x15 from "../../../assets/fonts/9x15.bdf?raw";
 import { parseBdf } from "../src/led/bdf";
 import { Compositor } from "../src/led/compositor";
+import { COLORS } from "../src/led/palette";
+import { ChannelView } from "../src/render/channel-view";
 import { LedStrip } from "../src/render/led-strip";
 import { TapeView } from "../src/render/tape-view";
+import { LADDER, SAMPLE_CLOCKS, SAMPLE_HEADLINES } from "../src/testing/specimens";
 import { DEMO_ITEMS } from "./scenes";
 
-const scene = new URLSearchParams(location.search).get("scene") === "board" ? "board" : "strip";
+const SCENES = ["strip", "board", "channels", "channels-board"] as const;
+const asked = new URLSearchParams(location.search).get("scene");
+const scene = SCENES.find((s) => s === asked) ?? "strip";
+const fills = scene === "board" || scene === "channels-board";
 const box = document.getElementById("perf");
 const stats = document.getElementById("stats");
 if (!box || !stats) throw new Error("perf page is missing elements");
 Object.assign(box.style, {
   position: "relative",
   overflow: "hidden",
-  width: scene === "board" ? "100vw" : "1920px",
-  height: scene === "board" ? "100vh" : "48px",
+  width: fills ? "100vw" : "1920px",
+  height: fills ? "100vh" : scene === "channels" ? "96px" : "48px",
 });
 
-const items = Array.from({ length: 6 }, () => DEMO_ITEMS).flat();
-const strip = new LedStrip(parseBdf(font9x15), scene === "board" ? 32 : 16);
-const view = new TapeView(
-  box,
-  strip,
-  () =>
-    new Compositor((w, h) => {
-      const layer = new OffscreenCanvas(w, h);
-      const ctx = layer.getContext("2d");
-      if (!ctx) throw new Error("no 2D offscreen canvas");
-      return { image: layer, ctx };
-    }),
-);
+const compositor = () =>
+  new Compositor((w, h) => {
+    const layer = new OffscreenCanvas(w, h);
+    const ctx = layer.getContext("2d");
+    if (!ctx) throw new Error("no 2D offscreen canvas");
+    return { image: layer, ctx };
+  });
+
+/** Lays the scene out and starts it moving; returns how many LEDs wide its tape is. */
+function start(): number {
+  if (scene === "channels" || scene === "channels-board") {
+    const view = new ChannelView(box as HTMLElement, 32, LADDER, compositor);
+    view.setChannels([
+      { key: "times", label: "TIMES", short: "TIME", color: [190, 150, 255], items: SAMPLE_CLOCKS },
+      { key: "news", label: "NEWS", short: "NEWS", color: COLORS.text, items: SAMPLE_HEADLINES },
+    ]);
+    setInterval(() => view.tick(), 1000);
+    // The tape on screen, in LEDs: its tiles together.
+    const tape = (box as HTMLElement).querySelectorAll<HTMLCanvasElement>(
+      "div > div > div > canvas",
+    );
+    return [...tape].reduce((sum, c) => sum + c.width / (c.height / 32), 0);
+  }
+  const items = Array.from({ length: 6 }, () => DEMO_ITEMS).flat();
+  const strip = new LedStrip(parseBdf(font9x15), scene === "board" ? 32 : 16);
+  const view = new TapeView(box as HTMLElement, strip, compositor);
+  view.layout(items);
+  return strip.board.cols;
+}
+
 const t0 = performance.now();
-view.layout(items);
+const tapeLeds = start();
 const paintMs = Math.round((performance.now() - t0) * 10) / 10;
 
 // Count frames only to report the rate (this loop costs a little itself).
@@ -48,7 +73,7 @@ function frame(now: number): void {
       scene,
       fps: Math.round((frames * 1000) / (now - windowStart)),
       paintMs,
-      tapeLeds: strip.board.cols,
+      tapeLeds,
       tiles: box?.querySelectorAll("canvas").length,
     };
     (window as unknown as { perfResult: typeof result }).perfResult = result;
