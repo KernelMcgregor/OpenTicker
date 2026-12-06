@@ -17,7 +17,7 @@
         "title": "Open Ticker",
         "url": "ticker/index.html",
         "width": 960,
-        "height": 64,
+        "height": 96,
         "minWidth": 120,
         "minHeight": 24,
         "decorations": false,
