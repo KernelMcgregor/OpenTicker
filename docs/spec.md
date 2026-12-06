@@ -262,7 +262,7 @@ type GameEvent =
 ```
 
 1. `score_changed`: a side's score went above the highest seen for it in this game. `score` is its new score, `previous` that highest. A correction that lowers a score never fires, nor does the score coming back to where it was. Not before the game (a game with no score yet counts as 0–0 while `pre`) or after its final. Both sides scoring between refreshes fire one each.
-2. `game_final`: the game went from `in` to `post`. Once per game: a game seen final is remembered for a day after it was last seen, across restarts. Never from `pre` straight to `post`.
+2. `game_final`: the game went from `in` to `post`. Once per game: a game seen final is remembered for a day after it was last seen, across module and page restarts (in memory, so not across an app restart). Never from `pre` straight to `post`.
 3. Neither fires for a game with a `statusLabel` (postponed, canceled, suspended…; ADR 0030), whatever its state.
 4. Nothing fires on first sight of a game, for cached items (at startup or when a module or the page restarts: they reset the source's baseline), or when the previous version had passed its `staleAfter` (the computer slept, or the source was failing). A game missing from an update (one league's request failed) is kept until its `staleAfter`, then forgotten.
 

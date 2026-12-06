@@ -27,4 +27,6 @@ The rules have to survive what real feeds do: scores corrected down, a stale CDN
 - A new scores plugin gets interruptions with no code of its own, as long as its ids are stable across refreshes (already required by the item model).
 - After a restart or a sleep, the first refresh is silent: a score that happened while the app wasn't watching is shown, not announced.
 - `staleAfter` is computed at the pace in force when an update is published. Hiding the ticker (4× slower) or switching to a slower refresh speed can push the next refresh past it once, so one score in that window is shown without an event. Hidden, nothing would play it anyway.
+- Finals are remembered in memory only: after an app restart, a source flickering a finished game back to live and final could fire its `game_final` again. Rare, and accepted.
+- A module turned off sends an empty update, so its games are kept until stale; turned back on in that window, its cached items reset the baseline, and without a cache the first refresh compares with live versions from minutes ago, which is real.
 - The core keeps a little state per game (two scores, a flag, a time) and per final (a time), dropped with staleness or after a day.
