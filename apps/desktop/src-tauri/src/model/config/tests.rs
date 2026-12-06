@@ -21,8 +21,8 @@ fn the_spec_example_parses() {
         config.module("clocks").unwrap().config["zones"][1]["label"],
         "LONDON"
     );
-    let rss = config.module("rss").unwrap();
-    assert!(!rss.enabled);
+    let headlines = config.module("rss-headlines").unwrap();
+    assert_eq!(headlines.config["feeds"][1]["tag"], "BBC");
     assert!(config.modules.iter().any(|m| !m.fallback.is_empty()));
 }
 

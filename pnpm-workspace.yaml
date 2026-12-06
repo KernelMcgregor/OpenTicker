@@ -5,6 +5,7 @@ packages:
   - packages/core
   - packages/plugin-sdk
   - plugins/clocks
+  - plugins/rss-headlines
 
 # Shared tool versions, referenced from package.json as "catalog:".
 catalog:

@@ -161,6 +161,26 @@ pub struct HeadlineItem {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub age: Option<String>,
+    /// What the story is about, for its color on the board (`docs/design.md`, News pages).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<HeadlineCategory>,
+}
+
+/// A headline's subject. A name this version doesn't know reads as `unknown` (drawn like no
+/// category), so a newer plugin never fails an item over it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export)]
+pub enum HeadlineCategory {
+    Top,
+    World,
+    Us,
+    Politics,
+    Business,
+    Tech,
+    Sports,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Current weather for one place.
@@ -476,8 +496,20 @@ mod tests {
                 feed: "NPR".into(),
                 title: "Headline".into(),
                 age: Some("2h".into()),
+                category: None,
             })),
             with(json!({ "kind": "headline", "feed": "NPR", "title": "Headline", "age": "2h" })),
+        );
+        assert_json(
+            &item(ItemContent::Headline(HeadlineItem {
+                feed: "BBC".into(),
+                title: "Headline".into(),
+                age: None,
+                category: Some(HeadlineCategory::Us),
+            })),
+            with(
+                json!({ "kind": "headline", "feed": "BBC", "title": "Headline", "category": "us" }),
+            ),
         );
         assert_json(
             &item(ItemContent::Weather(WeatherItem {
@@ -521,6 +553,17 @@ mod tests {
             })),
             with(json!({ "kind": "text", "text": "Opening Day in 12 days" })),
         );
+    }
+
+    #[test]
+    fn an_unknown_headline_category_reads_as_unknown() {
+        let json = r#"{"id":"h","source":"s","updatedAt":0,"kind":"headline","feed":"X",
+            "title":"T","category":"astrology"}"#;
+        let parsed: TickerItem = serde_json::from_str(json).unwrap();
+        let ItemContent::Headline(headline) = parsed.content else {
+            panic!("a headline");
+        };
+        assert_eq!(headline.category, Some(HeadlineCategory::Unknown));
     }
 
     #[test]

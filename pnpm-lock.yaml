@@ -221,6 +221,9 @@ importers:
       '@openticker/plugin-clocks':
         specifier: workspace:*
         version: link:../../plugins/clocks
+      '@openticker/plugin-rss-headlines':
+        specifier: workspace:*
+        version: link:../../plugins/rss-headlines
       '@openticker/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
@@ -291,6 +294,19 @@ importers:
         version: 5.1.2(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.1)
 
   plugins/clocks:
+    dependencies:
+      '@openticker/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@vitest/browser-playwright@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.1)
+
+  plugins/rss-headlines:
     dependencies:
       '@openticker/plugin-sdk':
         specifier: workspace:*

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "top",
+    "url": "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en",
+    "ext": "xml"
+  },
+  {
+    "name": "ap",
+    "url": "https://news.google.com/rss/search?q=when:24h+site:apnews.com&hl=en-US&gl=US&ceid=US:en",
+    "ext": "xml"
+  },
+  {
+    "name": "npr",
+    "url": "https://feeds.npr.org/1001/rss.xml",
+    "ext": "xml"
+  },
+  {
+    "name": "bbc",
+    "url": "https://feeds.bbci.co.uk/news/rss.xml",
+    "ext": "xml"
+  },
+  {
+    "name": "politics",
+    "url": "https://rss.politico.com/politics-news.xml",
+    "ext": "xml"
+  },
+  {
+    "name": "error-not-found",
+    "url": "https://feeds.npr.org/999999999/rss.xml",
+    "ext": "xml"
+  }
+]

@@ -326,8 +326,24 @@ mod tests {
         (Arc::new(core), rx, urx)
     }
 
+    /// The default config with only the clocks module: these tests follow one module, and
+    /// clocks needs no network.
     fn defaults() -> Config {
-        crate::config::defaults(&plugins::built_in())
+        let mut config = crate::config::defaults(&plugins::built_in());
+        config.modules.retain(|m| m.plugin == "clocks");
+        config
+    }
+
+    #[test]
+    fn every_built_in_plugin_is_on_by_default() {
+        let config = crate::config::defaults(&plugins::built_in());
+        let on: Vec<&str> = config
+            .modules
+            .iter()
+            .filter(|m| m.enabled)
+            .map(|m| m.plugin.as_str())
+            .collect();
+        assert_eq!(on, ["clocks", "rss-headlines"]);
     }
 
     #[test]

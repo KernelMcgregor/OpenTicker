@@ -147,7 +147,7 @@ News never scrolls a long headline past the reader. Each story is a **page** tha
 - **Headline:** uppercase, in the largest type in which the whole headline fits the width left: 1 line of Headline (15 rows), else 2 lines of Title (rows 4 / 18), else 3 lines of Body (rows 2 / 12 / 22), else 4 lines of Small, with `...` only as a last resort. The width depends on the window, so this is decided at draw time.
 - **Timing:** hold 5 s (longer for longer headlines: +1 s per 40 characters, up to 9 s), then change.
 - **Change:** a fade in 6 brightness steps out and in (0.45 s each), the default. Settings offer pixel dissolve and wipe-up. Reduced motion: cut, no animation.
-- **Category colors:** BREAKING red, US white, POLITICS lavender (deliberately neither party color), WORLD teal, BUSINESS green, TECH blue, SPORTS orange.
+- **Category colors:** BREAKING red, US white, POLITICS lavender (deliberately neither party color), WORLD teal, BUSINESS green, TECH blue, SPORTS orange. TOP stories, and headlines with no category (or one this version doesn't know), use the default orange tag.
 - Clicking the board while a story is shown opens it.
 
 **Data the cards need that the item model doesn't have yet** (a Rust model change, ADR 0010; non-breaking, all optional):

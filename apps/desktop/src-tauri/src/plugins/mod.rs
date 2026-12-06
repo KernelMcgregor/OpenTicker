@@ -13,7 +13,10 @@ pub use bridge::{Bridge, Dispatch, FETCH_TIMEOUT, WorkerSource};
 use crate::model::manifest::PluginManifest;
 
 /// The built-in plugins' manifests, embedded at build time.
-const BUILT_IN: &[&str] = &[include_str!("../../../../../plugins/clocks/plugin.json")];
+const BUILT_IN: &[&str] = &[
+    include_str!("../../../../../plugins/clocks/plugin.json"),
+    include_str!("../../../../../plugins/rss-headlines/plugin.json"),
+];
 
 /// The built-in plugins. A manifest that doesn't validate is a build bug (a test checks every one),
 /// so it's skipped with a log line rather than taking the app down.

@@ -14,6 +14,7 @@ export type { FetchFailure } from "./generated/FetchFailure";
 export type { FetchRequest } from "./generated/FetchRequest";
 export type { GameItem } from "./generated/GameItem";
 export type { GameState } from "./generated/GameState";
+export type { HeadlineCategory } from "./generated/HeadlineCategory";
 export type { HeadlineItem } from "./generated/HeadlineItem";
 export type { HttpAuth as WireHttpAuth } from "./generated/HttpAuth";
 export type { HttpErrorData } from "./generated/HttpErrorData";
