@@ -11,9 +11,13 @@ export interface ItemsBySource {
   itemsOf(source: string): readonly TickerItem[];
 }
 
-/** The longest name drawn down the side label, and on the 16-row board. */
+/** The longest name drawn down the side label, and on the 16-row board (`MAX_CHANNEL_LABEL`
+ * and `MAX_CHANNEL_SHORT` in manifest.rs). */
 const MAX_LABEL = 8;
 const MAX_SHORT = 4;
+
+/** The most channels one source's groups play, as many as `plugin.json` may label (`MAX_GROUPS`). */
+const MAX_GROUP_CHANNELS = 32;
 
 /**
  * Each items array split by group, in the order the groups first come. Kept per array, so a
@@ -38,8 +42,16 @@ function byGroup(items: readonly TickerItem[]): Map<string | undefined, TickerIt
 /** `#rrggbb` as an LED-safe color; anything else reads as white. */
 const color = (hex: string) => ledSafe(parseHex(hex) ?? COLORS.text);
 
-/** `name` cut to `max` characters, upper-cased, for a group the source didn't label. */
-const cut = (name: string, max: number) => [...name.toUpperCase()].slice(0, max).join("").trim();
+/**
+ * `name` as a side label for a group the source didn't label: upper-cased, only what a label may
+ * hold (capitals, digits, spaces, as `plugin.json` labels), cut to `max` characters.
+ */
+const cut = (name: string, max: number) =>
+  name
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, "")
+    .slice(0, max)
+    .trim();
 
 /**
  * `configs` as channels, in order, each with its source's items; those in `stale` draw dimmed.
@@ -65,7 +77,8 @@ export function boardChannels(
     if (config.groups === undefined) return [{ ...own, items: items.itemsOf(config.source) }];
     const labels = new Map<string, GroupLabel>(config.groups.map((g) => [g.group, g]));
     // A league with no games has no items, so no channel: the board skips it.
-    return [...byGroup(items.itemsOf(config.source))].map(([group, grouped]): Channel => {
+    const groups = [...byGroup(items.itemsOf(config.source))].slice(0, MAX_GROUP_CHANNELS);
+    return groups.map(([group, grouped]): Channel => {
       if (group === undefined) return { ...own, items: grouped };
       const label = labels.get(group);
       return {

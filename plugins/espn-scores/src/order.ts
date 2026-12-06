@@ -17,7 +17,7 @@ export function myTeams(value: unknown): ReadonlySet<string> {
 
 /** Lower ranks play first: a followed team's game, then a live one, then the rest. */
 function rank(item: TickerItem, followed: ReadonlySet<string>): number {
-  if (item.kind !== "game") return 2;
+  if (item.kind !== "game") return 3; // only games come from ESPN; anything else goes last
   const mine =
     followed.has(item.home.abbreviation.toUpperCase()) ||
     followed.has(item.away.abbreviation.toUpperCase());

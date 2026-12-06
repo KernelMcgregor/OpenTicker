@@ -58,8 +58,8 @@ const GAMES: Channel = {
   items: [NFL_LIVE, NHL_LIVE, NCAAF_FINAL],
 };
 /**
- * One league's channel as the scores plugin sends it (#236; `board-cards-32-nfl.png`): KC is
- * followed, so its final leads, then the live game, then the rest.
+ * One league's channel in the order the scores plugin sends it when KC is followed (#236;
+ * `board-cards-32-nfl.png`): KC's final, then the live game, then the rest.
  */
 const NFL: Channel = {
   key: "espn-scores/NFL",

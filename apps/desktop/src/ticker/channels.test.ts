@@ -20,6 +20,7 @@ const items: Record<string, TickerItem[]> = {
     item("nfl1", "scores", "NFL"),
     item("nfl2", "scores", "NFL"),
     item("xfl1", "scores", "XFL LEAGUE"),
+    item("ser1", "scores", "Série A"),
     item("loose", "scores"),
   ],
 };
@@ -89,6 +90,8 @@ describe("boardChannels", () => {
         ["scores/NFL", "NFL", "NFL", [0xff, 0x46, 0x3c], ["nfl1", "nfl2"]],
         // A group it doesn't label: its own name, cut to fit, in the source's color.
         ["scores/XFL LEAGUE", "XFL LEAG", "XFL", [0xf0, 0xf0, 0xf5], ["xfl1"]],
+        // Only what a side label may hold.
+        ["scores/Série A", "SRIE A", "SRIE", [0xf0, 0xf0, 0xf5], ["ser1"]],
         // Items without a group play under the source's own label.
         ["scores", "SCORES", "SCOR", [0xf0, 0xf0, 0xf5], ["loose"]],
       ]);
@@ -108,6 +111,13 @@ describe("boardChannels", () => {
       const next = boardChannels([scores], updated, new Set());
       expect(next.map((c) => c.key)).toEqual(["scores/NFL"]);
       expect(next[0]?.items).not.toBe(first[1]?.items);
+    });
+
+    it("plays at most 32 groups from one source", () => {
+      const many = {
+        itemsOf: () => Array.from({ length: 40 }, (_, i) => item(`g${i}`, "scores", `G${i}`)),
+      };
+      expect(boardChannels([scores], many, new Set())).toHaveLength(32);
     });
 
     it("plays nothing for a grouped source with no items yet", () => {

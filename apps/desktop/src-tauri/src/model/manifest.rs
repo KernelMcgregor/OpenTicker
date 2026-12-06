@@ -105,12 +105,12 @@ pub struct ChannelLabel {
     /// the labels of the groups it knows. A group it doesn't list shows its own name in `color`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    #[schemars(length(max = 32))]
+    #[schemars(length(max = MAX_GROUPS))]
     pub groups: Option<Vec<GroupLabel>>,
 }
 
 /// The longest item `group` a group label names.
-pub const MAX_GROUP: usize = 24;
+pub const MAX_GROUP_KEY: usize = 24;
 
 /// The most group labels one plugin declares.
 pub const MAX_GROUPS: usize = 32;
@@ -121,7 +121,7 @@ pub const MAX_GROUPS: usize = 32;
 #[ts(export)]
 pub struct GroupLabel {
     /// The items' `group`, exactly, e.g. `"NCAAF"`.
-    #[schemars(length(min = 1, max = 24))]
+    #[schemars(length(min = 1, max = MAX_GROUP_KEY))]
     pub group: String,
     /// E.g. `"NCAAF"`: capital letters, digits and spaces, 1 to 8.
     #[schemars(regex(pattern = r"^[A-Z0-9 ]{1,8}$"))]
@@ -171,9 +171,9 @@ impl ChannelLabel {
             )));
         }
         for (i, group) in groups.iter().enumerate() {
-            if group.group.is_empty() || group.group.chars().count() > MAX_GROUP {
+            if group.group.is_empty() || group.group.chars().count() > MAX_GROUP_KEY {
                 return Err(ManifestError(format!(
-                    "channel group {:?} must be 1 to {MAX_GROUP} characters",
+                    "channel group {:?} must be 1 to {MAX_GROUP_KEY} characters",
                     group.group
                 )));
             }

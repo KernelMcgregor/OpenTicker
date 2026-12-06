@@ -103,7 +103,7 @@ Turns the strip into the board in `docs/design.md`: full color, 32 rows, cards, 
 3. Per-sport live details (#43): football down, distance and possession; basketball and hockey period and clock; baseball inning, outs, count and runners; soccer minute.
 4. **Matchup cards** (#45) as in `docs/design.md`: the two teams in one frame, away over home; pre-game with ESPN's spread and total from the scoreboard `odds` field (no extra request); live with score, clock and situation; final with the winner marked. And the one-line framed matchup for 16-row boards.
 5. One channel per league, followed teams first. Teams are set in `config.json` until the settings window (the picker, #44, moves to phase 9).
-6. Adaptive refresh (#46): 15 s when a followed game is live, slower otherwise, never faster than `docs/data-sources.md` allows.
+6. Adaptive refresh (#46): 15 s when a game in a followed league is live (ADR 0032), slower otherwise, never faster than `docs/data-sources.md` allows.
 7. Events (#47): `score_changed` and `game_final`, used by the interruption queue in phase 8.
 8. **Done when:** on an NFL Sunday every game shows as a framed matchup in its state with real logos, and each league is its own channel.
 
