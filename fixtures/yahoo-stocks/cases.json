@@ -1,0 +1,74 @@
+[
+  {
+    "name": "aapl-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=1d&interval=1d"
+  },
+  {
+    "name": "nvda-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?range=1d&interval=1d"
+  },
+  {
+    "name": "msft-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/MSFT?range=1d&interval=1d"
+  },
+  {
+    "name": "amzn-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMZN?range=1d&interval=1d"
+  },
+  {
+    "name": "googl-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/GOOGL?range=1d&interval=1d"
+  },
+  {
+    "name": "tsla-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/TSLA?range=1d&interval=1d"
+  },
+  {
+    "name": "spy-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=1d&interval=1d"
+  },
+  {
+    "name": "qqq-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/QQQ?range=1d&interval=1d"
+  },
+  {
+    "name": "dia-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/DIA?range=1d&interval=1d"
+  },
+  {
+    "name": "gspc-index-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=1d&interval=1d"
+  },
+  {
+    "name": "dji-index-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EDJI?range=1d&interval=1d"
+  },
+  {
+    "name": "ixic-index-closed",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EIXIC?range=1d&interval=1d"
+  },
+  {
+    "name": "btc-usd",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=1d&interval=1d"
+  },
+  {
+    "name": "eth-usd",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/ETH-USD?range=1d&interval=1d"
+  },
+  {
+    "name": "sol-usd",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/SOL-USD?range=1d&interval=1d"
+  },
+  {
+    "name": "xrp-usd",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/XRP-USD?range=1d&interval=1d"
+  },
+  {
+    "name": "doge-usd",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/DOGE-USD?range=1d&interval=1d"
+  },
+  {
+    "name": "unknown-symbol",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/ZZZZZQX?range=1d&interval=1d"
+  }
+]
