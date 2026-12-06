@@ -93,6 +93,26 @@ export const NCAAF_FINAL = game("uga-fla", "ncaaf", score(UGA, 31), score(FLA, 7
   state: "post",
 });
 
+/**
+ * NYY at LAD, top of the seventh: runners on first and third, one out (#240). Built by hand: there
+ * is no live baseball fixture until spring.
+ */
+export const MLB_LIVE = game("nyy-lad", "mlb", score(NYY, 3), score(LAD, 4), {
+  state: "in",
+  period: "Top 7",
+  detail: "2-1 count",
+  bases: [true, false, true],
+  outs: 1,
+});
+
+/** Edge case: the bases loaded, two out, and no situation line. */
+export const MLB_LOADED = game("nyy-lad", "mlb", score(NYY, 5), score(LAD, 4), {
+  state: "in",
+  period: "Bot 8",
+  bases: [true, true, true],
+  outs: 2,
+});
+
 /** Edge case: three-digit scores, the home team winning. */
 export const NBA_FINAL = game("nyk-mia", "nba", score(NYK, 104), score(MIA, 112), {
   state: "post",

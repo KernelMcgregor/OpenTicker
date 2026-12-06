@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COLORS, LED_SAFE_MIN, ledSafe, parseHex, teamColor } from "./palette";
+import { COLORS, contrastRatio, LED_SAFE_MIN, ledSafe, parseHex, teamColor } from "./palette";
 
 describe("COLORS", () => {
   it("are docs/design.md's color table", () => {
@@ -72,5 +72,14 @@ describe("teamColor", () => {
   it("falls back to white when neither works", () => {
     expect(teamColor()).toEqual(COLORS.text);
     expect(teamColor("#000000", "#000000")).toEqual(COLORS.text);
+  });
+});
+
+describe("contrastRatio", () => {
+  it("is WCAG's ratio: 21 for black on white, 1 for a color on itself, either order", () => {
+    expect(contrastRatio([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5);
+    expect(contrastRatio([200, 200, 205], [200, 200, 205])).toBe(1);
+    expect(contrastRatio([255, 0, 0], [0, 0, 0])).toBeCloseTo(5.25, 2);
+    expect(contrastRatio([0, 0, 0], [255, 0, 0])).toBeCloseTo(5.25, 2);
   });
 });

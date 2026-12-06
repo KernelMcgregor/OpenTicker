@@ -1,6 +1,6 @@
 // ChannelView in a real browser (#63): the board the ticker window plays. Goldens of each step
 // (renderer-change skill) at fixed times: animations are paused and moved by hand.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { Compositor } from "../led/compositor";
 import type { LedImage } from "../led/image";
@@ -9,7 +9,15 @@ import { NCAAF_FINAL, NFL_LIVE, NHL_LIVE } from "../testing/games";
 import { LADDER, SAMPLE_CLOCKS, SAMPLE_HEADLINES, SAMPLE_NOW } from "../testing/specimens";
 import type { TickerItem } from "../types";
 import { newsPage, pageHold } from "./cards";
-import { type Channel, FADE_S, FIRST_HOLD_S, SHORT_HOLD_S, SLIDE_S } from "./channel";
+import {
+  type Channel,
+  FADE_S,
+  FIRST_HOLD_S,
+  PULSE_LEVELS,
+  PULSE_S,
+  SHORT_HOLD_S,
+  SLIDE_S,
+} from "./channel";
 import { ChannelView } from "./channel-view";
 
 const compositor = () =>
@@ -98,6 +106,13 @@ function scrollTo(box: HTMLElement, ms: number): Animation {
   if (!scroll) throw new Error("no scroll");
   scroll.currentTime = ms;
   return scroll;
+}
+
+/** The live dots' pulses (#239): the animations that run forever. */
+function pulsesOf(box: HTMLElement): Animation[] {
+  return animations(box).filter(
+    (a) => a.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY,
+  );
 }
 
 /** The change of channel, if one is running (the ended scroll stays until it's over). */
@@ -196,6 +211,16 @@ describe("ChannelView goldens", () => {
       .toMatchScreenshot("channel-slide-32", STILL);
   });
 
+  it.each([32, 16] as const)("games on %i rows, the live dots at their dimmest", async (rows) => {
+    const name = `channel-games-${rows}-pulse`;
+    const box = board(name, rows, [GAMES]);
+    scrollTo(box, 0);
+    const pulses = pulsesOf(box);
+    expect(pulses).toHaveLength(2);
+    for (const pulse of pulses) pulse.currentTime = (PULSE_S / 2) * 1000;
+    await expect.element(page.getByTestId(name)).toMatchScreenshot(name, STILL);
+  });
+
   it("a stale card: half brightness and the 2x2 mark", async () => {
     const stale = new Set<TickerItem>([SAMPLE_CLOCKS[1] as TickerItem]);
     const box = board("channel-times-32-stale", 32, [{ ...TIMES, stale }]);
@@ -203,6 +228,72 @@ describe("ChannelView goldens", () => {
     await expect
       .element(page.getByTestId("channel-times-32-stale"))
       .toMatchScreenshot("channel-times-32-stale", STILL);
+  });
+});
+
+describe("ChannelView: the live dot pulses (#239)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The pulse overlays: canvases laid over the tape, not its tiles. */
+  const overlays = (box: HTMLElement) =>
+    [...box.querySelectorAll("canvas")].filter((c) => c.style.position === "absolute");
+
+  it("lays one small canvas over each live dot, and pulses it from when the channel plays", () => {
+    const box = board("pulse", 32, [GAMES]);
+    const dots = overlays(box);
+    expect(dots).toHaveLength(2);
+    for (const dot of dots) {
+      // 3 x 3 LEDs at 4 CSS px each, on whole LEDs, at the dot's row.
+      expect([dot.style.width, dot.style.height, dot.style.top]).toEqual(["12px", "12px", "12px"]);
+      expect(Number.parseFloat(dot.style.left) % 4).toBe(0);
+      expect(dot.parentElement?.style.display).toBe("flex");
+    }
+    // The scroll first, then a pulse per dot; all paused with the board.
+    const [scroll, ...rest] = animations(box);
+    expect(scroll?.effect?.getComputedTiming().iterations).toBe(1);
+    expect(rest).toEqual(pulsesOf(box));
+    expect(pulsesOf(box).map((p) => p.playState)).toEqual(["paused", "paused"]);
+    view?.setPaused(false);
+    expect(pulsesOf(box).map((p) => p.playState)).toEqual(["running", "running"]);
+    view?.setPaused(true);
+    expect(pulsesOf(box).map((p) => p.playState)).toEqual(["paused", "paused"]);
+  });
+
+  it("steps through whole brightness levels, never laying the card out again", () => {
+    const box = board("pulse-levels", 32, [GAMES]);
+    const tiles = [...box.querySelectorAll("canvas")].filter((c) => !c.style.position);
+    const before = tiles.map((c) => c.toDataURL());
+    const [pulse] = pulsesOf(box);
+    const dot = overlays(box)[0];
+    if (!pulse || !dot) throw new Error("no pulse");
+    const levels = new Set<string>();
+    for (let t = 0; t < PULSE_S * 1000; t += 10) {
+      pulse.currentTime = t;
+      levels.add(getComputedStyle(dot).opacity);
+    }
+    // Full, three steps between, dimmest: PULSE_LEVELS + 1 levels.
+    expect(levels.size).toBe(PULSE_LEVELS + 1);
+    expect(tiles.map((c) => c.toDataURL())).toEqual(before);
+  });
+
+  it("shows a still dot with reduced motion", () => {
+    const real = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      query.includes("reduced-motion") ? ({ matches: true } as MediaQueryList) : real(query),
+    );
+    const box = board("pulse-still", 32, [GAMES]);
+    expect(overlays(box)).toEqual([]);
+    expect(pulsesOf(box)).toEqual([]);
+  });
+
+  it("stops a channel's pulses when it leaves the board", async () => {
+    const box = board("pulse-leave", 32, [GAMES, TIMES]);
+    const pulses = pulsesOf(box);
+    expect(pulses).toHaveLength(2);
+    const slide = await endChannel(box);
+    slide.finish();
+    await expect.poll(() => pulses.map((p) => p.playState)).toEqual(["idle", "idle"]);
+    expect(overlays(box)).toEqual([]);
   });
 });
 

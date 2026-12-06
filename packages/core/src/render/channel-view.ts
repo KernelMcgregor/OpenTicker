@@ -12,10 +12,18 @@ import {
   channelScroll,
   channelSlide,
   drawSideLabel,
+  livePulse,
+  PULSE_LOW,
   scrollTravel,
   sideWidth,
 } from "./channel";
-import { paintTiles, type TapeGeometry, tapeGeometry, tileCanvases } from "./tape-view";
+import {
+  paintTiles,
+  renderPitch,
+  type TapeGeometry,
+  tapeGeometry,
+  tileCanvases,
+} from "./tape-view";
 
 /** A channel laid out for the board as it is now, and what it was laid out from. */
 interface Laid {
@@ -39,6 +47,8 @@ interface Slot {
   readonly grid: HTMLDivElement | undefined;
   /** The channel's play: its scroll, or its pages. */
   scroll: Animation | undefined;
+  /** One small canvas over each pulsing dot on the tape (#239). */
+  pulses: HTMLCanvasElement[];
 }
 
 /**
@@ -48,7 +58,8 @@ interface Slot {
  * next (News pages); after the last one fades, the board slides up. A channel is laid out into
  * a tape once, when its items change or its clocks turn, and painted into canvas tiles; every
  * move is a Web Animation in whole-LED steps, so no JavaScript runs per frame (like `TapeView`,
- * #135). Empty channels are skipped.
+ * #135). A live dot pulses the same way: a canvas the size of the dot over it, whose opacity is
+ * animated; the tape is never drawn again for it. Empty channels are skipped.
  */
 export class ChannelView {
   /** The whole LEDs that fit the window; it clips the board, so no partial LED shows. */
@@ -171,6 +182,11 @@ export class ChannelView {
       if (paused) animation?.pause();
       else animation?.play();
     }
+    // A paused board stands still, live dots too.
+    for (const animation of this.pulseAnimations(this.current)) {
+      if (paused) animation.pause();
+      else animation.play();
+    }
   }
 
   setStyle(style: LedStyle): void {
@@ -182,6 +198,7 @@ export class ChannelView {
   dispose(): void {
     this.slide?.cancel();
     this.current?.scroll?.cancel();
+    for (const slot of [this.current, this.incoming]) if (slot) this.drop(slot);
     this.current = undefined;
     this.incoming = undefined;
     this.viewport.remove();
@@ -220,7 +237,7 @@ export class ChannelView {
     }
     const at = Number(slot.scroll?.currentTime ?? 0);
     slot.scroll?.cancel();
-    slot.el.remove();
+    this.drop(slot);
     this.current = this.mount(laid, 0);
     this.play(this.current, at);
   }
@@ -243,6 +260,7 @@ export class ChannelView {
       if (this.current === slot && !this.incoming) this.beginSlide(this.now());
     };
     if (this.paused) scroll.pause();
+    this.startPulses(slot);
   }
 
   /** Slides the board up to the next channel with something to show. */
@@ -252,7 +270,7 @@ export class ChannelView {
     if (!next) {
       // Nothing left to show.
       from?.scroll?.cancel();
-      from?.el.remove();
+      if (from) this.drop(from);
       this.current = undefined;
       return;
     }
@@ -275,7 +293,7 @@ export class ChannelView {
     const slot = this.incoming;
     if (!slot) return;
     this.current?.scroll?.cancel();
-    this.current?.el.remove();
+    if (this.current) this.drop(this.current);
     this.slide?.cancel();
     this.slide = undefined;
     this.incoming = undefined;
@@ -436,7 +454,7 @@ export class ChannelView {
     clip.append(tape);
     el.append(label, clip);
     this.stage.append(el);
-    const slot: Slot = { laid, el, tape, grid, scroll: undefined };
+    const slot: Slot = { laid, el, tape, grid, scroll: undefined, pulses: [] };
     this.paint(slot);
     return slot;
   }
@@ -451,12 +469,82 @@ export class ChannelView {
     const { fb } = slot.laid.program.tape;
     if (!slot.grid) {
       paintTiles(tapeTiles, fb, this.compositor, this.style);
+      this.paintPulses(slot, this.style);
       return;
     }
     // Pages fade their lit LEDs only: the unlit grid stays still under them.
     const gridTiles = [...slot.grid.querySelectorAll("canvas")];
     paintTiles(gridTiles, new Framebuffer(slot.laid.width, this.rows), this.compositor, this.style);
-    paintTiles(tapeTiles, fb, this.compositor, { ...this.style, unlit: 0 });
+    const lit = { ...this.style, unlit: 0 };
+    paintTiles(tapeTiles, fb, this.compositor, lit);
+    this.paintPulses(slot, lit);
+  }
+
+  /**
+   * Lays a canvas over each pulsing dot on `slot`'s tape, holding the dot at `PULSE_LOW`, at the
+   * tiles' pitch so its LEDs fall exactly on theirs. It starts transparent (the tape's full-bright
+   * dot shows) and pulses once the channel plays. None with reduced motion: the dot stays still.
+   */
+  private paintPulses(slot: Slot, style: LedStyle): void {
+    for (const canvas of slot.pulses) this.removePulse(canvas);
+    slot.pulses = [];
+    if (reduceMotion()) return;
+    const { g } = this;
+    const { fb, pulses } = slot.laid.program.tape;
+    const pitch = renderPitch(fb.cols, this.rows, g.devPitch);
+    for (const p of pulses) {
+      const low = new Framebuffer(p.width, p.height);
+      for (let j = 0; j < p.height; j++)
+        for (let i = 0; i < p.width; i++) {
+          const [r, gr, b] = fb.get(p.x + i, p.y + j) ?? [0, 0, 0];
+          const dim = (v: number) => Math.round(v * PULSE_LOW);
+          low.set(i, j, [dim(r), dim(gr), dim(b)]);
+        }
+      const canvas = document.createElement("canvas");
+      canvas.width = p.width * pitch;
+      canvas.height = p.height * pitch;
+      Object.assign(canvas.style, {
+        position: "absolute",
+        left: `${p.x * g.stepCss}px`,
+        top: `${p.y * g.stepCss}px`,
+        width: `${p.width * g.stepCss}px`,
+        height: `${p.height * g.stepCss}px`,
+        opacity: "0",
+        pointerEvents: "none",
+        willChange: "opacity",
+      });
+      const ctx = canvas.getContext("2d");
+      if (ctx) this.compositor.draw(ctx, low, style, canvas.width, canvas.height);
+      slot.tape.append(canvas);
+      slot.pulses.push(canvas);
+    }
+    if (slot.scroll) this.startPulses(slot);
+  }
+
+  /** Pulses `slot`'s dots that aren't pulsing yet: from when its channel starts to play. */
+  private startPulses(slot: Slot): void {
+    const { keyframes, options } = livePulse();
+    for (const canvas of slot.pulses) {
+      if (canvas.getAnimations().length > 0) continue;
+      const pulse = canvas.animate(keyframes, options);
+      if (this.paused) pulse.pause();
+    }
+  }
+
+  private pulseAnimations(slot: Slot | undefined): Animation[] {
+    return slot?.pulses.flatMap((canvas) => canvas.getAnimations()) ?? [];
+  }
+
+  private removePulse(canvas: HTMLCanvasElement): void {
+    for (const animation of canvas.getAnimations()) animation.cancel();
+    canvas.remove();
+  }
+
+  /** Takes `slot` off the board, stopping its pulses (a detached element's would run on). */
+  private drop(slot: Slot): void {
+    for (const canvas of slot.pulses) this.removePulse(canvas);
+    slot.pulses = [];
+    slot.el.remove();
   }
 }
 

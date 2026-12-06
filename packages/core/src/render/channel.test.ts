@@ -4,6 +4,7 @@ import news32Board from "../../../../docs/design-refs/board/board-cards-32-news.
 import times32Board from "../../../../docs/design-refs/board/board-cards-32-times.png?inline";
 import { Framebuffer, type Rgb } from "../led/framebuffer";
 import { COLORS } from "../led/palette";
+import { NCAAF_FINAL, NFL_LIVE, NHL_LIVE } from "../testing/games";
 import { decodePng, mismatches, type Pixels } from "../testing/png";
 import {
   LADDER as ladder,
@@ -26,7 +27,10 @@ import {
   FADE_S,
   FIRST_HOLD_S,
   layoutTape,
+  livePulse,
   MAX_TAPE_COLS,
+  PULSE_LEVELS,
+  PULSE_S,
   SHORT_HOLD_S,
   scrollTravel,
   sideWidth,
@@ -292,5 +296,42 @@ describe("timing", () => {
   it("travels until the tape's end reaches the right edge, never past it", () => {
     expect(scrollTravel(500, 289)).toBe(211);
     expect(scrollTravel(200, 289)).toBe(0);
+  });
+});
+
+describe("live dots on the tape (#239)", () => {
+  it("places each live card's dot on the tape, centered or not, and none for others", () => {
+    const channel: Channel = {
+      key: "nfl",
+      label: "NFL",
+      short: "NFL",
+      color: [255, 70, 60],
+      items: [NFL_LIVE, NCAAF_FINAL, NHL_LIVE],
+    };
+    for (const rows of [16, 32] as const) {
+      for (const width of [100, 2000]) {
+        const tape = layoutTape(channel, { rows, ladder, now: SAMPLE_NOW, width });
+        if (!tape) throw new Error("no tape");
+        expect(tape.pulses).toHaveLength(2);
+        for (const p of tape.pulses)
+          for (let y = p.y; y < p.y + p.height; y++)
+            for (let x = p.x; x < p.x + p.width; x++)
+              expect(tape.fb.get(x, y), `${rows} ${width} ${x},${y}`).toEqual([...COLORS.down]);
+      }
+    }
+    const final = { ...channel, items: [NCAAF_FINAL] };
+    expect(layoutTape(final, { rows: 32, ladder, now: SAMPLE_NOW, width: 300 })?.pulses).toEqual(
+      [],
+    );
+  });
+
+  it("pulses down and back up in whole steps, forever, starting at full brightness", () => {
+    const { keyframes, options } = livePulse();
+    expect(options).toEqual({ duration: PULSE_S * 1000, iterations: Number.POSITIVE_INFINITY });
+    expect(keyframes.map((k) => k.opacity)).toEqual([0, 1, 0]);
+    expect(keyframes.slice(0, 2).map((k) => k.easing)).toEqual([
+      `steps(${PULSE_LEVELS})`,
+      `steps(${PULSE_LEVELS})`,
+    ]);
   });
 });

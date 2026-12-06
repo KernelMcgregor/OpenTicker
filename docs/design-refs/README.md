@@ -50,6 +50,7 @@ Every card state and board frame in `board-mockup.html`, rendered from its galle
 | Matchup: pre-game | [`matchup-pre-game@5x.png`](cards/matchup-pre-game@5x.png) | [`matchup-pre-game.png`](cards/matchup-pre-game.png) | 133×32 | `matchup()` |
 | Matchup: live football | [`matchup-live-football@5x.png`](cards/matchup-live-football@5x.png) | [`matchup-live-football.png`](cards/matchup-live-football.png) | 95×32 | `matchup()` |
 | Matchup: live basketball | [`matchup-live-basketball@5x.png`](cards/matchup-live-basketball@5x.png) | [`matchup-live-basketball.png`](cards/matchup-live-basketball.png) | 130×32 | `matchup()` |
+| Matchup: live baseball (#240: designed in code, not in the mockup) | [`matchup-live-baseball@5x.png`](cards/matchup-live-baseball@5x.png) | [`matchup-live-baseball.png`](cards/matchup-live-baseball.png) | 103×32 | `gameCard()` in `packages/core/src/render/cards.ts` |
 | Matchup: live hockey | [`matchup-live-hockey@5x.png`](cards/matchup-live-hockey@5x.png) | [`matchup-live-hockey.png`](cards/matchup-live-hockey.png) | 110×32 | `matchup()` |
 | Matchup: final | [`matchup-final@5x.png`](cards/matchup-final@5x.png) | [`matchup-final.png`](cards/matchup-final.png) | 74×32 | `matchup()` |
 | Matchup: college final | [`matchup-college-final@5x.png`](cards/matchup-college-final@5x.png) | [`matchup-college-final.png`](cards/matchup-college-final.png) | 81×32 | `matchup()` |

@@ -108,7 +108,7 @@ Row numbers are from the top. Each card has 1 LED of padding left and right. Wid
 1. Frame: a 1-LED rectangle in `#2C2C36` around the whole matchup, full board height; 7 LEDs between matchups.
 2. Left column: away logo 14×14 at row 1, home logo 14×14 at row 17.
 3. **Pre-game:** next to each logo, that team's rank and record (Small), its own spread (Body yellow: `-2.5` / `+2.5`) and its win probability (Body cyan: `57%` / `43%`), like two lines on a betting board. Right column: start time in Title (row 2), day and network in Small (row 14), `O/U 48.5` in Body (row 23).
-4. **Live:** each team's score in Big beside its logo (rows 1 and 17); the ball sprite after the score of the team with possession (bases and outs for baseball). Right column: red live dot + period and clock (Body, row 1), situation in Title yellow (row 11), detail in Small muted (row 24).
+4. **Live:** each team's score in Big beside its logo (rows 1 and 17); the ball sprite after the score of the team with possession. Right column: red live dot (pulsing: 4 brightness steps down to 25% and back every 1.2 s; still with reduced motion) + period and clock (Body, row 1), situation in Title yellow (row 11), detail in Small muted (row 24). **Baseball** adds, 4 LEDs after the inning on row 1, the bases as a diamond of 5×5 bases (a taken base filled yellow, an empty one outlined muted), then three 3×3 out lights (white per out, unlit in the frame color); on the one-line card, 3×3 bases and 2×2 lights after the status. Drawn from the item's `bases` and `outs`, never from the league.
 5. **Final:** the loser's score muted, a small white arrow after the winner's score; `FINAL`, `F/OT`, or the final's own note (`F/SO`, `F/10`) in Title. A followed team's win can add the two-line banner card after the matchup.
 6. **One-line matchup** (16-row boards and the tape look): away logo, `27 - 24`, home logo, status, inside a 16-row frame. The dash between the scores makes it read as one result.
 7. **Not played as scheduled** (ADR 0030): the logos and the frame, then the status label (`PPD`, `CANC`) in Title muted at row 11, where the score goes. No score, time, record or line. On the one-line matchup: away logo, `@`, home logo, the label in Title muted where the start time goes.
@@ -166,7 +166,7 @@ Logos are what make the board look like the reference, and what will take the mo
 
 - **Sizes:** 24×24 on stock cards, 22×22 per team on game cards, 14×14 on the compact board.
 - **Look:** a 1-LED dark outline around the shape, colors limited to about 12, saturation lifted, nothing semi-transparent.
-- **No logo yet or none found:** a placeholder that still looks designed: a lettermark tile in the brand color for stocks, a disc in the team colors with the abbreviation for teams. The mockup shows both.
+- **No logo yet or none found:** a placeholder that still looks designed: a lettermark tile in the brand color for stocks, a disc in the team colors with the abbreviation for teams. The mockup shows both. A disc's letters are white, or black when white's contrast with the fill is under 3:1 (WCAG), as on a team with no colors (neutral gray) or a light one (gold).
 
 ## Clean style
 

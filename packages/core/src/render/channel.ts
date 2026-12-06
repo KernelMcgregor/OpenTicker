@@ -8,7 +8,7 @@ import { COLORS } from "../led/palette";
 import { drawSprite, STALE_DOT } from "../led/sprites";
 import { measureType, type TypeLadder } from "../led/type";
 import type { TickerItem } from "../types";
-import { type CardRows, type LogoLookup, layoutCard } from "./cards";
+import { type CardRows, type LogoLookup, layoutCard, type Pulse } from "./cards";
 import { STALE_BRIGHTNESS, STALE_MARK_GAP } from "./strip";
 
 /** What a channel is, whatever fills it. */
@@ -109,6 +109,8 @@ export interface ChannelTape {
   readonly tickMs: number;
   /** Whether it shows the time, so it's laid out again when the clocks turn. */
   readonly ticks: boolean;
+  /** The cards' pulsing LEDs (`Card.pulses`), on the tape. */
+  readonly pulses: readonly Pulse[];
 }
 
 /**
@@ -143,6 +145,7 @@ export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | un
     stale: boolean;
     draw: Draw;
     hold: number | undefined;
+    pulses: readonly Pulse[];
   }[] = [];
   const mark = STALE_MARK_GAP + STALE_DOT.width;
   let x = 0;
@@ -157,7 +160,15 @@ export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | un
     const w = card.width + (stale ? mark : 0);
     const at = placed.length > 0 ? x + CARD_GAP : 0;
     if (placed.length > 0 && at + w > MAX_TAPE_COLS) break;
-    placed.push({ x: at, width: w, item, stale, draw: card.draw, hold: card.hold });
+    placed.push({
+      x: at,
+      width: w,
+      item,
+      stale,
+      draw: card.draw,
+      hold: card.hold,
+      pulses: card.pulses ?? [],
+    });
     x = at + w;
   }
   if (placed.length === 0) return undefined;
@@ -186,6 +197,7 @@ export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | un
     })),
     tickMs: seconds ? 1_000 : 60_000,
     ticks,
+    pulses: placed.flatMap((card) => card.pulses.map((p) => ({ ...p, x: shift + card.x + p.x }))),
   };
 }
 
@@ -234,6 +246,33 @@ export const SLIDE_S = 0.55;
 export const FADE_S = 0.45;
 /** Brightness steps in a fade (`LEVELS` in the mockup). */
 export const FADE_LEVELS = 6;
+
+/** Seconds a live dot takes to pulse down and back up. */
+export const PULSE_S = 1.2;
+/** Brightness steps each way. */
+export const PULSE_LEVELS = 4;
+/** A pulsing dot's brightness at its dimmest. */
+export const PULSE_LOW = 0.25;
+
+/**
+ * The live dot's pulse (docs/design.md, Color meaning), forever: the opacity of a copy of the dot
+ * at `PULSE_LOW` laid over it, so the dot dims in `PULSE_LEVELS` whole steps and comes back. At
+ * opacity 0 (the start, and when it isn't playing) the dot shows at full brightness.
+ */
+export function livePulse(): {
+  keyframes: Keyframe[];
+  options: { duration: number; iterations: number };
+} {
+  const easing = `steps(${PULSE_LEVELS})`;
+  return {
+    keyframes: [
+      { offset: 0, opacity: 0, easing },
+      { offset: 0.5, opacity: 1, easing },
+      { offset: 1, opacity: 0 },
+    ],
+    options: { duration: PULSE_S * 1000, iterations: Number.POSITIVE_INFINITY },
+  };
+}
 
 /** A Web Animation: keyframes and timing. */
 export interface AnimationSpec {
