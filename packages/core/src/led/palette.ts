@@ -60,3 +60,8 @@ export function teamColor(color?: string, alternateColor?: string): Rgb {
   }
   return COLORS.text;
 }
+
+/** Squared RGB distance between two colors. */
+export function distance2(a: Rgb, b: Rgb): number {
+  return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+}
