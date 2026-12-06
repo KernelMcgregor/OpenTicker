@@ -24,6 +24,11 @@ pub struct Config {
     pub refresh_speed: RefreshSpeed,
     /// The modules, in the order they're shown.
     pub modules: Vec<ModuleConfig>,
+    /// The built-in modules the app has already added to this file. A built-in missing from this
+    /// list is added once, on, with its defaults, so a new module shows up after an update; one
+    /// you delete afterwards stays deleted (ADR 0024).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub offered_modules: Vec<String>,
     pub profiles: ProfilesConfig,
 }
 
