@@ -15,9 +15,9 @@ export function ledStyle(led: LedConfig): LedStyle {
   };
 }
 
-/** The board height, if the renderer can draw it (8, 16 or 32 rows; the core checks too). */
+/** The board height, if the renderer can draw it (8, 16, 32 or 64 rows; the core checks too). */
 export function ledRows(rows: number): LedRows | undefined {
-  return rows === 8 || rows === 16 || rows === 32 ? rows : undefined;
+  return rows === 8 || rows === 16 || rows === 32 || rows === 64 ? rows : undefined;
 }
 
 /**

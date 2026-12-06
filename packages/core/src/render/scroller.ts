@@ -14,8 +14,8 @@ export class Scroller {
   paused = false;
 
   constructor(
-    /** LEDs per second (spec default 40). */
-    public speed = 40,
+    /** LEDs per second (spec default 32). */
+    public speed = 32,
     /** Blank LEDs between the end of the content and its next start. */
     public gap = 24,
   ) {}

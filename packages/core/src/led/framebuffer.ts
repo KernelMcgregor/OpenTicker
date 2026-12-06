@@ -2,7 +2,7 @@
 export type Rgb = readonly [r: number, g: number, b: number];
 
 /** LED rows the board can have (docs/spec.md, section 3.1.1). */
-export type LedRows = 8 | 16 | 32;
+export type LedRows = 8 | 16 | 32 | 64;
 
 const DARK: Rgb = [0, 0, 0];
 

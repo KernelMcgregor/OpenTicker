@@ -33,7 +33,7 @@ fn a_partial_or_empty_file_fills_in_defaults() {
         Config::parse(r#"{ "display": { "speed": 80 }, "modules": [{ "plugin": "clocks" }] }"#)
             .unwrap();
     assert_eq!(config.display.speed, 80);
-    assert_eq!(config.display.led_rows, 16);
+    assert_eq!(config.display.led_rows, 32);
     assert!(config.window.always_on_top);
     // As the ticker window starts in tauri.conf.json.
     assert!(config.window.all_spaces);
@@ -44,6 +44,28 @@ fn a_partial_or_empty_file_fills_in_defaults() {
         "a listed module is on unless it says otherwise"
     );
     assert_eq!(clocks.config, serde_json::Value::Null);
+}
+
+#[test]
+fn defaults_are_the_full_color_board() {
+    // ADR 0017: 32 rows, full RGB, flat square dots with a 22% gap, unlit at 5%, 32 LEDs a second.
+    let display = Config::default().display;
+    assert_eq!(display.led_rows, 32);
+    assert_eq!(display.speed, 32);
+    assert_eq!(display.led.color, LedColor::Rgb);
+    assert_eq!(display.led.dot, Dot::Square);
+    assert_eq!(display.led.gap, 0.22);
+    assert_eq!(display.led.unlit, 0.05);
+    assert_eq!(display.led.glow, 0.0);
+    assert_eq!(display.led.brightness, 1.0);
+}
+
+#[test]
+fn every_board_height_parses() {
+    for rows in [8, 16, 32, 64] {
+        let config = Config::parse(&json!({ "display": { "ledRows": rows } }).to_string()).unwrap();
+        assert_eq!(config.display.led_rows, rows);
+    }
 }
 
 #[test]
@@ -70,6 +92,11 @@ fn rejects_bad_configs_with_a_reason() {
         (
             "rows the renderer can't draw",
             json!({ "display": { "ledRows": 24 } }),
+            "ledRows",
+        ),
+        (
+            "too many rows",
+            json!({ "display": { "ledRows": 128 } }),
             "ledRows",
         ),
         (

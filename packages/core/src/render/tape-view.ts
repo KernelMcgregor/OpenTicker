@@ -109,8 +109,8 @@ export class TapeView {
   private stale: ReadonlySet<TickerItem> = new Set();
   private paused = false;
   private readonly compositor: Compositor;
-  /** LEDs per second (spec default 40). */
-  speed = 40;
+  /** LEDs per second (spec default 32). */
+  speed = 32;
   /** One LED in CSS pixels, as last laid out. */
   private stepCss = 1;
 

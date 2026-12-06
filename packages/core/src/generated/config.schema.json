@@ -16,15 +16,15 @@
       "default": {
         "led": {
           "brightness": 1.0,
-          "color": "amber",
-          "dot": "round",
-          "gap": 0.2,
+          "color": "rgb",
+          "dot": "square",
+          "gap": 0.22,
           "glow": 0.0,
-          "unlit": 0.08
+          "unlit": 0.05
         },
-        "ledRows": 16,
+        "ledRows": 32,
         "mode": "scroll",
-        "speed": 40,
+        "speed": 32,
         "style": "led"
       }
     },
@@ -75,22 +75,23 @@
           "$ref": "#/$defs/LedConfig",
           "default": {
             "brightness": 1.0,
-            "color": "amber",
-            "dot": "round",
-            "gap": 0.2,
+            "color": "rgb",
+            "dot": "square",
+            "gap": 0.22,
             "glow": 0.0,
-            "unlit": 0.08
+            "unlit": 0.05
           }
         },
         "ledRows": {
-          "description": "The board's height in LEDs: 8, 16 or 32 (the renderer's sizes).",
+          "description": "The board's height in LEDs: 8, 16, 32 or 64 (the renderer's sizes; ADR 0017).",
           "type": "integer",
           "format": "uint32",
-          "default": 16,
+          "default": 32,
           "enum": [
             8,
             16,
-            32
+            32,
+            64
           ],
           "minimum": 0
         },
@@ -102,7 +103,7 @@
           "description": "Scroll speed in LED pixels per second.",
           "type": "integer",
           "format": "uint32",
-          "default": 40,
+          "default": 32,
           "maximum": 400,
           "minimum": 1
         },
@@ -149,7 +150,7 @@
       ]
     },
     "LedConfig": {
-      "description": "The LED look (spec 3.1.3; design.md; ADR 0013: flat by default).",
+      "description": "The LED look (spec 3.1.3; design.md; ADR 0013: flat by default; ADR 0017: full color, square).",
       "type": "object",
       "properties": {
         "brightness": {
@@ -161,17 +162,17 @@
         },
         "color": {
           "$ref": "#/$defs/LedColor",
-          "default": "amber"
+          "default": "rgb"
         },
         "dot": {
           "$ref": "#/$defs/Dot",
-          "default": "round"
+          "default": "square"
         },
         "gap": {
           "description": "Gap between dots, as a fraction of the pitch.",
           "type": "number",
           "format": "double",
-          "default": 0.2,
+          "default": 0.22,
           "maximum": 0.9,
           "minimum": 0.0
         },
@@ -186,7 +187,7 @@
           "description": "Brightness of unlit LEDs.",
           "type": "number",
           "format": "double",
-          "default": 0.08,
+          "default": 0.05,
           "maximum": 1.0,
           "minimum": 0.0
         }

@@ -96,8 +96,8 @@ pub struct DisplayConfig {
     /// Scroll speed in LED pixels per second.
     #[schemars(range(min = 1, max = 400))]
     pub speed: u32,
-    /// The board's height in LEDs: 8, 16 or 32 (the renderer's sizes).
-    #[schemars(extend("enum" = [8, 16, 32]))]
+    /// The board's height in LEDs: 8, 16, 32 or 64 (the renderer's sizes; ADR 0017).
+    #[schemars(extend("enum" = [8, 16, 32, 64]))]
     pub led_rows: u32,
     pub led: LedConfig,
 }
@@ -107,8 +107,8 @@ impl Default for DisplayConfig {
         DisplayConfig {
             style: Style::Led,
             mode: Mode::Scroll,
-            speed: 40,
-            led_rows: 16,
+            speed: 32,
+            led_rows: 32,
             led: LedConfig::default(),
         }
     }
@@ -131,7 +131,7 @@ pub enum Mode {
     Paged,
 }
 
-/// The LED look (spec 3.1.3; design.md; ADR 0013: flat by default).
+/// The LED look (spec 3.1.3; design.md; ADR 0013: flat by default; ADR 0017: full color, square).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 #[ts(export)]
@@ -153,11 +153,11 @@ pub struct LedConfig {
 impl Default for LedConfig {
     fn default() -> Self {
         LedConfig {
-            color: LedColor::Amber,
-            dot: Dot::Round,
-            gap: 0.2,
+            color: LedColor::Rgb,
+            dot: Dot::Square,
+            gap: 0.22,
             glow: 0.0,
-            unlit: 0.08,
+            unlit: 0.05,
             brightness: 1.0,
         }
     }
@@ -282,8 +282,8 @@ impl Config {
         if !(1..=400).contains(&d.speed) {
             return bad("display.speed must be 1 to 400".into());
         }
-        if ![8, 16, 32].contains(&d.led_rows) {
-            return bad("display.ledRows must be 8, 16 or 32".into());
+        if ![8, 16, 32, 64].contains(&d.led_rows) {
+            return bad("display.ledRows must be 8, 16, 32 or 64".into());
         }
         let l = &d.led;
         for (name, value, max) in [
