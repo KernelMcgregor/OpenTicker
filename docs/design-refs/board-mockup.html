@@ -152,7 +152,7 @@ function wrap(str, font, o, maxW, maxLines) {
 // ---------- color ----------
 const hex = h => { const n = parseInt(h.replace("#", ""), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 function ledSafe(h) { let [r, g, b] = typeof h === "string" ? hex(h) : h; const m = Math.max(r, g, b, 1); if (m < 200) { const k = 200 / m; r = Math.min(255, r * k); g = Math.min(255, g * k); b = Math.min(255, b * k); } return [r | 0, g | 0, b | 0]; }
-const WHITE = [240, 240, 245], DIM = [120, 120, 132], FAINT = [70, 70, 80], YELLOW = [255, 214, 0], GREEN = [40, 230, 90],
+const WHITE = [240, 240, 245], DIM = [120, 120, 138], FAINT = [70, 70, 80], YELLOW = [255, 214, 0], GREEN = [40, 230, 90],
       RED = [255, 60, 50], CYAN = [0, 230, 230], BLACK = [0, 0, 0], ORANGE = [255, 150, 30], BLUE = [80, 160, 255];
 
 // ---------- entities: teams, stocks, coins ----------
