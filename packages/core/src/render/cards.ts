@@ -1,12 +1,16 @@
 // Card layout (docs/design.md, Cards and News pages): one layout function per item kind, never per
 // source (ADR 0004). Each returns a card's width and a way to draw it, so a channel can measure a
 // row of cards before drawing any. Cards draw on whole LEDs with the type ladder and palette; the
-// positions are the mockup's (`clockCard()`, `newsPage()`, `inlineItem()` in board-mockup.html).
+// positions are the mockup's (`clockCard()`, `newsPage()`, `matchup()`, `inlineGame()` and
+// `inlineItem()` in board-mockup.html).
 import type { Framebuffer, Rgb } from "../led/framebuffer";
-import { CATEGORY_COLORS, COLORS } from "../led/palette";
+import { drawImage, type LedImage } from "../led/image";
+import { CATEGORY_COLORS, COLORS, parseHex } from "../led/palette";
+import { drawBadge, type PlaceholderFonts } from "../led/placeholder";
+import { drawSprite, sprite } from "../led/sprites";
 import { drawText, measureText } from "../led/text";
 import { drawType, measureType, type Type, type TypeLadder } from "../led/type";
-import type { HeadlineCategory, TickerItem } from "../types";
+import type { HeadlineCategory, Team, TickerItem } from "../types";
 
 /** The boards cards are laid out for: the standard board and the compact one-line board. */
 export type CardRows = 16 | 32;
@@ -19,7 +23,23 @@ export interface CardContext {
   readonly now: Date;
   /** LEDs available: page cards (headlines) fill it; the others ignore it. */
   readonly width: number;
+  /** Where logos come from (the ticker's `LogoStore`); without it, cards draw placeholders. */
+  readonly logo?: LogoLookup | undefined;
+  /** The zone start times are shown in (an IANA name); the system's when not given. */
+  readonly timeZone?: string | undefined;
 }
+
+/**
+ * The logo at `url`, from an item of `source`'s, as LED art at most `size` LEDs square, or null
+ * while it isn't ready (or never will be): the card draws its placeholder then. `outline` is the
+ * team's alternate color, for logos that need one.
+ */
+export type LogoLookup = (
+  source: string,
+  url: string,
+  size: number,
+  outline?: Rgb,
+) => LedImage | null;
 
 /** A laid-out card. */
 export interface Card {
@@ -66,8 +86,9 @@ const formatters = new Map<
   { time: Intl.DateTimeFormat; day: Intl.DateTimeFormat } | null
 >();
 
-function formattersFor(tz: string, hour12: boolean, seconds: boolean) {
-  const key = `${tz}|${hour12}|${seconds}`;
+/** `tz` undefined is the system's zone. */
+function formattersFor(tz: string | undefined, hour12: boolean, seconds: boolean) {
+  const key = `${tz ?? ""}|${hour12}|${seconds}`;
   let found = formatters.get(key);
   if (found === undefined) {
     try {
@@ -100,7 +121,14 @@ export function clockFace(
   now: Date,
 ): { time: string; day: string } {
   const seconds = item.seconds === true;
-  const f = formattersFor(item.tz, item.hour12, seconds);
+  return face(formattersFor(item.tz, item.hour12, seconds), seconds, now);
+}
+
+function face(
+  f: ReturnType<typeof formattersFor>,
+  seconds: boolean,
+  now: Date,
+): { time: string; day: string } {
   if (!f) return { time: seconds ? "--:--:--" : "--:--", day: "" };
   // From parts, not the formatted string: newer ICU puts a narrow no-break space before PM.
   let time = "";
@@ -342,12 +370,322 @@ export function newsPageCard(
 export const headlineCard: CardLayout<"headline"> = (item, { rows, ladder, width }) =>
   newsPageCard(newsPage(item), width, rows, ladder);
 
+// ---------- game ----------
+
+type Game = ItemOf<"game">;
+type Side = "away" | "home";
+
+const { secondary: YELLOW, price: CYAN, down: RED } = COLORS;
+/** The matchup frame (docs/design.md, Game). */
+const FRAME: Rgb = [0x2c, 0x2c, 0x36];
+/** A team's logo box, on both boards. */
+const LOGO = 14;
+/** The football after the score of the team with the ball (the mockup's `BALL`, in orange). */
+const BALL = sprite([".##.", "####", ".##."]);
+const BALL_COLOR = COLORS.sourceTag;
+/** The small white arrow after a winner's final score. */
+const WINNER = sprite(["#..", "##.", "###", "##.", "#.."]);
+
+/** The longest record, spread, period, clock and situation drawn (source text, capped). */
+const MAX_RECORD = 8;
+const MAX_SPREAD = 12;
+const MAX_STATUS = 10;
+const MAX_DETAIL = 24;
+/** Scores past this many digits are cut: no real score has them. */
+const MAX_SCORE_DIGITS = 4;
+
+/** Away on top, home below: the order the board lists a game's teams in. */
+const SIDES = ["away", "home"] as const satisfies readonly Side[];
+
+/** The fonts a team's placeholder disc uses, from the ladder. */
+const placeholderFonts = (ladder: TypeLadder): PlaceholderFonts => ({
+  "4x6": ladder.small.font,
+  "5x7": ladder.body.font,
+  "6x10": ladder.title.font,
+  "9x15": ladder.headline.font,
+});
+
+/** A team's score as drawn, or empty when the item has none. */
+function scoreText(team: Team): string {
+  const { score } = team;
+  if (score === undefined || !Number.isFinite(score)) return "";
+  return cap(String(Math.max(0, Math.trunc(score))), MAX_SCORE_DIGITS);
+}
+
+/** A team's rank and record (`#3 11-0`, `9-3`), and whether it has a rank (drawn yellow). */
+function rankRecord(team: Team): { text: string; ranked: boolean } {
+  const rank =
+    team.rank !== undefined && Number.isInteger(team.rank) && team.rank > 0 && team.rank < 1000
+      ? `#${team.rank}`
+      : "";
+  const record = cap(team.record ?? "", MAX_RECORD).toUpperCase();
+  return { text: [rank, record].filter(Boolean).join(" "), ranked: rank !== "" };
+}
+
+/**
+ * The line as each team sees it, like two rows of a betting board: `line.spread` names the
+ * favorite (`BUF -2.5`), so the favorite gets `-2.5` and the other team `+2.5`. Empty for both
+ * when the spread doesn't name either team or isn't a number (`EVEN`, a missing line).
+ */
+export function teamSpreads(game: Pick<Game, "home" | "away" | "line">): Record<Side, string> {
+  const none = { away: "", home: "" };
+  const match = /^(\S+)\s+([-+]?\d+(?:\.\d+)?)$/.exec(cap(game.line?.spread ?? "", 16).trim());
+  if (!match) return none;
+  const [, who = "", n = ""] = match;
+  const favorite = SIDES.find(
+    (side) => game[side].abbreviation.toUpperCase() === who.toUpperCase(),
+  );
+  const points = Number(n);
+  if (!favorite || !Number.isFinite(points)) return none;
+  const show = (v: number) => (v > 0 ? `+${v}` : String(v === 0 ? 0 : v));
+  const other: Side = favorite === "away" ? "home" : "away";
+  return { [favorite]: show(points), [other]: show(-points) } as Record<Side, string>;
+}
+
+/** Each team's win chance as `57%`, from `winProb`; empty when there's none. */
+export function teamWinChances(game: Pick<Game, "winProb">): Record<Side, string> {
+  const p = game.winProb;
+  const pct = (v: number | undefined) =>
+    v !== undefined && Number.isFinite(v) && v >= 0 && v <= 1 ? `${Math.round(v * 100)}%` : "";
+  return { away: pct(p?.away), home: pct(p?.home) };
+}
+
+/** Period and clock as one status, e.g. `Q3 4:12`. */
+function statusText(game: Game): string {
+  return [game.period, game.clock]
+    .map((s) =>
+      cap(s ?? "", MAX_STATUS)
+        .trim()
+        .toUpperCase(),
+    )
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** `FINAL`, or `F/OT` when the game went past regulation. */
+const finalText = (game: Game) => (game.overtime === true ? "F/OT" : "FINAL");
+
+/** A game's start in the board's zone: time like a clock (`4:25P`) and day (`SUN`). */
+function startFace(game: Game, timeZone: string | undefined): { time: string; day: string } {
+  const start = new Date(game.startTime);
+  if (Number.isNaN(start.getTime())) return { time: "", day: "" };
+  const f = formattersFor(timeZone, true, false);
+  return f ? face(f, false, start) : { time: "", day: "" };
+}
+
+/** A step of drawing, with the card's left edge and top passed in. */
+type Paint = (fb: Framebuffer, x: number, y: number) => void;
+
+/** A team's logo in its `LOGO`-square box: the real one, centered, else its placeholder disc. */
+function teamLogo(item: Game, side: Side, ctx: CardContext, dx: number, dy: number): Paint {
+  const team = item[side];
+  const fonts = placeholderFonts(ctx.ladder);
+  const outline = parseHex(team.alternateColor);
+  return (fb, x, y) => {
+    const image = team.logo ? ctx.logo?.(item.source, team.logo, LOGO, outline) : null;
+    if (image) {
+      const ox = Math.floor((LOGO - image.width) / 2);
+      const oy = Math.floor((LOGO - image.height) / 2);
+      drawImage(fb, x + dx + ox, y + dy + oy, image);
+    } else {
+      drawBadge(fb, x + dx, y + dy, LOGO, team, fonts);
+    }
+  };
+}
+
+/** A 1-LED rectangle in the frame color, the card's full width and `rows` tall. */
+function frame(width: number, rows: number): Paint {
+  return (fb, x, y) => {
+    fb.fillRect(x, y, width, 1, FRAME);
+    fb.fillRect(x, y + rows - 1, width, 1, FRAME);
+    fb.fillRect(x, y, 1, rows, FRAME);
+    fb.fillRect(x + width - 1, y, 1, rows, FRAME);
+  };
+}
+
+/** Text in `type` at (`dx`, `dy`) from the card's corner. */
+const text =
+  (dx: number, dy: number, s: string, type: Type, color: Rgb): Paint =>
+  (fb, x, y) => {
+    drawType(fb, x + dx, y + dy, s, type, color);
+  };
+
+function card(width: number, paints: readonly Paint[]): Card {
+  return {
+    width,
+    draw(fb, x, y = 0) {
+      for (const paint of paints) paint(fb, x, y);
+    },
+  };
+}
+
+/**
+ * The 32-row matchup (`matchup()` in the mockup): away logo at row 1 and home logo at row 17,
+ * inside a frame, then by state:
+ * - pre-game: each team's rank and record (Small), spread (Body yellow) and win chance (Body
+ *   cyan); start time (Title, row 2), day (Small, row 14) and `O/U` total (Body, row 23);
+ * - live: scores in Big, the ball after the team with possession; the red live dot with period
+ *   and clock (Body, row 1) and the situation (Title yellow, row 11);
+ * - final: the loser's score muted, an arrow after the winner's; `FINAL` or `F/OT` (Title).
+ * Columns with nothing to show close up; nothing the item lacks is made up.
+ */
+function matchupCard(item: Game, ctx: CardContext): Card {
+  const { ladder } = ctx;
+  const ys = { away: 1, home: 17 } as const;
+  const paints: Paint[] = SIDES.map((side) => teamLogo(item, side, ctx, 3, ys[side]));
+  let p = 3 + LOGO + 4;
+  if (item.state === "pre") {
+    const records = { away: rankRecord(item.away), home: rankRecord(item.home) };
+    const spreads = teamSpreads(item);
+    const wins = teamWinChances(item);
+    const columns: { width: number; paint: (at: number) => Paint[] }[] = [];
+    const recordW = Math.max(...SIDES.map((s) => measureType(records[s].text, ladder.small)));
+    if (recordW > 0)
+      columns.push({
+        width: recordW,
+        paint: (at) =>
+          SIDES.map((s) =>
+            text(at, ys[s] + 4, records[s].text, ladder.small, records[s].ranked ? YELLOW : DIM),
+          ),
+      });
+    const spreadW = Math.max(...SIDES.map((s) => measureType(spreads[s], ladder.body)));
+    if (spreadW > 0)
+      columns.push({
+        // The mockup's minimum, so `+2.5` and `-14.5` line up across a channel.
+        width: Math.max(spreadW, 20),
+        paint: (at) => SIDES.map((s) => text(at, ys[s] + 3, spreads[s], ladder.body, YELLOW)),
+      });
+    const winW = Math.max(...SIDES.map((s) => measureType(wins[s], ladder.body)));
+    if (winW > 0)
+      columns.push({
+        width: winW,
+        paint: (at) => SIDES.map((s) => text(at, ys[s] + 3, wins[s], ladder.body, CYAN)),
+      });
+    columns.forEach((column, i) => {
+      paints.push(...column.paint(p));
+      p += column.width + (i === columns.length - 1 ? 7 : 5);
+    });
+    // TV networks come with #43: until then the day stands alone.
+    const { time, day } = startFace(item, ctx.timeZone);
+    const total = item.line?.total;
+    const ou = total !== undefined && Number.isFinite(total) ? `O/U ${total}` : "";
+    paints.push(
+      text(p, 2, time, ladder.title, WHITE),
+      text(p, 14, day, ladder.small, DIM),
+      text(p, 23, ou, ladder.body, WHITE),
+    );
+    p += Math.max(
+      measureType(time, ladder.title),
+      measureType(day, ladder.small),
+      measureType(ou, ladder.body),
+    );
+  } else {
+    const done = item.state === "post";
+    const scores = { away: scoreText(item.away), home: scoreText(item.home) };
+    const sw = Math.max(...SIDES.map((s) => measureType(scores[s], ladder.big)));
+    for (const side of SIDES) {
+      const other: Side = side === "away" ? "home" : "away";
+      const mine = item[side].score;
+      const theirs = item[other].score;
+      const decided = done && scores[side] !== "" && scores[other] !== "";
+      const lost = decided && (mine ?? 0) < (theirs ?? 0);
+      const won = decided && (mine ?? 0) > (theirs ?? 0);
+      const s = scores[side];
+      paints.push(
+        text(p + sw - measureType(s, ladder.big), ys[side], s, ladder.big, lost ? DIM : WHITE),
+      );
+      const after = p + sw + 2;
+      if (!done && item.possession === side)
+        paints.push((fb, x, y) =>
+          drawSprite(fb, x + after, y + ys[side] + 5, BALL, { boardColor: BALL_COLOR }),
+        );
+      if (won)
+        paints.push((fb, x, y) =>
+          drawSprite(fb, x + after, y + ys[side] + 4, WINNER, { boardColor: WHITE }),
+        );
+    }
+    p += sw + 9;
+    if (done) {
+      const status = finalText(item);
+      paints.push(text(p, 11, status, ladder.title, WHITE));
+      p += measureType(status, ladder.title);
+    } else {
+      const status = statusText(item);
+      // The situation's second line (`AT KC 34`, row 24) comes with #43.
+      const detail = cap(item.detail ?? "", MAX_DETAIL).toUpperCase();
+      const at = p;
+      paints.push(
+        (fb, x, y) => fb.fillRect(x + at, y + 3, 3, 3, RED),
+        text(p + 5, 1, status, ladder.body, WHITE),
+        text(p, 11, detail, ladder.title, YELLOW),
+      );
+      p += Math.max(5 + measureType(status, ladder.body), measureType(detail, ladder.title));
+    }
+  }
+  const width = p + 4;
+  return card(width, [frame(width, 32), ...paints]);
+}
+
+/**
+ * The one-line matchup for the 16-row board (`inlineGame()` in the mockup), in a 16-row frame:
+ * away logo, `27 - 24` in Title with a muted dash, home logo, then the status: the red live dot
+ * with period and clock (Body yellow), or `FINAL` / `F/OT` (Body muted). Before the game: away
+ * logo, `@`, home logo, start time (Title) and the line (Body yellow).
+ */
+function inlineGameCard(item: Game, ctx: CardContext): Card {
+  const { ladder } = ctx;
+  const paints: Paint[] = [teamLogo(item, "away", ctx, 3, 1)];
+  let p = 3 + LOGO + 3;
+  const put = (s: string, type: Type, color: Rgb, dy: number, gap: number) => {
+    paints.push(text(p, dy, s, type, color));
+    p += measureType(s, type) + gap;
+  };
+  const home = () => {
+    paints.push(teamLogo(item, "home", ctx, p, 1));
+    p += LOGO + 3;
+  };
+  if (item.state === "pre") {
+    put("@", ladder.body, DIM, 4, 3);
+    home();
+    put(startFace(item, ctx.timeZone).time, ladder.title, WHITE, 3, 4);
+    put(cap(item.line?.spread ?? "", MAX_SPREAD).toUpperCase(), ladder.body, YELLOW, 4, 0);
+  } else {
+    const done = item.state === "post";
+    const away = scoreText(item.away);
+    const homeScore = scoreText(item.home);
+    const decided = done && away !== "" && homeScore !== "";
+    const a = item.away.score ?? 0;
+    const h = item.home.score ?? 0;
+    put(away, ladder.title, decided && a < h ? DIM : WHITE, 3, 2);
+    put("-", ladder.body, DIM, 4, 2);
+    put(homeScore, ladder.title, decided && h < a ? DIM : WHITE, 3, 3);
+    home();
+    if (done) put(finalText(item), ladder.body, DIM, 4, 0);
+    else {
+      const at = p;
+      paints.push((fb, x, y) => fb.fillRect(x + at, y + 6, 3, 3, RED));
+      p += 5;
+      put(statusText(item), ladder.body, YELLOW, 4, 0);
+    }
+  }
+  const width = p + 4;
+  return card(width, [frame(width, 16), ...paints]);
+}
+
+/**
+ * A game: the two teams in one frame, away over home (docs/design.md, Game). Every sport draws the
+ * same way; what differs is only what the item carries.
+ */
+export const gameCard: CardLayout<"game"> = (item, ctx) =>
+  ctx.rows === 16 ? inlineGameCard(item, ctx) : matchupCard(item, ctx);
+
 // ---------- dispatch ----------
 
-/** The layout for each kind that has a card so far; game (#45) and quote (#52) cards come next. */
+/** The layout for each kind that has a card so far; the quote card (#52) comes next. */
 const LAYOUTS: { readonly [K in Kind]?: CardLayout<K> } = {
   clock: clockCard,
   headline: headlineCard,
+  game: gameCard,
 };
 
 /**

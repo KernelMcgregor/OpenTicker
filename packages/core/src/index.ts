@@ -89,12 +89,16 @@ export {
   clockCard,
   clockFace,
   fitHeadline,
+  gameCard,
   type HeadlineFit,
   headlineCard,
+  type LogoLookup,
   layoutCard,
   type NewsPage,
   newsPage,
   newsPageCard,
+  teamSpreads,
+  teamWinChances,
 } from "./render/cards";
 export {
   type AnimationSpec,

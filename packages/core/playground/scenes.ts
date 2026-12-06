@@ -8,9 +8,11 @@ import { Framebuffer, type LedRows } from "../src/led/framebuffer";
 import { headlineCard } from "../src/render/cards";
 import { paintStrip } from "../src/render/strip";
 import { CleanTarget, LedTarget } from "../src/render/target";
+import { BARE_PRE, type GameItem, NBA_FINAL, SAMPLE_GAMES } from "../src/testing/games";
 import {
   cardsSpecimen,
   compactSpecimen,
+  gamesSpecimen,
   headlineSpecimen,
   LADDER,
   ladderSpecimen,
@@ -313,6 +315,25 @@ export const SCENES: readonly Scene[] = [
     style: flat,
     specimen: (fb) => headlineSpecimen(fb, 16, 1),
   },
+  // The game cards (#45), every state on both boards, as docs/design-refs/cards/matchup-*.png show
+  // them, three to a scene so each fits the test browser's 1280 px viewport.
+  ...[32, 16].flatMap((rows) =>
+    [
+      ["", SAMPLE_GAMES.slice(0, 3)],
+      ["-2", SAMPLE_GAMES.slice(3)],
+      // Edge cases: three-digit scores; an item with none of the optional fields.
+      ["-edge", [NBA_FINAL, BARE_PRE]],
+    ].map(
+      ([suffix, games]): Scene => ({
+        name: `card-games-${rows}${suffix}`,
+        rows: rows as 16 | 32,
+        width: 1248,
+        height: rows * 3,
+        style: flat,
+        specimen: (fb) => gamesSpecimen(fb, rows as 16 | 32, games as readonly GameItem[]),
+      }),
+    ),
+  ),
   // Edge cases: a headline too long for any rung (ends in ...), a TOP story's default orange tag.
   {
     name: "card-news-32-edge-long",

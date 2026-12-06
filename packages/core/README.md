@@ -6,7 +6,7 @@ Owns:
 
 - `src/generated/`: types generated from the Rust model by `ts-rs` (`TickerItem`, config, plugin manifest). Never edit by hand (ADR 0010).
 - The layout engine: items + window size + mode in, positioned cells out, in LED units. Strip, column and board layouts.
-- Card layout (`src/render/cards.ts`): one layout function per item kind that returns a card's width and draws it on the 32- or 16-row board (`layoutCard`). Clock and headline cards so far; game and quote cards add an entry to its table.
+- Card layout (`src/render/cards.ts`): one layout function per item kind that returns a card's width and draws it on the 32- or 16-row board (`layoutCard`). Clock, headline and game (matchup) cards so far; the quote card adds an entry to its table. Logos come in through `CardContext.logo` (the ticker's `LogoStore`); without one, cards draw placeholders.
 - Channels (`src/render/channel.ts`, `channel-view.ts`): the side label, a channel's cards laid out once into a tape, its timing (hold, scroll to the right edge, hold, slide up), and `ChannelView`, which plays channels in the ticker window with compositor animations only. A channel is a label, a color and items: it never knows a source.
 - The LED renderer: framebuffer, BDF font loading and `drawText` (with faux bold and tall), the type ladder (`led/type.ts`) and board palette with `ledSafe` (`led/palette.ts`), sprites, logo decoding (small, with size caps) and image down-sampling, the compositor (Canvas 2D first, WebGL later) (ADR 0003).
 - The clean renderer: the same cells drawn with vector text.

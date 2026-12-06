@@ -1,8 +1,8 @@
 // Type specimens for the playground and the golden-image tests: the type ladder and palette
 // (docs/design.md, Type and Color) drawn as the card pictures in docs/design-refs/cards/ show them,
 // at the mockup's positions and with its sample text. The unit tests compare these with the pixel
-// references, LED for LED. Clocks and headlines are the real cards (render/cards.ts, #58); stock and
-// matchup text stays a specimen until their cards (#52, #45).
+// references, LED for LED. Clocks, headlines (#58) and games (#45) are the real cards
+// (render/cards.ts); stock text stays a specimen until its card (#52).
 import font4x6 from "../../../../assets/fonts/4x6.bdf?raw";
 import font5x7 from "../../../../assets/fonts/5x7.bdf?raw";
 import font6x10 from "../../../../assets/fonts/6x10.bdf?raw";
@@ -16,11 +16,13 @@ import { drawPrice, drawType, type TypeLadder, typeLadder } from "../led/type";
 import {
   type CardRows,
   clockCard,
+  gameCard,
   headlineCard,
   type NewsPage,
   newsPageCard,
 } from "../render/cards";
 import type { TickerItem } from "../types";
+import { type GameItem, NFL_LIVE, SAMPLE_TIME_ZONE } from "./games";
 
 export const LADDER: TypeLadder = typeLadder({
   "4x6": parseBdf(font4x6),
@@ -30,8 +32,6 @@ export const LADDER: TypeLadder = typeLadder({
 });
 
 const { text: WHITE, muted: DIM, secondary: YELLOW, up: GREEN, down: RED, price: CYAN } = COLORS;
-/** The matchup frame (docs/design.md, Game). */
-const FRAME: Rgb = [0x2c, 0x2c, 0x36];
 const BLACK: Rgb = [0, 0, 0];
 
 function outline(fb: Framebuffer, x: number, y: number, w: number, h: number, color: Rgb): void {
@@ -134,32 +134,17 @@ export function stockSpecimen(fb: Framebuffer, x: number): number {
   return 115;
 }
 
-/**
- * Live football matchup, 95 x 32 (`matchup-live-football.png`): scores in Big, period and clock in
- * Body, situation in Title, detail in Small. The logo boxes (14 x 14 at x + 3) are left empty.
- */
+/** Live football matchup, 95 x 32 (`matchup-live-football.png`), with placeholder discs. */
 export function matchupSpecimen(fb: Framebuffer, x: number): number {
-  outline(fb, x, 0, 95, 32, FRAME);
-  drawType(fb, x + 21, 1, "17", LADDER.big, WHITE);
-  drawType(fb, x + 21, 17, "20", LADDER.big, WHITE);
-  // The mockup's ball, after the score of the team with the ball.
-  for (const [bx, by] of [
-    [1, 0],
-    [2, 0],
-    [0, 1],
-    [1, 1],
-    [2, 1],
-    [3, 1],
-    [1, 2],
-    [2, 2],
-  ] as const) {
-    fb.set(x + 35 + bx, 22 + by, COLORS.sourceTag);
-  }
-  fb.fillRect(x + 42, 3, 3, 3, RED);
-  drawType(fb, x + 47, 1, "Q3 4:12", LADDER.body, WHITE);
-  drawType(fb, x + 42, 11, "2ND & 5", LADDER.title, YELLOW);
-  drawType(fb, x + 42, 24, "AT KC 34", LADDER.small, DIM);
-  return 95;
+  const card = gameCard(NFL_LIVE, {
+    rows: 32,
+    ladder: LADDER,
+    now: SAMPLE_NOW,
+    width: fb.cols,
+    timeZone: SAMPLE_TIME_ZONE,
+  });
+  card.draw(fb, x);
+  return card.width;
 }
 
 /** News page, 256 x 32 (`news-page-32-1.png`): the breaking story, 3 lines of Body. */
@@ -189,6 +174,22 @@ export function headlineSpecimen(fb: Framebuffer, rows: CardRows, i: number): vo
     return;
   }
   headlineCard(item, { rows, ladder: LADDER, now: SAMPLE_NOW, width: fb.cols }).draw(fb, 0);
+}
+
+/** `games` as cards in a row, as a sports channel lays them out. */
+export function gamesSpecimen(fb: Framebuffer, rows: CardRows, games: readonly GameItem[]): void {
+  let x = 0;
+  for (const item of games) {
+    const card = gameCard(item, {
+      rows,
+      ladder: LADDER,
+      now: SAMPLE_NOW,
+      width: fb.cols,
+      timeZone: SAMPLE_TIME_ZONE,
+    });
+    card.draw(fb, x);
+    x += card.width + GAP;
+  }
 }
 
 /** The clock, stock and matchup specimens in a row on the 32-row board. */

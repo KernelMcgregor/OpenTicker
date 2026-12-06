@@ -1,0 +1,112 @@
+// Game items built by hand for the matchup card's tests, playground and goldens (#45): the
+// mockup's sample slates (`SLATES` and the `team(...)` colors in docs/design-refs/board-mockup.html),
+// as `game` items. No ESPN data: the card draws only what the item model carries.
+import type { Team, TickerItem } from "../types";
+
+export type GameItem = Extract<TickerItem, { kind: "game" }>;
+
+/** The zone the mockup's start times are in: 4:25P on Sunday is 21:25Z. */
+export const SAMPLE_TIME_ZONE = "America/New_York";
+
+const team = (
+  abbreviation: string,
+  name: string,
+  color: string,
+  alternateColor: string,
+  more: Partial<Team> = {},
+): Team => ({ id: abbreviation.toLowerCase(), abbreviation, name, color, alternateColor, ...more });
+
+const KC = team("KC", "Chiefs", "#E31837", "#FFB81C", { record: "9-3" });
+const BUF = team("BUF", "Bills", "#00338D", "#C60C30", { record: "10-2" });
+const NYK = team("NYK", "Knicks", "#F58426", "#006BB6", { record: "14-8" });
+const MIA = team("MIA", "Heat", "#98002E", "#F9A01B", { record: "12-10" });
+const NYR = team("NYR", "Rangers", "#0038A8", "#CE1126", { record: "15-9-2" });
+const BOS = team("BOS", "Bruins", "#FFB81C", "#000000", { record: "14-10-3" });
+const UGA = team("UGA", "Georgia", "#BA0C2F", "#000000", { record: "11-0", rank: 3 });
+const FLA = team("FLA", "Florida", "#0021A5", "#FA4616", { record: "5-6" });
+
+const game = (
+  id: string,
+  league: string,
+  away: Team,
+  home: Team,
+  more: Partial<GameItem>,
+): GameItem => ({
+  id: `sample:${league}:${id}`,
+  source: "sample",
+  updatedAt: 0,
+  kind: "game",
+  league,
+  state: "pre",
+  away,
+  home,
+  startTime: "2026-12-06T21:25:00Z",
+  ...more,
+});
+
+const score = (t: Team, n: number): Team => ({ ...t, score: n });
+
+/** KC at BUF before kickoff: the line, the total and win chances (`matchup-pre-game.png`). */
+export const NFL_PRE = game("kc-buf", "nfl", KC, BUF, {
+  line: { spread: "BUF -2.5", total: 48.5, provider: "ESPN BET" },
+  winProb: { away: 0.43, home: 0.57, source: "kalshi" },
+});
+
+/** The same game in the third quarter, BUF with the ball (`matchup-live-football.png`). */
+export const NFL_LIVE = game("kc-buf", "nfl", score(KC, 17), score(BUF, 20), {
+  state: "in",
+  period: "Q3",
+  clock: "4:12",
+  detail: "2nd & 5",
+  possession: "home",
+});
+
+/** The same game over, KC winning in overtime (`matchup-final.png`). */
+export const NFL_FINAL = game("kc-buf", "nfl", score(KC, 27), score(BUF, 24), {
+  state: "post",
+  overtime: true,
+});
+
+/** NYK at MIA in the fourth (`matchup-live-basketball.png`). */
+export const NBA_LIVE = game("nyk-mia", "nba", score(NYK, 88), score(MIA, 81), {
+  state: "in",
+  period: "Q4",
+  clock: "5:47",
+  detail: "NYK 10-2 run",
+});
+
+/** NYR at BOS in the second (`matchup-live-hockey.png`). */
+export const NHL_LIVE = game("nyr-bos", "nhl", score(NYR, 2), score(BOS, 1), {
+  state: "in",
+  period: "P2",
+  clock: "8:41",
+  detail: "Power play",
+});
+
+/** #3 UGA at FLA, over (`matchup-college-final.png`). */
+export const NCAAF_FINAL = game("uga-fla", "ncaaf", score(UGA, 31), score(FLA, 7), {
+  state: "post",
+});
+
+/** Edge case: three-digit scores, the home team winning. */
+export const NBA_FINAL = game("nyk-mia", "nba", score(NYK, 104), score(MIA, 112), {
+  state: "post",
+});
+
+/**
+ * Edge case: a game with none of the optional fields (no records, line, win chances, logos or
+ * colors) and a start time that isn't a date: the card closes up and shows only what it has.
+ */
+export const BARE_PRE = game("bare", "nfl", team("AAA", "A", "", ""), team("BBB", "B", "", ""), {
+  startTime: "soon",
+});
+
+/** Every state, in the order the goldens show them. */
+export const SAMPLE_GAMES: readonly GameItem[] = [
+  NFL_PRE,
+  NFL_LIVE,
+  NBA_LIVE,
+  NHL_LIVE,
+  NFL_FINAL,
+  NCAAF_FINAL,
+];

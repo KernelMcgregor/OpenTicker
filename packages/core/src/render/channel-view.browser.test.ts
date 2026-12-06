@@ -3,7 +3,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { Compositor } from "../led/compositor";
+import type { LedImage } from "../led/image";
 import { COLORS } from "../led/palette";
+import { NCAAF_FINAL, NFL_LIVE, NHL_LIVE } from "../testing/games";
 import { LADDER, SAMPLE_CLOCKS, SAMPLE_HEADLINES, SAMPLE_NOW } from "../testing/specimens";
 import type { TickerItem } from "../types";
 import { newsPage, pageHold } from "./cards";
@@ -31,6 +33,14 @@ const NEWS: Channel = {
   short: "NEWS",
   color: COLORS.text,
   items: SAMPLE_HEADLINES.slice(1, 3),
+};
+/** Live and final games only: a start time would show in the test machine's zone. */
+const GAMES: Channel = {
+  key: "nfl",
+  label: "NFL",
+  short: "NFL",
+  color: [255, 70, 60],
+  items: [NFL_LIVE, NHL_LIVE, NCAAF_FINAL],
 };
 const EMPTY: Channel = {
   key: "weather",
@@ -125,6 +135,22 @@ describe("ChannelView goldens", () => {
     await expect
       .element(page.getByTestId("channel-times-16"))
       .toMatchScreenshot("channel-times-16", STILL);
+  });
+
+  it("games on 32 rows: framed matchups, live and final, from the left", async () => {
+    const box = board("channel-games-32", 32, [GAMES]);
+    scrollTo(box, 0);
+    await expect
+      .element(page.getByTestId("channel-games-32"))
+      .toMatchScreenshot("channel-games-32", STILL);
+  });
+
+  it("games on 16 rows: one-line matchups", async () => {
+    const box = board("channel-games-16", 16, [GAMES]);
+    scrollTo(box, 0);
+    await expect
+      .element(page.getByTestId("channel-games-16"))
+      .toMatchScreenshot("channel-games-16", STILL);
   });
 
   it("NEWS on 32 rows, its first page in place", async () => {
@@ -270,6 +296,37 @@ describe("ChannelView", () => {
     expect(canvases()).toEqual(before);
     expect(pixels()).not.toBe(was);
     expect(animations(box)[0]).toBe(scroll);
+  });
+
+  it("draws a logo once it's ready, in place, at the same point in its scroll", () => {
+    const withLogo = (team: typeof NFL_LIVE.home) => ({
+      ...team,
+      logo: `https://x.test/${team.id}`,
+    });
+    const game = { ...NFL_LIVE, away: withLogo(NFL_LIVE.away), home: withLogo(NFL_LIVE.home) };
+    const box = board("logo", 32, [{ ...GAMES, items: [game, NHL_LIVE, NCAAF_FINAL] }]);
+    const at = FIRST_HOLD_S * 1000;
+    scrollTo(box, at);
+    const canvases = () => [...box.querySelectorAll("canvas")];
+    const before = canvases();
+    const pixels = () => before.map((c) => c.toDataURL()).join();
+    const was = pixels();
+    const [scroll] = animations(box);
+    const red: LedImage = {
+      width: 14,
+      height: 14,
+      data: new Uint8ClampedArray(14 * 14 * 4).map((_, i) =>
+        i % 4 === 1 || i % 4 === 2 ? 0 : 255,
+      ),
+      mask: new Uint8Array(14 * 14).fill(1),
+    };
+    if (!view) throw new Error("no view");
+    view.logo = () => red;
+    view.redraw(SAMPLE_NOW);
+    expect(canvases()).toEqual(before);
+    expect(pixels()).not.toBe(was);
+    expect(animations(box)[0]).toBe(scroll);
+    expect(Number(scroll?.currentTime)).toBe(at);
   });
 
   it("resumes a slide paused half way without rewinding the channel going out", async () => {

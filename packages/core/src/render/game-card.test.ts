@@ -1,0 +1,230 @@
+import { describe, expect, it } from "vitest";
+import collegeFinalRef from "../../../../docs/design-refs/cards/matchup-college-final.png?inline";
+import finalRef from "../../../../docs/design-refs/cards/matchup-final.png?inline";
+import basketballRef from "../../../../docs/design-refs/cards/matchup-live-basketball.png?inline";
+import footballRef from "../../../../docs/design-refs/cards/matchup-live-football.png?inline";
+import hockeyRef from "../../../../docs/design-refs/cards/matchup-live-hockey.png?inline";
+import preGameRef from "../../../../docs/design-refs/cards/matchup-pre-game.png?inline";
+import inlineFinalRef from "../../../../docs/design-refs/cards/one-line-matchup-16-row-bands.png?inline";
+import inlineLiveRef from "../../../../docs/design-refs/cards/one-line-matchup-live.png?inline";
+import { Framebuffer } from "../led/framebuffer";
+import type { LedImage } from "../led/image";
+import { COLORS } from "../led/palette";
+import { measureType } from "../led/type";
+import {
+  BARE_PRE,
+  type GameItem,
+  NBA_FINAL,
+  NBA_LIVE,
+  NCAAF_FINAL,
+  NFL_FINAL,
+  NFL_LIVE,
+  NFL_PRE,
+  NHL_LIVE,
+  SAMPLE_TIME_ZONE,
+} from "../testing/games";
+import { decodePng, mismatches } from "../testing/png";
+import { LADDER as ladder, SAMPLE_NOW } from "../testing/specimens";
+import { type CardContext, gameCard, layoutCard, teamSpreads, teamWinChances } from "./cards";
+
+const ctx = (rows: 16 | 32, more: Partial<CardContext> = {}): CardContext => ({
+  rows,
+  ladder,
+  now: SAMPLE_NOW,
+  width: 256,
+  timeZone: SAMPLE_TIME_ZONE,
+  ...more,
+});
+
+/** `game` drawn alone on a board `cols` wide (the reference's width), at the left edge. */
+function drawn(game: GameItem, rows: 16 | 32, cols?: number, more: Partial<CardContext> = {}) {
+  const card = gameCard(game, ctx(rows, more));
+  const fb = new Framebuffer(cols ?? card.width, rows);
+  card.draw(fb, 0);
+  return { card, fb };
+}
+
+describe("teamSpreads", () => {
+  it("gives the favorite its own number and the other team the opposite", () => {
+    expect(teamSpreads(NFL_PRE)).toEqual({ away: "+2.5", home: "-2.5" });
+    const away = { ...NFL_PRE, line: { spread: "KC -14" } };
+    expect(teamSpreads(away)).toEqual({ away: "-14", home: "+14" });
+    const plus = { ...NFL_PRE, line: { spread: "buf +3" } };
+    expect(teamSpreads(plus)).toEqual({ away: "-3", home: "+3" });
+  });
+
+  it("is empty when the line names neither team, isn't a number, or is missing", () => {
+    const none = { away: "", home: "" };
+    for (const spread of ["NYJ -2.5", "EVEN", "BUF", "BUF -2.5 -3", "", "BUF NaN"]) {
+      expect(teamSpreads({ ...NFL_PRE, line: { spread } })).toEqual(none);
+    }
+    expect(teamSpreads({ ...NFL_PRE, line: {} })).toEqual(none);
+    const { line: _, ...noLine } = NFL_PRE;
+    expect(teamSpreads(noLine)).toEqual(none);
+  });
+});
+
+describe("teamWinChances", () => {
+  it("shows each side's chance as a whole percent; nothing out of range", () => {
+    expect(teamWinChances(NFL_PRE)).toEqual({ away: "43%", home: "57%" });
+    const odd = { winProb: { away: 1.5, home: Number.NaN, source: "kalshi" as const } };
+    expect(teamWinChances(odd)).toEqual({ away: "", home: "" });
+    expect(teamWinChances({})).toEqual({ away: "", home: "" });
+  });
+});
+
+// The design pixel references (docs/design-refs/cards/, one pixel per LED), drawn from hand-built
+// items at their own width. Skipped: the logo boxes (placeholder discs stand in for the mockup's),
+// and what the item model doesn't carry until #43: the TV network after the day (pre-game, row 14)
+// and the situation's second line on live cards (row 24).
+describe("matches the matchup pictures, LED for LED", () => {
+  const logos32: [number, number, number, number] = [3, 1, 14, 30];
+  const cases: [string, string, GameItem, number, 16 | 32, [number, number, number, number][]][] = [
+    ["pre-game", preGameRef, NFL_PRE, 133, 32, [logos32, [104, 14, 16, 6]]],
+    ["live football", footballRef, NFL_LIVE, 95, 32, [logos32, [42, 24, 52, 7]]],
+    ["live basketball", basketballRef, NBA_LIVE, 130, 32, [logos32, [42, 24, 87, 7]]],
+    ["live hockey", hockeyRef, NHL_LIVE, 110, 32, [logos32, [36, 24, 73, 7]]],
+    ["final, overtime", finalRef, NFL_FINAL, 74, 32, [logos32]],
+    ["college final", collegeFinalRef, NCAAF_FINAL, 81, 32, [logos32]],
+    [
+      "one-line final",
+      inlineFinalRef,
+      NFL_FINAL,
+      101,
+      16,
+      [
+        [3, 1, 14, 14],
+        [62, 1, 14, 14],
+      ],
+    ],
+    [
+      "one-line live",
+      inlineLiveRef,
+      NBA_LIVE,
+      121,
+      16,
+      [
+        [3, 1, 14, 14],
+        [66, 1, 14, 14],
+      ],
+    ],
+  ];
+
+  it.each(cases)("%s", async (_, ref, game, cols, rows, skip) => {
+    const { card, fb } = drawn(game, rows, cols);
+    expect(card.width).toBe(cols);
+    expect(mismatches(fb, await decodePng(ref), skip)).toEqual([]);
+  });
+});
+
+describe("game card", () => {
+  it("is laid out by kind: layoutCard gives the game card on both boards", () => {
+    for (const rows of [16, 32] as const) {
+      expect(layoutCard(NFL_LIVE, ctx(rows))?.width).toBe(gameCard(NFL_LIVE, ctx(rows)).width);
+    }
+  });
+
+  it("frames the whole matchup, full board height", () => {
+    for (const rows of [16, 32] as const) {
+      const { card, fb } = drawn(NFL_FINAL, rows);
+      const frame = [0x2c, 0x2c, 0x36];
+      for (const [x, y] of [
+        [0, 0],
+        [card.width - 1, 0],
+        [0, rows - 1],
+        [card.width - 1, rows - 1],
+      ] as const) {
+        expect(fb.get(x, y)).toEqual(frame);
+      }
+    }
+  });
+
+  it("right-aligns three-digit scores and mutes the loser, top or bottom", () => {
+    const { fb } = drawn(NBA_FINAL, 32);
+    const sw = measureType("104", ladder.big);
+    const lit = (y0: number) => {
+      const colors = new Set<string>();
+      for (let y = y0; y < y0 + 14; y++)
+        for (let x = 21; x < 21 + sw; x++) if (fb.isLit(x, y)) colors.add(String(fb.get(x, y)));
+      return [...colors];
+    };
+    expect(lit(1)).toEqual([String(COLORS.muted)]); // NYK lost
+    expect(lit(17)).toEqual([String(COLORS.text)]); // MIA won
+    // Only the winner gets the arrow, 2 LEDs after the scores.
+    const arrow = (y: number) => fb.isLit(21 + sw + 2, y);
+    expect(arrow(17 + 4)).toBe(true);
+    expect(arrow(1 + 4)).toBe(false);
+  });
+
+  it("marks no winner when the scores are level or one is missing", () => {
+    const level = { ...NFL_FINAL, home: { ...NFL_FINAL.home, score: 27 } };
+    const { score: _, ...unscored } = NFL_FINAL.home;
+    const missing = { ...NFL_FINAL, home: unscored };
+    for (const game of [level, missing]) {
+      const { fb } = drawn(game, 32);
+      const sw = measureType("27", ladder.big);
+      for (const y of [5, 21]) expect(fb.isLit(21 + sw + 2, y)).toBe(false);
+    }
+  });
+
+  it("closes up empty columns and invents nothing for a bare item", () => {
+    const { card, fb } = drawn(BARE_PRE, 32);
+    // Logos and the frame only: no record, spread, win chance, time, day or total.
+    expect(card.width).toBe(3 + 14 + 4 + 4);
+    for (let y = 1; y < 31; y++)
+      for (let x = 18; x < card.width - 1; x++) expect(fb.isLit(x, y)).toBe(false);
+    const inline = drawn(BARE_PRE, 16);
+    expect(inline.card.width).toBeGreaterThan(0);
+  });
+
+  it("caps untrusted text before measuring it", () => {
+    const long = { ...NFL_LIVE, detail: "X".repeat(500), period: "Q".repeat(500) };
+    expect(gameCard(long, ctx(32)).width).toBeLessThan(400);
+    const longScore = { ...NFL_LIVE, away: { ...NFL_LIVE.away, score: 1e20 } };
+    expect(gameCard(longScore, ctx(32)).width).toBeLessThan(120);
+  });
+
+  it("draws the logo from the lookup when it's ready, and the placeholder until then", () => {
+    const red: LedImage = {
+      width: 10,
+      height: 10,
+      data: new Uint8ClampedArray(10 * 10 * 4).map((_, i) =>
+        i % 4 === 0 || i % 4 === 3 ? 255 : 0,
+      ),
+      mask: new Uint8Array(100).fill(1),
+    };
+    const asked: unknown[][] = [];
+    const withLogo = (team: GameItem["home"]) => ({
+      ...team,
+      logo: `https://x.test/${team.id}.png`,
+    });
+    const game = { ...NFL_LIVE, away: withLogo(NFL_LIVE.away), home: withLogo(NFL_LIVE.home) };
+    const { fb } = drawn(game, 32, undefined, {
+      logo: (...args) => {
+        asked.push(args);
+        return args[1].endsWith("kc.png") ? red : null;
+      },
+    });
+    expect(asked.map(([source, url, size]) => [source, url, size])).toEqual([
+      ["sample", "https://x.test/kc.png", 14],
+      ["sample", "https://x.test/buf.png", 14],
+    ]);
+    // The outline is the team's alternate color.
+    expect(asked[0]?.[3]).toEqual([0xff, 0xb8, 0x1c]);
+    // KC's logo, centered in its box (3, 1, 14 x 14): 10 x 10 from (5, 3).
+    expect(fb.get(5, 3)).toEqual([255, 0, 0]);
+    expect(fb.isLit(4, 3)).toBe(false);
+    // BUF's isn't ready: its placeholder disc in the team's color.
+    expect(fb.isLit(10, 24)).toBe(true);
+  });
+
+  it("shows start times in the zone it's given", () => {
+    const at = (timeZone: string) => {
+      const { fb } = drawn(NFL_PRE, 32, undefined, { timeZone });
+      return fb;
+    };
+    const eastern = at("America/New_York");
+    const pacific = at("America/Los_Angeles");
+    expect(eastern.data).not.toEqual(pacific.data);
+  });
+});

@@ -1,7 +1,7 @@
 // The ticker window: plain TypeScript and Canvas, no framework. The board (board.ts) draws once
 // into canvas tiles and moves them with compositor animations in whole-LED steps, so nothing runs
 // per frame (#135): channels of cards on the 16- and 32-row boards (#63), the strip otherwise.
-import { DEFAULT_LED_STYLE, type LedRows, type LedStyle } from "@openticker/core";
+import { DEFAULT_LED_STYLE, type LedRows, type LedStyle, type LogoLookup } from "@openticker/core";
 import type { ChannelConfig, DisplayConfig, ItemsUpdate, TickerItem } from "@openticker/core/types";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -11,6 +11,7 @@ import { boardChannels } from "./channels";
 import { DEMO_CHANNELS, DEMO_ITEMS } from "./demo-items";
 import { ledRows, ledStyle, unsupported } from "./display";
 import { ItemStore } from "./item-store";
+import { LogoStore } from "./logo-store";
 import { enableWindowDrag } from "./window-drag";
 
 /** Carries a source's items from the core. Keep in step with `ITEMS_EVENT` in src-tauri/src/lib.rs. */
@@ -22,14 +23,35 @@ const DISPLAY_EVENT = "config:display";
 /** Carries the channels to play, in order. Keep in step with `CHANNELS_EVENT` in lib.rs. */
 const CHANNELS_EVENT = "config:channels";
 
-/** The spec's default board: 32 LED rows (ADR 0017). Config can change it (applyDisplay). */
-let rows: LedRows = 32;
-let style: LedStyle = DEFAULT_LED_STYLE;
-let board: Board = makeBoard(document.body, rows, style);
-
 // In the app, items and channels come from the core (below); in a plain browser (screenshots),
 // demo ones.
 const inTauri = "__TAURI_INTERNALS__" in window;
+
+/** Asks for a redraw once the logos ready in this moment are in: they tend to arrive together. */
+let redrawQueued = false;
+function redrawSoon(): void {
+  if (redrawQueued) return;
+  redrawQueued = true;
+  setTimeout(() => {
+    redrawQueued = false;
+    board.redraw();
+  }, 50);
+}
+
+/**
+ * Card logos (#188): the core fetches them from the hosts the source declares; until one is ready
+ * the card draws its placeholder. In a plain browser there's no core, so placeholders only.
+ */
+const logos = inTauri
+  ? new LogoStore((source, url) => invoke<ArrayBuffer>("logo", { source, url }), redrawSoon)
+  : undefined;
+const logo: LogoLookup | undefined =
+  logos && ((source, url, size, outline) => logos.get(source, url, size, size, outline));
+
+/** The spec's default board: 32 LED rows (ADR 0017). Config can change it (applyDisplay). */
+let rows: LedRows = 32;
+let style: LedStyle = DEFAULT_LED_STYLE;
+let board: Board = makeBoard(document.body, rows, style, logo);
 /** Items from the core, by source (filled in Tauri, below). */
 const store = new ItemStore();
 /** The channels to play, in order, as the core last sent them. */
@@ -77,7 +99,7 @@ function applyDisplay(display: DisplayConfig): void {
   if (wanted !== rows) {
     rows = wanted;
     board.dispose();
-    board = makeBoard(document.body, rows, style);
+    board = makeBoard(document.body, rows, style, logo);
     applyPause();
   }
   board.speed = display.speed;
