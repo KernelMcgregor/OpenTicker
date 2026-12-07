@@ -503,7 +503,7 @@ export class ChannelView {
    * the same label): only the tiles whose LEDs changed.
    */
   private repaint(slot: Slot, before: Framebuffer): void {
-    const style = slot.grid ? { ...this.style, unlit: 0 } : this.style;
+    const style = this.slotStyle(slot);
     const { fb } = slot.laid.program.tape;
     paintTiles(tapeTiles(slot), fb, this.compositor, style, before);
     this.paintPulses(slot, style);
@@ -536,7 +536,7 @@ export class ChannelView {
     if (boxes.length === 0 || reduceMotion() || this.paused) return;
     // A flash still up shows the value before this one: it goes.
     this.stopFlashes(slot);
-    const style = slot.grid ? { ...this.style, unlit: 0 } : this.style;
+    const style = this.slotStyle(slot);
     const { keyframes, options } = valueFlash();
     for (const box of boxes) {
       const canvas = this.overlay(slot, box, style, (c) =>
@@ -594,9 +594,14 @@ export class ChannelView {
     for (const slot of [this.current, this.incoming]) {
       if (!slot) continue;
       if (reduceMotion()) this.stopFlashes(slot);
-      this.paintPulses(slot, slot.grid ? { ...this.style, unlit: 0 } : this.style);
+      this.paintPulses(slot, this.slotStyle(slot));
     }
   };
+
+  /** The style `slot`'s tape is painted in: lit LEDs only over a still grid for pages. */
+  private slotStyle(slot: Slot): LedStyle {
+    return slot.grid ? { ...this.style, unlit: 0 } : this.style;
+  }
 
   /** Pulses `slot`'s dots that aren't pulsing yet: from when its channel starts to play. */
   private startPulses(slot: Slot): void {

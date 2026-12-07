@@ -370,7 +370,7 @@ describe("normalize", () => {
     expect(g.overtime).toBeUndefined();
   });
 
-  it("draws like the live baseball card: its situation is MLB_LIVE's (#263)", () => {
+  it("gives the live baseball card's situation: MLB_LIVE's fields, no outs line (#263)", () => {
     // `MLB_LIVE` in packages/core/src/testing/games.ts matches `matchup-live-baseball.png` LED for
     // LED (game-card.test.ts); these are its situation fields, from the same inning edited in.
     const g = game(

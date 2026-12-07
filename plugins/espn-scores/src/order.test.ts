@@ -37,7 +37,15 @@ describe("myTeams", () => {
     ]);
     // A league that isn't an ESPN league id, or an empty part: dropped.
     expect(
-      myTeams(["nfl:", ":mia", "n f l:mia", "nfl:mia:x", "nfl-:mia", "nfl:TOOLONGX"]).size,
+      myTeams([
+        "nfl:",
+        ":mia",
+        "n f l:mia",
+        "nfl:mia:x",
+        "nfl-:mia",
+        "nfl:TOOLONGX",
+        `${"a".repeat(41)}:mia`,
+      ]).size,
     ).toBe(0);
   });
 });

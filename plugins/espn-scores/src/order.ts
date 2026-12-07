@@ -7,6 +7,8 @@ export const MAX_MY_TEAMS = 50;
 
 /** A followed team: an abbreviation, optionally scoped to an ESPN league id (`nfl:mia`). */
 const TEAM = /^(?:([a-z0-9]+(?:[.-][a-z0-9]+)*):)?([a-z0-9]{1,6})$/i;
+/** The longest league id (plugin.json's `leagues[].id`). */
+const MAX_LEAGUE = 40;
 
 /** The key a team is followed under: `ABBR` in every league, `league:ABBR` in one (#265). */
 const key = (abbreviation: string, league?: string) =>
@@ -23,7 +25,7 @@ export function myTeams(value: unknown): ReadonlySet<string> {
   const keys = new Set<string>();
   for (const team of list) {
     const match = typeof team === "string" ? TEAM.exec(team) : null;
-    if (match) keys.add(key(match[2] as string, match[1]));
+    if (match && (match[1]?.length ?? 0) <= MAX_LEAGUE) keys.add(key(match[2] as string, match[1]));
   }
   return keys;
 }
