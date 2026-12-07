@@ -13,6 +13,7 @@ import {
   NFL_LIVE_MIA_DAL,
   NHL_LIVE,
 } from "../testing/games";
+import { AAPL, MSFT_DOWN, type QuoteItem, SAMPLE_COINS, SAMPLE_STOCKS } from "../testing/quotes";
 import { LADDER, SAMPLE_CLOCKS, SAMPLE_HEADLINES, SAMPLE_NOW } from "../testing/specimens";
 import type { TickerItem } from "../types";
 import { newsPage, pageHold } from "./cards";
@@ -20,6 +21,7 @@ import {
   type Channel,
   FADE_S,
   FIRST_HOLD_S,
+  FLASH_S,
   PULSE_LEVELS,
   PULSE_S,
   SHORT_HOLD_S,
@@ -68,6 +70,25 @@ const NFL: Channel = {
   color: [255, 70, 60],
   items: [NFL_FINAL, NFL_LIVE_MIA_DAL, NFL_FINAL_NYG_PHI],
 };
+const STOCKS: Channel = {
+  key: "stocks",
+  label: "STOCKS",
+  short: "MKT",
+  color: COLORS.up,
+  items: SAMPLE_STOCKS,
+};
+const CRYPTO: Channel = {
+  key: "crypto",
+  label: "CRYPTO",
+  short: "CRY",
+  color: [247, 147, 26],
+  items: SAMPLE_COINS,
+};
+/** STOCKS with one quote replaced by `quote` (matched by id). */
+const moved = (quote: QuoteItem): Channel => ({
+  ...STOCKS,
+  items: STOCKS.items.map((item) => (item.id === quote.id ? quote : item)),
+});
 const EMPTY: Channel = {
   key: "weather",
   label: "WEATHER",
@@ -131,6 +152,11 @@ function pulsesOf(box: HTMLElement): Animation[] {
   return animations(box).filter(
     (a) => a.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY,
   );
+}
+
+/** The changed values' flashes: the animations `FLASH_S` long. */
+function flashesOf(box: HTMLElement): Animation[] {
+  return animations(box).filter((a) => a.effect?.getComputedTiming().duration === FLASH_S * 1000);
 }
 
 /** The change of channel, if one is running (the ended scroll stays until it's over). */
@@ -255,6 +281,32 @@ describe("ChannelView goldens", () => {
     await expect.element(page.getByTestId(name)).toMatchScreenshot(name, STILL);
   });
 
+  it.each([
+    ["stocks", 32, STOCKS],
+    ["stocks", 16, STOCKS],
+    ["crypto", 32, CRYPTO],
+    ["crypto", 16, CRYPTO],
+  ] as const)("%s on %i rows: quote cards from the left", async (key, rows, channel) => {
+    const name = `channel-${key}-${rows}`;
+    const box = board(name, rows, [channel]);
+    scrollTo(box, 0);
+    await expect.element(page.getByTestId(name)).toMatchScreenshot(name, STILL);
+  });
+
+  it.each([32, 16] as const)("stocks on %i rows, a moved price mid-flash", async (rows) => {
+    const name = `channel-stocks-${rows}-flash`;
+    const box = board(name, rows, [STOCKS]);
+    view?.setPaused(false);
+    // AAPL, the first card, so the flash is on screen.
+    view?.setChannels([moved({ ...AAPL, price: 233.18 })], SAMPLE_NOW);
+    for (const animation of animations(box)) animation.pause();
+    scrollTo(box, 0);
+    const [flash] = flashesOf(box);
+    if (!flash) throw new Error("no flash");
+    flash.currentTime = (FLASH_S * 1000) / 2;
+    await expect.element(page.getByTestId(name)).toMatchScreenshot(name, STILL);
+  });
+
   it("a stale card: half brightness and the 2x2 mark", async () => {
     const stale = new Set<TickerItem>([SAMPLE_CLOCKS[1] as TickerItem]);
     const box = board("channel-times-32-stale", 32, [{ ...TIMES, stale }]);
@@ -327,6 +379,122 @@ describe("ChannelView: the live dot pulses (#239)", () => {
     const slide = await endChannel(box);
     slide.finish();
     await expect.poll(() => pulses.map((p) => p.playState)).toEqual(["idle", "idle"]);
+    expect(overlays(box)).toEqual([]);
+  });
+});
+
+describe("ChannelView: a moved price flashes", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const overlays = (box: HTMLElement) =>
+    [...box.querySelectorAll("canvas")].filter((c) => c.style.position === "absolute");
+  const tiles = (box: HTMLElement) =>
+    [...box.querySelectorAll("canvas")].filter((c) => !c.style.position);
+
+  /** A playing STOCKS board on 32 rows. */
+  function playing(name: string): HTMLElement {
+    const box = board(name, 32, [STOCKS]);
+    view?.setPaused(false);
+    return box;
+  }
+
+  it("lays one canvas over just the price that moved, on whole LEDs, then takes it off", async () => {
+    const box = playing("flash");
+    // MSFT, the third card: `$426.19` becomes `$425.07`, the same width, so nothing moves.
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);
+    const [canvas, ...more] = overlays(box);
+    expect(more).toEqual([]);
+    if (!canvas) throw new Error("no flash");
+    // The price: Big, 14 rows from row 17, at 4 CSS px per LED.
+    expect([canvas.style.top, canvas.style.height]).toEqual(["68px", "56px"]);
+    expect(Number.parseFloat(canvas.style.left) % 4).toBe(0);
+    expect(Number.parseFloat(canvas.style.width) % 4).toBe(0);
+    expect(canvas.parentElement?.style.display).toBe("flex");
+    const [flash] = flashesOf(box);
+    expect(flash?.effect?.getComputedTiming().iterations).toBe(1);
+    flash?.finish();
+    await expect.poll(() => overlays(box)).toEqual([]);
+  });
+
+  it("repaints only the tiles the price is on, keeps the scroll, and draws the flash once", () => {
+    // Wide enough for more than one tile.
+    const box = board("flash-scroll", 32, [
+      { ...STOCKS, items: [...SAMPLE_STOCKS, ...SAMPLE_COINS] },
+    ]);
+    view?.setPaused(false);
+    const [scroll] = animations(box);
+    if (!scroll) throw new Error("no scroll");
+    scroll.currentTime = 2_000;
+    const before = tiles(box);
+    expect(before.length).toBeGreaterThan(1);
+    const draw = vi.spyOn(Compositor.prototype, "draw");
+    const items = [...SAMPLE_STOCKS, ...SAMPLE_COINS].map((item) =>
+      item.id === MSFT_DOWN.id ? { ...MSFT_DOWN, price: 425.07 } : item,
+    );
+    view?.setChannels([{ ...STOCKS, items }], SAMPLE_NOW);
+    expect(tiles(box)).toEqual(before);
+    expect(animations(box)[0]).toBe(scroll);
+    expect(flashesOf(box)).toHaveLength(1);
+    // MSFT's price lies in the first tile: that tile and the flash's canvas. Painting it all
+    // again would be the label, every tile and the flash.
+    expect(draw).toHaveBeenCalledTimes(2);
+  });
+
+  it("flashes a price that changed width too, after laying the channel out again", () => {
+    const box = playing("flash-wider");
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 1_426.19 })], SAMPLE_NOW);
+    expect(flashesOf(box)).toHaveLength(1);
+    expect(overlays(box)).toHaveLength(1);
+  });
+
+  it("doesn't flash what didn't change, or a quote new to the channel", () => {
+    const box = playing("flash-none");
+    view?.setChannels([{ ...STOCKS, items: [...STOCKS.items] }], SAMPLE_NOW);
+    const added = { ...MSFT_DOWN, id: "quote:NEW", price: 1 };
+    view?.setChannels([{ ...STOCKS, items: [...STOCKS.items, added] }], SAMPLE_NOW);
+    expect(flashesOf(box)).toEqual([]);
+    expect(overlays(box)).toEqual([]);
+  });
+
+  it("replaces a flash still up when the price moves again", () => {
+    const box = playing("flash-again");
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 424.5 })], SAMPLE_NOW);
+    expect(overlays(box)).toHaveLength(1);
+    expect(flashesOf(box).filter((a) => a.playState !== "idle")).toHaveLength(1);
+  });
+
+  it("ends a flash when the board pauses", () => {
+    const box = playing("flash-pause");
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);
+    view?.setPaused(true);
+    expect(overlays(box)).toEqual([]);
+  });
+
+  it("doesn't flash on a paused board", () => {
+    const box = board("flash-paused", 32, [STOCKS]);
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);
+    expect(flashesOf(box)).toEqual([]);
+  });
+
+  it("doesn't flash with reduced motion", () => {
+    const real = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+      query.includes("reduced-motion") ? ({ matches: true } as MediaQueryList) : real(query),
+    );
+    const box = playing("flash-still");
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);
+    expect(flashesOf(box)).toEqual([]);
+    expect(overlays(box)).toEqual([]);
+  });
+
+  it("takes a flash off with its channel", async () => {
+    const box = playing("flash-leave");
+    view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);
+    const [flash] = flashesOf(box);
+    view?.dispose();
+    view = undefined;
+    expect(flash?.playState).toBe("idle");
     expect(overlays(box)).toEqual([]);
   });
 });

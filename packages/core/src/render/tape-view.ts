@@ -256,21 +256,34 @@ export function tileCanvases(cols: number, rows: number, g: TapeGeometry): HTMLC
   });
 }
 
-/** Draws `board` into the tiles from {@link tileCanvases}: on layout and changes, never per frame. */
+/**
+ * Draws `board` into the tiles from {@link tileCanvases}: on layout and changes, never per frame.
+ * Given the board the tiles show now (`before`, the same size), only tiles whose LEDs changed are
+ * drawn again: a moved price repaints its tile, not the whole tape.
+ */
 export function paintTiles(
   canvases: readonly HTMLCanvasElement[],
   board: Framebuffer,
   compositor: Compositor,
   style: LedStyle,
+  before?: Framebuffer,
 ): void {
+  const same = before?.cols === board.cols && before.rows === board.rows ? before : undefined;
   for (const canvas of canvases) {
     const start = Number(canvas.dataset.start);
     const cols = Math.round(canvas.width / (canvas.height / board.rows));
     const tile = new Framebuffer(cols, board.rows);
+    let changed = same === undefined;
     for (let row = 0; row < board.rows; row++) {
       const from = (row * board.cols + start) * 3;
-      tile.data.set(board.data.subarray(from, from + cols * 3), row * cols * 3);
+      const leds = board.data.subarray(from, from + cols * 3);
+      if (!changed && same) {
+        const was = same.data.subarray(from, from + cols * 3);
+        changed = leds.some((v, i) => v !== was[i]);
+      }
+      tile.data.set(leds, row * cols * 3);
     }
+    if (!changed) continue;
     const ctx = canvas.getContext("2d");
     if (ctx) compositor.draw(ctx, tile, style, canvas.width, canvas.height);
   }

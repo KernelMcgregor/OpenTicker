@@ -196,6 +196,9 @@ pub struct QuoteItem {
     /// Position in the user's watchlist, for ordering.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rank: Option<u32>,
+    /// A coin: its card shows the name and `24H` instead of a rank (`docs/design.md`, Crypto).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crypto: Option<bool>,
 }
 
 /// A news headline. Untrusted text: render it as text only.
@@ -571,6 +574,7 @@ mod tests {
                 market_cap: None,
                 logo: None,
                 rank: None,
+                crypto: None,
             })),
             with(
                 json!({ "kind": "quote", "symbol": "AAPL", "price": 231.5, "change": -1.25,
@@ -588,11 +592,31 @@ mod tests {
                 market_cap: Some(3_500_000_000_000.0),
                 logo: Some("aapl".into()),
                 rank: Some(1),
+                crypto: None,
             })),
             with(
                 json!({ "kind": "quote", "symbol": "AAPL", "price": 231.5, "change": -1.25,
                          "changePct": -0.54, "marketState": "open", "name": "Apple Inc.",
                          "marketCap": 3_500_000_000_000.0, "logo": "aapl", "rank": 1 }),
+            ),
+        );
+        assert_json(
+            &item(ItemContent::Quote(QuoteItem {
+                symbol: "BTC".into(),
+                price: 97_412.0,
+                change: 2_292.5,
+                change_pct: 2.41,
+                market_state: "open".into(),
+                name: Some("Bitcoin".into()),
+                market_cap: None,
+                logo: None,
+                rank: None,
+                crypto: Some(true),
+            })),
+            with(
+                json!({ "kind": "quote", "symbol": "BTC", "price": 97_412.0, "change": 2_292.5,
+                         "changePct": 2.41, "marketState": "open", "name": "Bitcoin",
+                         "crypto": true }),
             ),
         );
         assert_json(

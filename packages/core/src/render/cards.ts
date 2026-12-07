@@ -1,15 +1,22 @@
 // Card layout (docs/design.md, Cards and News pages): one layout function per item kind, never per
 // source (ADR 0004). Each returns a card's width and a way to draw it, so a channel can measure a
 // row of cards before drawing any. Cards draw on whole LEDs with the type ladder and palette; the
-// positions are the mockup's (`clockCard()`, `newsPage()`, `matchup()`, `inlineGame()` and
-// `inlineItem()` in board-mockup.html).
+// positions are the mockup's (`clockCard()`, `newsPage()`, `matchup()`, `inlineGame()`,
+// `stockCard()`, `compact()` and `inlineItem()` in board-mockup.html).
 import type { Framebuffer, Rgb } from "../led/framebuffer";
 import { drawImage, type LedImage } from "../led/image";
 import { CATEGORY_COLORS, COLORS, parseHex } from "../led/palette";
-import { drawBadge, type PlaceholderFonts } from "../led/placeholder";
-import { BASES, drawSprite, type Sprite, sprite } from "../led/sprites";
+import { drawBadge, drawTile, type PlaceholderFonts } from "../led/placeholder";
+import { ARROWS, BASES, drawSprite, type Sprite, sprite } from "../led/sprites";
 import { drawText, measureText } from "../led/text";
-import { drawType, measureType, type Type, type TypeLadder } from "../led/type";
+import {
+  drawPrice,
+  drawType,
+  measurePrice,
+  measureType,
+  type Type,
+  type TypeLadder,
+} from "../led/type";
 import type { HeadlineCategory, Team, TickerItem } from "../types";
 
 /** The boards cards are laid out for: the standard board and the compact one-line board. */
@@ -57,6 +64,12 @@ export interface Card {
    * paints them at full brightness; the view on screen pulses them without drawing the card again.
    */
   readonly pulses?: readonly Pulse[];
+  /**
+   * Values that flash when they change (a quote's price; docs/design.md, Color meaning): where
+   * each sits and what it shows. The view on screen compares `value` with the card it replaces and
+   * flashes the box of each one that changed, without laying the card out again.
+   */
+  readonly flashes?: readonly Flash[];
 }
 
 /** A rectangle of LEDs on a card. */
@@ -65,6 +78,11 @@ export interface Pulse {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+/** A value on a card that flashes when it changes: its box, and the text drawn there. */
+export interface Flash extends Pulse {
+  readonly value: string;
 }
 
 type Kind = TickerItem["kind"];
@@ -814,13 +832,232 @@ function inlineGameCard(item: Game, ctx: CardContext): Card {
 export const gameCard: CardLayout<"game"> = (item, ctx) =>
   ctx.rows === 16 ? inlineGameCard(item, ctx) : matchupCard(item, ctx);
 
+// ---------- quote ----------
+
+type Quote = ItemOf<"quote">;
+
+const { up: GREEN_UP } = COLORS;
+/** A quote's logo box on the standard board (docs/design.md, Logos). */
+const QUOTE_LOGO = 24;
+/** The rank box: 12 x 15 for one digit, wider for two. */
+const RANK_BOX = { width: 12, height: 15 } as const;
+/** The longest symbol and coin name drawn (source text, capped). */
+const MAX_SYMBOL = 8;
+const MAX_NAME = 12;
+/** The longest price, market cap and change drawn: no real quote needs more. A number longer
+ * than this is left out (`$--` for a price), never cut: a cut number reads as a wrong one. */
+const MAX_PRICE = 12;
+const MAX_CAP = 7;
+const MAX_CHANGE = 8;
+
+/** Number formats by decimals, built once: prices are set on every update. */
+const numberFormats = new Map<number, Intl.NumberFormat>();
+function grouped(value: number, decimals: number): string {
+  let f = numberFormats.get(decimals);
+  if (!f) {
+    f = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    numberFormats.set(decimals, f);
+  }
+  return f.format(value);
+}
+
+/**
+ * A price as the board sets it: `$232.63`, `$3,618.20`; whole dollars from $10,000 (`$97,412`);
+ * four places under $1 (`$0.4127`). `$--` for a price that isn't a number or is below zero.
+ */
+export function quotePrice(price: number): string {
+  if (!Number.isFinite(price) || price < 0) return "$--";
+  const decimals = price >= 10_000 ? 0 : price >= 1 ? 2 : 4;
+  const text = `$${grouped(price, decimals)}`;
+  return text.length <= MAX_PRICE ? text : "$--";
+}
+
+const CAP_UNITS = [
+  [1e12, "T"],
+  [1e9, "B"],
+  [1e6, "M"],
+  [1e3, "K"],
+] as const;
+
+/** A market cap in three figures, `$3.61T`, `$812B`, `$45.2B`; empty when there's none. */
+export function marketCapText(marketCap: number | undefined): string {
+  if (marketCap === undefined || !Number.isFinite(marketCap) || marketCap <= 0) return "";
+  const three = (n: number) => n.toFixed(n >= 99.95 ? 0 : n >= 9.995 ? 1 : 2);
+  // A cap that rounds up to the next unit takes it: `$1.00T`, never `$1000B`.
+  const unit = CAP_UNITS.find(([size]) => marketCap >= size * 0.9995);
+  if (!unit) return `$${Math.round(marketCap)}`;
+  const text = `$${three(marketCap / unit[0])}${unit[1]}`;
+  return text.length <= MAX_CAP ? text : "";
+}
+
+/**
+ * The change in percent without its sign, `1.73%`, and which way it went. A move that rounds to
+ * nothing is `flat`: no arrow. Empty for a change that isn't a number.
+ */
+export function changeText(changePct: number): { text: string; way: "up" | "down" | "flat" } {
+  if (!Number.isFinite(changePct)) return { text: "", way: "flat" };
+  const text = `${Math.abs(changePct).toFixed(2)}%`;
+  if (text.length > MAX_CHANGE) return { text: "", way: "flat" };
+  const way = text === "0.00%" ? "flat" : changePct > 0 ? "up" : "down";
+  return { text, way };
+}
+
+/** The rank in the box: a watchlist position from 1 to 99, else none. */
+function rankText(item: Quote): string {
+  const { rank } = item;
+  if (item.crypto === true || rank === undefined) return "";
+  return Number.isInteger(rank) && rank > 0 && rank < 100 ? String(rank) : "";
+}
+
+/**
+ * A quote's logo in its `size`-square box: a logo URL's art, centered, else the lettermark tile.
+ * Only http(s) URLs are asked for; a logo key (`aapl`) gets the tile until keys map to URLs (#216).
+ */
+function quoteLogo(item: Quote, ctx: CardContext, size: number, dx: number, dy: number): Paint {
+  const url = item.logo && /^https?:\/\//i.test(item.logo) ? item.logo : undefined;
+  const fonts = placeholderFonts(ctx.ladder);
+  const symbol = cap(item.symbol, MAX_SYMBOL);
+  return (fb, x, y) => {
+    const image = url ? ctx.logo?.(item.source, url, size) : null;
+    if (image) {
+      const ox = Math.floor((size - image.width) / 2);
+      const oy = Math.floor((size - image.height) / 2);
+      drawImage(fb, x + dx + ox, y + dy + oy, image);
+    } else {
+      drawTile(fb, x + dx, y + dy, size, { symbol }, fonts);
+    }
+  };
+}
+
+/** The change arrow at (`dx`, `dy`), in its sprite's green or red. */
+const arrow =
+  (way: "up" | "down", dx: number, dy: number): Paint =>
+  (fb, x, y) =>
+    drawSprite(fb, x + dx, y + dy, ARROWS[way]);
+
+const wayColor = (way: "up" | "down" | "flat") =>
+  way === "up" ? GREEN_UP : way === "down" ? RED : DIM;
+
+/**
+ * The 32-row stock card (`stockCard()` in the mockup): the rank box (rows 9 to 23) when the item
+ * has a rank, the 24x24 logo (row 4), then `$SYMBOL` in Title white with the market cap in Body
+ * yellow (row 1), the arrow and change in Body green / red (row 10), and the price at row 17 in Big
+ * cyan with its small `$`. A coin (`crypto`) has no rank box, its name in Small muted after the
+ * symbol, and `24H` after the change. Nothing the item lacks is made up: no cap leaves its space
+ * empty; no move draws no arrow.
+ */
+function stockCard(item: Quote, ctx: CardContext): Card {
+  const { ladder } = ctx;
+  const paints: Paint[] = [];
+  let p = PAD;
+  const rank = rankText(item);
+  if (rank) {
+    const w = Math.max(RANK_BOX.width, measureType(rank, ladder.title) + 5);
+    const at = p;
+    paints.push(
+      (fb, x, y) => {
+        fb.fillRect(x + at, y + 9, w, 1, WHITE);
+        fb.fillRect(x + at, y + 9 + RANK_BOX.height - 1, w, 1, WHITE);
+        fb.fillRect(x + at, y + 9, 1, RANK_BOX.height, WHITE);
+        fb.fillRect(x + at + w - 1, y + 9, 1, RANK_BOX.height, WHITE);
+      },
+      text(at + 3, 12, rank, ladder.title, WHITE),
+    );
+    p += w + 4;
+  }
+  paints.push(quoteLogo(item, ctx, QUOTE_LOGO, p, 4));
+  p += QUOTE_LOGO + 4;
+
+  const symbol = `$${cap(item.symbol, MAX_SYMBOL).toUpperCase()}`;
+  paints.push(text(p, 1, symbol, ladder.title, WHITE));
+  let top = measureType(symbol, ladder.title);
+  const marketCap = marketCapText(item.marketCap);
+  if (marketCap) {
+    paints.push(text(p + top + 4, 3, marketCap, ladder.body, YELLOW));
+    top += 4 + measureType(marketCap, ladder.body);
+  }
+  const crypto = item.crypto === true;
+  const name = crypto ? cap(item.name ?? "", MAX_NAME).toUpperCase() : "";
+  if (name) {
+    paints.push(text(p + top + 4, 4, name, ladder.small, DIM));
+    top += 4 + measureType(name, ladder.small);
+  }
+
+  const change = changeText(item.changePct);
+  let middle = 0;
+  if (change.way !== "flat") {
+    paints.push(arrow(change.way, p, 12));
+    middle = 7;
+  }
+  paints.push(text(p + middle, 10, change.text, ladder.body, wayColor(change.way)));
+  middle += measureType(change.text, ladder.body);
+  if (crypto && change.text) {
+    paints.push(text(p + middle + 3, 11, "24H", ladder.small, DIM));
+    middle += 3 + measureType("24H", ladder.small);
+  }
+
+  const price = quotePrice(item.price);
+  const at = p;
+  paints.push((fb, x, y) => {
+    drawPrice(fb, x + at, y + 17, price, ladder, CYAN);
+  });
+  const priceW = measurePrice(price, ladder);
+  const flash: Flash = { x: p, y: 17, width: priceW, height: ladder.big.rows, value: price };
+  return {
+    ...card(p + Math.max(top, middle, priceW) + PAD, paints),
+    flashes: [flash],
+  };
+}
+
+/**
+ * The one-line quote for the 16-row board (`inlineItem()` in the mockup): the 14x14 logo, the
+ * symbol in Title, the price in plain 6x10 cyan, then the arrow and the change in Body green / red.
+ * Coins the same: there's no room for the name.
+ */
+function inlineQuoteCard(item: Quote, ctx: CardContext): Card {
+  const { ladder } = ctx;
+  // The mockup sets the price in 6x10 without the bold, so the symbol leads.
+  const plain: Type = { ...ladder.title, style: {} };
+  const paints: Paint[] = [quoteLogo(item, ctx, LOGO, PAD, 1)];
+  let p = PAD + LOGO + 3;
+  const put = (s: string, type: Type, color: Rgb, dy: number) => {
+    paints.push(text(p, dy, s, type, color));
+    const w = measureType(s, type);
+    p += w + INLINE_GAP;
+    return w;
+  };
+  put(cap(item.symbol, MAX_SYMBOL).toUpperCase(), ladder.title, WHITE, 3);
+  const price = quotePrice(item.price);
+  const at = p;
+  const priceW = put(price, plain, CYAN, 3);
+  const change = changeText(item.changePct);
+  if (change.way !== "flat") {
+    paints.push(arrow(change.way, p, 6));
+    p += 7;
+  }
+  // No change to show: the card ends after the price.
+  if (change.text) put(change.text, ladder.body, wayColor(change.way), 4);
+  return {
+    ...card(p + PAD, paints),
+    flashes: [{ x: at, y: 3, width: priceW, height: plain.rows, value: price }],
+  };
+}
+
+/** A stock, index or coin (docs/design.md, Stock and Crypto). */
+export const quoteCard: CardLayout<"quote"> = (item, ctx) =>
+  ctx.rows === 16 ? inlineQuoteCard(item, ctx) : stockCard(item, ctx);
+
 // ---------- dispatch ----------
 
-/** The layout for each kind that has a card so far; the quote card (#52) comes next. */
+/** The layout for each kind that has a card so far. */
 const LAYOUTS: { readonly [K in Kind]?: CardLayout<K> } = {
   clock: clockCard,
   headline: headlineCard,
   game: gameCard,
+  quote: quoteCard,
 };
 
 /**

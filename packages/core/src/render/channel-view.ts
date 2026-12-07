@@ -1,21 +1,24 @@
 import { type Compositor, DEFAULT_LED_STYLE, type LedStyle } from "../led/compositor";
-import { Framebuffer } from "../led/framebuffer";
+import { Framebuffer, type Rgb } from "../led/framebuffer";
 import type { TypeLadder } from "../led/type";
 import type { TickerItem } from "../types";
-import type { CardRows, LogoLookup } from "./cards";
+import type { CardRows, LogoLookup, Pulse } from "./cards";
 import {
   type Channel,
   type ChannelProgram,
   CONTENT_GAP,
+  changedFlashes,
   channelPages,
   channelProgram,
   channelScroll,
   channelSlide,
   drawSideLabel,
+  FLASH_COLOR,
   livePulse,
   PULSE_LOW,
   scrollTravel,
   sideWidth,
+  valueFlash,
 } from "./channel";
 import {
   paintTiles,
@@ -49,6 +52,8 @@ interface Slot {
   scroll: Animation | undefined;
   /** One small canvas over each pulsing dot on the tape (#239). */
   pulses: HTMLCanvasElement[];
+  /** One small canvas over each value flashing now, removed when its flash ends. */
+  flashes: HTMLCanvasElement[];
 }
 
 /**
@@ -59,7 +64,8 @@ interface Slot {
  * a tape once, when its items change or its clocks turn, and painted into canvas tiles; every
  * move is a Web Animation in whole-LED steps, so no JavaScript runs per frame (like `TapeView`,
  * #135). A live dot pulses the same way: a canvas the size of the dot over it, whose opacity is
- * animated; the tape is never drawn again for it. Empty channels are skipped.
+ * animated; the tape is never drawn again for it. A value that changed (a price) flashes the same
+ * way: a canvas over just that value, shown briefly. Empty channels are skipped.
  */
 export class ChannelView {
   /** The whole LEDs that fit the window; it clips the board, so no partial LED shows. */
@@ -182,6 +188,8 @@ export class ChannelView {
       if (paused) animation?.pause();
       else animation?.play();
     }
+    // A paused board shows values as drawn: no flash held white.
+    if (paused) for (const slot of [this.current, this.incoming]) if (slot) this.stopFlashes(slot);
     // A paused board stands still, live dots too.
     for (const animation of this.pulseAnimations(this.current)) {
       if (paused) animation.pause();
@@ -229,10 +237,14 @@ export class ChannelView {
       return;
     }
     if (laid === slot.laid && !force) return;
+    const changed = changedFlashes(slot.laid.program.tape, laid.program.tape);
     if (!force && this.sameSize(laid, slot.laid)) {
-      // A clock turned and nothing moved: repaint the tiles, keep the scroll.
+      // A clock turned or a price moved and nothing else did: repaint the tiles that changed,
+      // keep the scroll.
+      const before = slot.laid.program.tape.fb;
       slot.laid = laid;
-      this.paint(slot);
+      this.repaint(slot, before);
+      this.flash(slot, changed);
       return;
     }
     const at = Number(slot.scroll?.currentTime ?? 0);
@@ -240,6 +252,7 @@ export class ChannelView {
     this.drop(slot);
     this.current = this.mount(laid, 0);
     this.play(this.current, at);
+    this.flash(this.current, changed);
   }
 
   /** Starts `slot`'s scroll or pages `atMs` in; when they end, the next channel slides up. */
@@ -454,7 +467,7 @@ export class ChannelView {
     clip.append(tape);
     el.append(label, clip);
     this.stage.append(el);
-    const slot: Slot = { laid, el, tape, grid, scroll: undefined, pulses: [] };
+    const slot: Slot = { laid, el, tape, grid, scroll: undefined, pulses: [], flashes: [] };
     this.paint(slot);
     return slot;
   }
@@ -465,10 +478,10 @@ export class ChannelView {
     const label = new Framebuffer(sideWidth(this.rows) + CONTENT_GAP, this.rows);
     drawSideLabel(label, 0, slot.laid.channel, this.rows, this.ladder);
     paintTiles([...labelTiles], label, this.compositor, this.style);
-    const tapeTiles = [...slot.tape.querySelectorAll("canvas")];
+    const tiles = tapeTiles(slot);
     const { fb } = slot.laid.program.tape;
     if (!slot.grid) {
-      paintTiles(tapeTiles, fb, this.compositor, this.style);
+      paintTiles(tiles, fb, this.compositor, this.style);
       this.paintPulses(slot, this.style);
       return;
     }
@@ -476,8 +489,19 @@ export class ChannelView {
     const gridTiles = [...slot.grid.querySelectorAll("canvas")];
     paintTiles(gridTiles, new Framebuffer(slot.laid.width, this.rows), this.compositor, this.style);
     const lit = { ...this.style, unlit: 0 };
-    paintTiles(tapeTiles, fb, this.compositor, lit);
+    paintTiles(tiles, fb, this.compositor, lit);
     this.paintPulses(slot, lit);
+  }
+
+  /**
+   * Draws a slot's new tape into its tiles over `before`, the tape they show (the same size, and
+   * the same label): only the tiles whose LEDs changed.
+   */
+  private repaint(slot: Slot, before: Framebuffer): void {
+    const style = slot.grid ? { ...this.style, unlit: 0 } : this.style;
+    const { fb } = slot.laid.program.tape;
+    paintTiles(tapeTiles(slot), fb, this.compositor, style, before);
+    this.paintPulses(slot, style);
   }
 
   /**
@@ -489,36 +513,71 @@ export class ChannelView {
     for (const canvas of slot.pulses) this.removePulse(canvas);
     slot.pulses = [];
     if (reduceMotion()) return;
-    const { g } = this;
-    const { fb, pulses } = slot.laid.program.tape;
-    const pitch = renderPitch(fb.cols, this.rows, g.devPitch);
-    for (const p of pulses) {
-      const low = new Framebuffer(p.width, p.height);
-      for (let j = 0; j < p.height; j++)
-        for (let i = 0; i < p.width; i++) {
-          const [r, gr, b] = fb.get(p.x + i, p.y + j) ?? [0, 0, 0];
-          const dim = (v: number) => Math.round(v * PULSE_LOW);
-          low.set(i, j, [dim(r), dim(gr), dim(b)]);
-        }
-      const canvas = document.createElement("canvas");
-      canvas.width = p.width * pitch;
-      canvas.height = p.height * pitch;
-      Object.assign(canvas.style, {
-        position: "absolute",
-        left: `${p.x * g.stepCss}px`,
-        top: `${p.y * g.stepCss}px`,
-        width: `${p.width * g.stepCss}px`,
-        height: `${p.height * g.stepCss}px`,
-        opacity: "0",
-        pointerEvents: "none",
-        willChange: "opacity",
-      });
-      const ctx = canvas.getContext("2d");
-      if (ctx) this.compositor.draw(ctx, low, style, canvas.width, canvas.height);
-      slot.tape.append(canvas);
+    const dim = (v: number) => Math.round(v * PULSE_LOW);
+    for (const p of slot.laid.program.tape.pulses) {
+      const canvas = this.overlay(slot, p, style, ([r, g, b]) => [dim(r), dim(g), dim(b)]);
+      canvas.style.opacity = "0";
       slot.pulses.push(canvas);
     }
     if (slot.scroll) this.startPulses(slot);
+  }
+
+  /**
+   * Flashes each of `boxes` on `slot`'s tape (docs/design.md, Color meaning): a canvas over just
+   * that value with its lit LEDs in `FLASH_COLOR`, shown for `FLASH_S` and then removed. The tape
+   * isn't drawn again. None with reduced motion, or on a paused board; pausing ends one.
+   */
+  private flash(slot: Slot, boxes: readonly Pulse[]): void {
+    if (boxes.length === 0 || reduceMotion() || this.paused) return;
+    // A flash still up shows the value before this one: it goes.
+    this.stopFlashes(slot);
+    const style = slot.grid ? { ...this.style, unlit: 0 } : this.style;
+    const { keyframes, options } = valueFlash();
+    for (const box of boxes) {
+      const canvas = this.overlay(slot, box, style, (c) =>
+        c[0] + c[1] + c[2] > 0 ? FLASH_COLOR : c,
+      );
+      slot.flashes.push(canvas);
+      canvas.animate(keyframes, options).onfinish = () => {
+        canvas.remove();
+        slot.flashes = slot.flashes.filter((other) => other !== canvas);
+      };
+    }
+  }
+
+  /**
+   * A canvas over `box` on `slot`'s tape, at the tiles' pitch so its LEDs fall exactly on theirs,
+   * showing the tape's LEDs there through `recolor`.
+   */
+  private overlay(
+    slot: Slot,
+    box: Pulse,
+    style: LedStyle,
+    recolor: (c: Rgb) => Rgb,
+  ): HTMLCanvasElement {
+    const { g } = this;
+    const { fb } = slot.laid.program.tape;
+    const pitch = renderPitch(fb.cols, this.rows, g.devPitch);
+    const leds = new Framebuffer(box.width, box.height);
+    for (let j = 0; j < box.height; j++)
+      for (let i = 0; i < box.width; i++)
+        leds.set(i, j, recolor(fb.get(box.x + i, box.y + j) ?? [0, 0, 0]));
+    const canvas = document.createElement("canvas");
+    canvas.width = box.width * pitch;
+    canvas.height = box.height * pitch;
+    Object.assign(canvas.style, {
+      position: "absolute",
+      left: `${box.x * g.stepCss}px`,
+      top: `${box.y * g.stepCss}px`,
+      width: `${box.width * g.stepCss}px`,
+      height: `${box.height * g.stepCss}px`,
+      pointerEvents: "none",
+      willChange: "opacity",
+    });
+    const ctx = canvas.getContext("2d");
+    if (ctx) this.compositor.draw(ctx, leds, style, canvas.width, canvas.height);
+    slot.tape.append(canvas);
+    return canvas;
   }
 
   /** Pulses `slot`'s dots that aren't pulsing yet: from when its channel starts to play. */
@@ -529,6 +588,12 @@ export class ChannelView {
       const pulse = canvas.animate(keyframes, options);
       if (this.paused) pulse.pause();
     }
+  }
+
+  /** Takes `slot`'s flashes off at once: the values show as drawn. */
+  private stopFlashes(slot: Slot): void {
+    for (const canvas of slot.flashes) this.removePulse(canvas);
+    slot.flashes = [];
   }
 
   private pulseAnimations(slot: Slot | undefined): Animation[] {
@@ -542,10 +607,16 @@ export class ChannelView {
 
   /** Takes `slot` off the board, stopping its pulses (a detached element's would run on). */
   private drop(slot: Slot): void {
-    for (const canvas of slot.pulses) this.removePulse(canvas);
+    for (const canvas of [...slot.pulses, ...slot.flashes]) this.removePulse(canvas);
     slot.pulses = [];
+    slot.flashes = [];
     slot.el.remove();
   }
+}
+
+/** A slot's tape tiles: not the pulse and flash canvases laid over them. */
+function tapeTiles(slot: Slot): HTMLCanvasElement[] {
+  return [...slot.tape.querySelectorAll<HTMLCanvasElement>(":scope > canvas[data-start]")];
 }
 
 /** The OS asks for reduced motion: changes are cuts (design.md, Motion). */

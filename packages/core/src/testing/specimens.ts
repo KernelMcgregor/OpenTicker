@@ -1,8 +1,8 @@
 // Type specimens for the playground and the golden-image tests: the type ladder and palette
 // (docs/design.md, Type and Color) drawn as the card pictures in docs/design-refs/cards/ show them,
 // at the mockup's positions and with its sample text. The unit tests compare these with the pixel
-// references, LED for LED. Clocks, headlines (#58) and games (#45) are the real cards
-// (render/cards.ts); stock text stays a specimen until its card (#52).
+// references, LED for LED. Clocks, headlines (#58), games (#45) and quotes (#52) are the real
+// cards (render/cards.ts).
 import font4x6 from "../../../../assets/fonts/4x6.bdf?raw";
 import font5x7 from "../../../../assets/fonts/5x7.bdf?raw";
 import font6x10 from "../../../../assets/fonts/6x10.bdf?raw";
@@ -20,9 +20,11 @@ import {
   headlineCard,
   type NewsPage,
   newsPageCard,
+  quoteCard,
 } from "../render/cards";
 import type { TickerItem } from "../types";
 import { type GameItem, NFL_LIVE, SAMPLE_TIME_ZONE } from "./games";
+import { AAPL, type QuoteItem } from "./quotes";
 
 export const LADDER: TypeLadder = typeLadder({
   "4x6": parseBdf(font4x6),
@@ -33,13 +35,6 @@ export const LADDER: TypeLadder = typeLadder({
 
 const { text: WHITE, muted: DIM, secondary: YELLOW, up: GREEN, down: RED, price: CYAN } = COLORS;
 const BLACK: Rgb = [0, 0, 0];
-
-function outline(fb: Framebuffer, x: number, y: number, w: number, h: number, color: Rgb): void {
-  fb.fillRect(x, y, w, 1, color);
-  fb.fillRect(x, y + h - 1, w, 1, color);
-  fb.fillRect(x, y, 1, h, color);
-  fb.fillRect(x + w - 1, y, 1, h, color);
-}
 
 /** The mockup's sample time: Sunday 6:04A in New York, 8:04P in Tokyo. */
 export const SAMPLE_NOW = new Date("2026-12-06T11:04:00Z");
@@ -118,20 +113,11 @@ export function clockSpecimen(fb: Framebuffer, x: number): number {
   return card.width;
 }
 
-/**
- * Stock, 115 x 32 (`stock.png`): rank and `$SYMBOL` in Title, cap and change in Body, the change
- * arrow sprite, the price. The logo box (24 x 24 at x + 17, row 4) is left empty (#188).
- */
+/** Stock, 115 x 32 (`stock.png`): AAPL's card, with its lettermark tile for the logo. */
 export function stockSpecimen(fb: Framebuffer, x: number): number {
-  outline(fb, x + 1, 9, 12, 15, WHITE);
-  drawType(fb, x + 4, 12, "1", LADDER.title, WHITE);
-  const p = x + 45;
-  const symbol = drawType(fb, p, 1, "$AAPL", LADDER.title, WHITE);
-  drawType(fb, p + symbol + 4, 3, "$3.61T", LADDER.body, YELLOW);
-  drawSprite(fb, p, 12, ARROWS.up);
-  drawType(fb, p + 7, 10, "1.73%", LADDER.body, GREEN);
-  drawPrice(fb, p, 17, "$232.63", LADDER, CYAN);
-  return 115;
+  const card = quoteCard(AAPL, { rows: 32, ladder: LADDER, now: SAMPLE_NOW, width: fb.cols });
+  card.draw(fb, x);
+  return card.width;
 }
 
 /** Live football matchup, 95 x 32 (`matchup-live-football.png`), with placeholder discs. */
@@ -187,6 +173,20 @@ export function gamesSpecimen(fb: Framebuffer, rows: CardRows, games: readonly G
       width: fb.cols,
       timeZone: SAMPLE_TIME_ZONE,
     });
+    card.draw(fb, x);
+    x += card.width + GAP;
+  }
+}
+
+/** `quotes` as cards in a row, as a STOCKS or CRYPTO channel lays them out. */
+export function quotesSpecimen(
+  fb: Framebuffer,
+  rows: CardRows,
+  quotes: readonly QuoteItem[],
+): void {
+  let x = 0;
+  for (const item of quotes) {
+    const card = quoteCard(item, { rows, ladder: LADDER, now: SAMPLE_NOW, width: fb.cols });
     card.draw(fb, x);
     x += card.width + GAP;
   }

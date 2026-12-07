@@ -158,7 +158,7 @@ News never scrolls a long headline past the reader. Each story is a **page** tha
 | --- | --- | --- |
 | `Team` | `logo` (URL), `color` + `alternateColor`, `record`, `rank` | ESPN scoreboard: `team.logo`, `team.color`, `team.alternateColor`, `records[0].summary`, `curatedRank.current` |
 | `GameItem` | `overtime: bool` | ESPN `status.period` vs regulation periods |
-| `QuoteItem` | `name`, `marketCap`, `logo` (URL or logo key), `rank` (watchlist position) | Yahoo chart `meta`; market cap from a quote endpoint or left out; logo from `docs/logos.md` |
+| `QuoteItem` | `name`, `marketCap`, `logo` (URL or logo key), `rank` (watchlist position), `crypto` (a coin: the Crypto card) | Yahoo chart `meta` (`instrumentType` `CRYPTOCURRENCY`); market cap from a quote endpoint or left out; logo from `docs/logos.md` |
 
 ## Logos
 
@@ -182,7 +182,7 @@ Logos are what make the board look like the reference, and what will take the mo
 | Live | Pulsing dot | Pulsing dot |
 | Final | Dimmed, winner at full brightness | Same |
 | Stale data | 50% brightness + a small raised dot right after the item (2 × 2 LEDs, at the top), so it can't be mistaken for the centred separator | Same |
-| Changed value | Brief flash (300 ms) | Same |
+| Changed value | Brief flash (300 ms): the value's lit LEDs go white, then back (a quote's price) | Same |
 
 ## Motion
 

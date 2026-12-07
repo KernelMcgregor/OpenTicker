@@ -8,7 +8,7 @@ import { COLORS } from "../led/palette";
 import { drawSprite, STALE_DOT } from "../led/sprites";
 import { measureType, type TypeLadder } from "../led/type";
 import type { TickerItem } from "../types";
-import { type CardRows, type LogoLookup, layoutCard, type Pulse } from "./cards";
+import { type CardRows, type Flash, type LogoLookup, layoutCard, type Pulse } from "./cards";
 import { STALE_BRIGHTNESS, STALE_MARK_GAP } from "./strip";
 
 /** What a channel is, whatever fills it. */
@@ -111,6 +111,13 @@ export interface ChannelTape {
   readonly ticks: boolean;
   /** The cards' pulsing LEDs (`Card.pulses`), on the tape. */
   readonly pulses: readonly Pulse[];
+  /** The cards' values that flash when they change (`Card.flashes`), on the tape. */
+  readonly flashes: readonly TapeFlash[];
+}
+
+/** A card's flashing value on the tape, keyed by its item and its place on the card. */
+export interface TapeFlash extends Flash {
+  readonly key: string;
 }
 
 /**
@@ -146,6 +153,7 @@ export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | un
     draw: Draw;
     hold: number | undefined;
     pulses: readonly Pulse[];
+    flashes: readonly Flash[];
   }[] = [];
   const mark = STALE_MARK_GAP + STALE_DOT.width;
   let x = 0;
@@ -168,6 +176,7 @@ export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | un
       draw: card.draw,
       hold: card.hold,
       pulses: card.pulses ?? [],
+      flashes: card.flashes ?? [],
     });
     x = at + w;
   }
@@ -198,7 +207,22 @@ export function layoutTape(channel: Channel, ctx: TapeContext): ChannelTape | un
     tickMs: seconds ? 1_000 : 60_000,
     ticks,
     pulses: placed.flatMap((card) => card.pulses.map((p) => ({ ...p, x: shift + card.x + p.x }))),
+    flashes: placed.flatMap((card) =>
+      card.flashes.map((f, i) => ({ ...f, x: shift + card.x + f.x, key: `${card.item.id}#${i}` })),
+    ),
   };
+}
+
+/**
+ * The values on `after` to flash: those whose item was on `before` too, showing something else
+ * (a price that moved). A card new to the channel doesn't flash.
+ */
+export function changedFlashes(before: ChannelTape, after: ChannelTape): TapeFlash[] {
+  const was = new Map(before.flashes.map((f) => [f.key, f.value]));
+  return after.flashes.filter((f) => {
+    const value = was.get(f.key);
+    return value !== undefined && value !== f.value;
+  });
 }
 
 type Draw = (fb: Framebuffer, x: number, y?: number) => void;
@@ -271,6 +295,22 @@ export function livePulse(): {
       { offset: 1, opacity: 0 },
     ],
     options: { duration: PULSE_S * 1000, iterations: Number.POSITIVE_INFINITY },
+  };
+}
+
+/** Seconds a changed value flashes (docs/design.md, Color meaning). */
+export const FLASH_S = 0.3;
+/** A flashing value's lit LEDs: white, whatever color the value is drawn in. */
+export const FLASH_COLOR: Rgb = [0xff, 0xff, 0xff];
+
+/**
+ * A changed value's flash: a copy of it with its lit LEDs in `FLASH_COLOR`, laid over it, shown
+ * for `FLASH_S` and then gone (no fill), so the new value shows as drawn.
+ */
+export function valueFlash(): { keyframes: Keyframe[]; options: { duration: number } } {
+  return {
+    keyframes: [{ opacity: 1 }, { opacity: 1 }],
+    options: { duration: FLASH_S * 1000 },
   };
 }
 
