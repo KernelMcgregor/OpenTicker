@@ -328,8 +328,9 @@ function ellipsize(text: string, type: Type, max: number, n: number): string[] {
 /**
  * The largest type in which the whole headline fits `max` LEDs (docs/design.md, News pages): on 32
  * rows 1 line of 10x20, else up to 2 of 9x15B, 2 of 7x13B, 3 of Title; on 16 rows 1 of 9x15B or
- * 7x13B. Then the thin rungs; still too long, the smallest with `...` at the end. A rung whose font lacks a letter of the headline is skipped; when no rung that fits has
- * every letter, the largest that fits is used.
+ * 7x13B. Then the thin rungs; still too long, the smallest with `...` at the end. A rung whose
+ * font lacks a letter of the headline is skipped; when no rung that fits has every letter, the
+ * largest that fits is used.
  */
 export function fitHeadline(
   title: string,
