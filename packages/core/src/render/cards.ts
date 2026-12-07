@@ -219,6 +219,9 @@ export interface NewsPage {
   readonly title: string;
 }
 
+/** Zero-width spaces and joiners, word joiner, BOM: feed text carries them; they'd draw as boxes. */
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
+
 /** The page for a headline: TOP stories and unknown or missing categories use the orange tag. */
 export function newsPage(item: ItemOf<"headline">): NewsPage {
   const category: HeadlineCategory | undefined = item.category;
@@ -228,7 +231,7 @@ export function newsPage(item: ItemOf<"headline">): NewsPage {
     category: category === "top" ? "TOP" : (known?.toUpperCase() ?? ""),
     color: known ? CATEGORY_COLORS[known] : COLORS.sourceTag,
     age: cap(item.age ?? "", MAX_AGE).toUpperCase(),
-    title: cap(item.title, MAX_HEADLINE).toUpperCase(),
+    title: cap(item.title.replace(INVISIBLE, ""), MAX_HEADLINE).toUpperCase(),
   };
 }
 
@@ -239,20 +242,41 @@ export interface HeadlineFit {
   readonly ys: readonly number[];
 }
 
-/** The rungs a headline tries, largest first, with each line's top row (docs/design.md). */
-function rungs(rows: CardRows, ladder: TypeLadder): [Type, number[]][] {
+/**
+ * A rung of the headline ladder: a type and where its lines go, as each line's top row, for one
+ * line, two lines and so on. A headline that needs fewer lines than the last layout uses the
+ * first layout with room for them.
+ */
+type Rung = readonly [type: Type, layouts: readonly (readonly number[])[]];
+
+/**
+ * The rungs a headline tries, largest first (docs/design.md, News pages): the bold rungs (#205),
+ * then the thin ones as a last resort. Lines are placed so their capitals sit centred on the board.
+ */
+function rungs(rows: CardRows, ladder: TypeLadder): readonly Rung[] {
   return rows === 32
     ? [
-        [ladder.headline, [9]],
-        [ladder.title, [4, 18]],
-        [ladder.body, [2, 12, 22]],
-        [ladder.small, [1, 9, 17, 25]],
+        [ladder.headlineXl, [[6]]],
+        [ladder.headlineL, [[9], [1, 16]]],
+        [ladder.headlineM, [[9], [3, 16]]],
+        [ladder.title, [[12], [7, 17], [1, 11, 21]]],
+        [ladder.body, [[2, 12, 22]]],
+        [ladder.small, [[1, 9, 17, 25]]],
       ]
     : [
-        [ladder.title, [3]],
-        [ladder.body, [0, 8]],
-        [ladder.small, [1, 9]],
+        [ladder.headlineL, [[1]]],
+        [ladder.headlineM, [[2]]],
+        [ladder.body, [[0, 8]]],
+        [ladder.small, [[1, 9]]],
       ];
+}
+
+/** Whether `type`'s font has its own glyph, not the fallback, for every letter of `text`. */
+function covers(text: string, type: Type): boolean {
+  for (const char of text) {
+    if (!type.font.glyphs.has(char.codePointAt(0) ?? 0)) return false;
+  }
+  return true;
 }
 
 /** `text` wrapped at spaces into at most `n` lines of at most `max` LEDs, or null. */
@@ -320,9 +344,11 @@ function ellipsize(text: string, type: Type, max: number, n: number): string[] {
 }
 
 /**
- * The largest type in which the whole headline fits `max` LEDs: on 32 rows 1 line of Headline,
- * else 2 of Title, 3 of Body, 4 of Small; on 16 rows 1 of Title, 2 of Body, 2 of Small. Still too
- * long, the smallest with `...` at the end.
+ * The largest type in which the whole headline fits `max` LEDs (docs/design.md, News pages): on 32
+ * rows 1 line of 10x20, else up to 2 of 9x15B, 2 of 7x13B, 3 of Title; on 16 rows 1 of 9x15B or
+ * 7x13B. Then the thin rungs; still too long, the smallest with `...` at the end. A rung whose
+ * font lacks a letter of the headline is skipped; when no rung that fits has every letter, the
+ * largest that fits is used.
  */
 export function fitHeadline(
   title: string,
@@ -331,11 +357,15 @@ export function fitHeadline(
   ladder: TypeLadder,
 ): HeadlineFit {
   const tries = rungs(rows, ladder);
-  for (const [type, ys] of tries) {
-    const lines = wrap(title, type, max, ys.length);
-    if (lines) return { type, lines, ys };
+  for (const complete of [true, false]) {
+    for (const [type, layouts] of tries) {
+      if (complete && !covers(title, type)) continue;
+      const lines = wrap(title, type, max, Math.max(...layouts.map((ys) => ys.length)));
+      const ys = lines && layouts.find((ys) => ys.length >= lines.length);
+      if (lines && ys) return { type, lines, ys };
+    }
   }
-  const [type, ys] = tries[tries.length - 1] as [Type, number[]];
+  const [type, [ys = []]] = tries[tries.length - 1] as Rung;
   return { type, lines: ellipsize(title, type, max, ys.length), ys };
 }
 
@@ -350,6 +380,15 @@ export const PAGE_HOLD_MAX_S = 9;
 export function pageHold(title: string): number {
   const chars = [...title].length;
   return Math.min(PAGE_HOLD_MAX_S, PAGE_HOLD_S + Math.floor(chars / PAGE_HOLD_CHARS));
+}
+
+/** Width of a news page's left block: the tag block, at least as wide as the category. */
+export function newsBlock(page: NewsPage, ladder: TypeLadder): number {
+  return Math.max(
+    measureText(page.tag, ladder.body.font, { bold: true }) + 4,
+    measureType(page.category, ladder.small) + 1,
+    20,
+  );
 }
 
 /**
@@ -367,11 +406,7 @@ export function newsPageCard(
   const tagFont = ladder.body.font;
   const tagWidth =
     rows === 32 ? measureText(page.tag, tagFont, bold) : measureType(page.tag, ladder.small);
-  const block = Math.max(
-    measureText(page.tag, tagFont, bold) + 4,
-    measureType(page.category, ladder.small) + 1,
-    20,
-  );
+  const block = newsBlock(page, ladder);
   const tagX = Math.round((block - tagWidth) / 2);
   const hx = block + 5;
   const max = width - hx - 1;

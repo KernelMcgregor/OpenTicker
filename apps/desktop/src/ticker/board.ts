@@ -17,7 +17,10 @@ import {
 import font4x6 from "../../../../assets/fonts/4x6.bdf?raw";
 import font5x7 from "../../../../assets/fonts/5x7.bdf?raw";
 import font6x10 from "../../../../assets/fonts/6x10.bdf?raw";
+import font7x13B from "../../../../assets/fonts/7x13B.bdf?raw";
 import font9x15 from "../../../../assets/fonts/9x15.bdf?raw";
+import font9x15B from "../../../../assets/fonts/9x15B.bdf?raw";
+import font10x20 from "../../../../assets/fonts/10x20.bdf?raw";
 import { fontFor } from "./display";
 
 /** What the board shows: the strip takes the items, the channel board the channels. */
@@ -55,6 +58,9 @@ function theLadder() {
     "5x7": parseBdf(font5x7),
     "6x10": parseBdf(font6x10),
     "9x15": parseBdf(font9x15),
+    "10x20": parseBdf(font10x20),
+    "9x15B": parseBdf(font9x15B),
+    "7x13B": parseBdf(font7x13B),
   });
   return ladder;
 }
