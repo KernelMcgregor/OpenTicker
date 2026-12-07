@@ -122,13 +122,24 @@ describe("quoteItem", () => {
     expect(zero).toMatchObject({ change: 1, changePct: 0 });
   });
 
-  it("passes a URL, market cap and name through only when the provider has them", () => {
+  it("passes a URL, market cap, name and logo through only when the provider has them", () => {
     const item = quoteItem(
-      { ...quote("SPY"), url: "https://example.com/q/SPY", marketCap: 5e11 },
+      {
+        ...quote("SPY"),
+        url: "https://example.com/q/SPY",
+        marketCap: 5e11,
+        logo: "https://example.com/SPY.png",
+      },
       { source: "s", rank: 1, now: NOW },
     );
-    expect(item).toMatchObject({ url: "https://example.com/q/SPY", marketCap: 5e11 });
-    expect(quoteItem(quote("SPY"), { source: "s", rank: 1, now: NOW })).not.toHaveProperty("name");
+    expect(item).toMatchObject({
+      url: "https://example.com/q/SPY",
+      marketCap: 5e11,
+      logo: "https://example.com/SPY.png",
+    });
+    const bare = quoteItem(quote("SPY"), { source: "s", rank: 1, now: NOW });
+    expect(bare).not.toHaveProperty("name");
+    expect(bare).not.toHaveProperty("logo");
   });
 });
 

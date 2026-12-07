@@ -4,7 +4,7 @@
   "name": "Stocks and crypto (Yahoo Finance)",
   "module": "stocks",
   "provider": "yahoo",
-  "hosts": ["query1.finance.yahoo.com"],
+  "hosts": ["query1.finance.yahoo.com", "cdn.jsdelivr.net"],
   "needsKey": false,
   "refreshMs": 30000,
   "minRefreshMs": 15000,

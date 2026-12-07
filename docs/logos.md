@@ -9,7 +9,7 @@ Where team, company, crypto and league logos come from, how they become 24×24 L
 | Pro teams (NFL, NBA, MLB, NHL, MLS, WNBA, soccer) | The `team.logo` URL ESPN already returns with every game (`a.espncdn.com/i/teamlogos/...`) | User logo packs | Team-color disc with the abbreviation |
 | College teams (FBS, FCS, NCAA basketball, every conference) | Same ESPN `team.logo` URL; colleges use numeric ids (`.../ncaa/500/61.png`) | User logo packs | Team-color disc with the abbreviation |
 | Stocks and ETFs | The open `us-stock-logos` set on jsDelivr: `cdn.jsdelivr.net/npm/us-stock-logos/dist/png/<SYMBOL>.png` | `nvstly/icons` on jsDelivr; Logo.dev, Brandfetch or LogoKit with the user's free publishable key | Lettermark tile in a brand color |
-| Crypto | `nvstly/icons` `crypto_icons/<COIN>.png` on jsDelivr | Same keyed providers | Lettermark tile |
+| Crypto | `nvstly/icons` on jsDelivr: `cdn.jsdelivr.net/gh/nvstly/icons/crypto_icons/<COIN>.png` | Same keyed providers | Lettermark tile |
 | Indexes (S&P 500, Dow, Nasdaq, Russell), futures, rates | Our own pixel sprites (`SPX`, `DOW`, `NDX`, `RUT`, `10Y`, oil, gold) | — | Lettermark tile |
 | Leagues and conferences (group labels) | ESPN league logo URLs | User logo packs | The label in Title type |
 
@@ -29,7 +29,7 @@ Nothing is bundled in the repo. Every logo is fetched at runtime through the Rus
 - **`us-stock-logos`** ([npm / jsDelivr](https://cdn.jsdelivr.net/npm/us-stock-logos@1.0.1/README.md)): a community set for US-listed stocks, ADRs and ETFs, transparent PNG up to 128×128. The tooling is MIT; the logos stay their owners' trademarks. Keep the symbol's case as given (some symbols are case-sensitive). Default.
 - **`nvstly/icons`** ([GitHub](https://github.com/nvstly/icons)): stock, crypto, crypto-exchange and forex-flag icons, ~250×250 PNG, mostly recolored for dark backgrounds, named by symbol in capitals. No license file. Alternate, and the default for crypto.
 - **Keyed providers** (optional alternates, ADR 0006): Logo.dev (`img.logo.dev/ticker/<SYMBOL>?token=…`), Brandfetch and LogoKit all look logos up by ticker with a free publishable key. The key lives in the keychain like any other.
-- **Symbol mapping:** normalize share classes (`BRK.B` ↔ `BRK-B`) and try both; crypto pairs map to the base coin (`BTC-USD` → `BTC`).
+- **Symbol mapping:** share classes are spelled with a dash, as `us-stock-logos` and Yahoo both spell them (`BRK.B` → `BRK-B.png`; the set has no dotted names); crypto pairs map to the base coin (`BTC-USD` → `BTC`). A quote carries one URL, so a symbol in neither set (SPY, QQQ, DIA today) gets a URL that fails, and the lettermark tile shows. The stocks plugin builds these URLs (#216); the core never maps keys.
 - **Hosts to declare:** `cdn.jsdelivr.net` (and the keyed provider's host only when it's chosen).
 
 ### Our own pixel art
