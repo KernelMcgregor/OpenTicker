@@ -4,7 +4,7 @@
 import type { MarketState, Quote } from "@openticker/plugin-sdk/stocks";
 
 export interface Options {
-  /** The symbol asked for; the quote keeps it, whatever the response calls itself. */
+  /** The symbol asked for; the quote shows it (a coin, its base), whatever the response calls itself. */
   readonly symbol: string;
   readonly now: number;
 }
@@ -85,6 +85,9 @@ function decimals(m: Json): number | undefined {
     : undefined;
 }
 
+/** A coin pair's base coin: `BTC-USD` → `BTC`; a symbol without a pair stays as it is. */
+const coin = (symbol: string): string => symbol.split("-")[0] || symbol;
+
 // ---------- the logo ----------
 
 /** Stocks and ETFs: the open `us-stock-logos` set (docs/logos.md). */
@@ -109,7 +112,7 @@ export function logo(symbol: string, instrumentType: unknown): string | undefine
     name = symbol.replaceAll(".", "-");
   } else if (instrumentType === "CRYPTOCURRENCY") {
     base = COIN_LOGOS;
-    name = symbol.split("-")[0] ?? "";
+    name = coin(symbol);
   } else {
     return undefined;
   }
@@ -118,7 +121,8 @@ export function logo(symbol: string, instrumentType: unknown): string | undefine
 
 /**
  * The quote in a chart response, or `null` if it has none: an unknown symbol, or no usable price
- * and previous close. The market cap is never filled: the chart meta has none (#270).
+ * and previous close. A coin (`CRYPTOCURRENCY`) is marked `crypto` and shows its base coin
+ * (`BTC-USD` → `BTC`, ADR 0033). The market cap is never filled: the chart meta has none (#270).
  */
 export function normalize(raw: unknown, { symbol, now }: Options): Quote | null {
   const m = meta(raw);
@@ -131,8 +135,9 @@ export function normalize(raw: unknown, { symbol, now }: Options): Quote | null 
   const quoteName = name(m);
   const places = decimals(m);
   const logoUrl = logo(symbol, m.instrumentType);
+  const crypto = m.instrumentType === "CRYPTOCURRENCY";
   return {
-    symbol,
+    symbol: crypto ? coin(symbol) : symbol,
     price,
     previousClose,
     marketState: marketState(m, now),
@@ -140,5 +145,6 @@ export function normalize(raw: unknown, { symbol, now }: Options): Quote | null 
     url: `https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}`,
     ...(places === undefined ? {} : { decimals: places }),
     ...(logoUrl === undefined ? {} : { logo: logoUrl }),
+    ...(crypto ? { crypto } : {}),
   };
 }

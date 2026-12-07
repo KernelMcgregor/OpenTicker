@@ -120,7 +120,6 @@ describe("normalize", () => {
     for (const [symbol, raw] of Object.entries(RECORDED)) {
       const quote = normalize(raw, { symbol, now: NOW });
       expect(quote, symbol).toMatchObject({
-        symbol,
         price: meta(raw).regularMarketPrice,
         previousClose: meta(raw).chartPreviousClose,
       });
@@ -129,6 +128,29 @@ describe("normalize", () => {
       // The v8 chart meta has no market cap (#270).
       expect(quote, symbol).not.toHaveProperty("marketCap");
     }
+  });
+
+  it("marks every recorded coin crypto, shown as its base coin, and no stock, ETF or index (#275)", () => {
+    for (const [symbol, raw] of Object.entries(RECORDED)) {
+      const quote = normalize(raw, { symbol, now: NOW });
+      if (symbol.endsWith("-USD")) {
+        expect(quote, symbol).toMatchObject({ symbol: symbol.slice(0, -4), crypto: true });
+        // Still the pair's page: the display symbol is only what the board shows.
+        expect(quote?.url, symbol).toBe(`https://finance.yahoo.com/quote/${symbol}`);
+      } else {
+        expect(quote?.symbol, symbol).toBe(symbol);
+        expect(quote, symbol).not.toHaveProperty("crypto");
+      }
+    }
+    // By Yahoo's instrument type, never by the symbol's shape.
+    const notACoin = edited(btc, (m) => {
+      m.instrumentType = "EQUITY";
+    });
+    expect(normalize(notACoin, { symbol: "BTC-USD", now: NOW })).toMatchObject({
+      symbol: "BTC-USD",
+    });
+    expect(normalize(notACoin, { symbol: "BTC-USD", now: NOW })).not.toHaveProperty("crypto");
+    expect(normalize(btc, { symbol: "BTC", now: NOW })?.symbol).toBe("BTC");
   });
 
   it("reads a stock on a Sunday as closed", () => {
@@ -188,7 +210,7 @@ describe("normalize", () => {
 
   it("reads a coin as always open, named without its currency, in its own decimals", () => {
     expect(normalize(btc, { symbol: "BTC-USD", now: NOW })).toEqual({
-      symbol: "BTC-USD",
+      symbol: "BTC",
       price: 46280.69,
       // Yahoo's day for a coin starts at 00:00 UTC: this is that day's open, not 24 h ago (#271).
       previousClose: 43019.67,
@@ -197,6 +219,7 @@ describe("normalize", () => {
       url: "https://finance.yahoo.com/quote/BTC-USD",
       decimals: 2,
       logo: `${COIN_LOGOS}/BTC.png`,
+      crypto: true,
     });
     expect(normalize(btc, { symbol: "BTC-USD", now: 0 })?.marketState).toBe("open");
     expect(normalize(xrp, { symbol: "XRP-USD", now: NOW })).toMatchObject({

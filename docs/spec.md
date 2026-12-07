@@ -140,7 +140,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
    2. Shown on upcoming game items, or as a separate "lines" ticker.
    3. Optional line-movement arrow since open (**later**).
 3. **Stocks and crypto**
-   1. Watchlist of symbols plus indexes, and a separate list of coins (one source: Yahoo, `BTC-USD`); price, change and percent change, colored green / red, with the company or coin logo.
+   1. Watchlist of symbols plus indexes, and a separate list of coins (one source: Yahoo, `BTC-USD`), played as the STOCKS and CRYPTO channels; price, change and percent change, colored green / red, with the company or coin logo.
    2. Market status: pre-market, open, after-hours, closed.
    3. Optional sparkline in board mode.
 4. **Headlines**
@@ -329,7 +329,9 @@ One `config.json` in the app's config folder (on macOS `~/Library/Application Su
     { "plugin": "espn-scores", "enabled": true, "config": {
         "leagues": [ { "sport": "football", "id": "nfl" }, { "sport": "hockey", "id": "nhl" } ],
         "myTeams": ["nyg", "nyr"], "window": { "pastDays": 1, "futureDays": 2 } } },
-    { "plugin": "stocks", "provider": "yahoo", "fallback": ["finnhub"], "enabled": true, "config": { "symbols": ["SPY", "AAPL", "NVDA", "BTC-USD"] } },
+    { "plugin": "stocks", "provider": "yahoo", "fallback": ["finnhub"], "enabled": true, "config": {
+        "symbols": ["SPY", "AAPL", "NVDA", "MSFT", "AMZN", "GOOGL", "TSLA"],
+        "coins": ["BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD", "DOGE-USD"] } },
     { "plugin": "odds", "provider": "kalshi", "fallback": ["polymarket"], "enabled": true, "config": { "leagues": ["nfl", "nhl"], "display": "percent" } },
     { "plugin": "weather", "provider": "open-meteo", "enabled": true, "config": { "places": ["New York", "Rome", "Tokyo"], "unit": "F" } },
     { "plugin": "rss-headlines", "enabled": true, "config": { "maxAgeHours": 12, "feeds": [

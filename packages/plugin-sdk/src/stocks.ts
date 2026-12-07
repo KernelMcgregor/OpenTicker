@@ -21,7 +21,10 @@ export type MarketState = "pre" | "open" | "after" | "closed";
 
 /** One symbol's quote, as a provider reads it. Untrusted text: plain text only. */
 export interface Quote {
-  /** As it was asked for: `AAPL`, `^GSPC`, `BTC-USD`. */
+  /**
+   * The symbol the board shows (ADR 0033): `AAPL`, `^GSPC`, and a coin's base, `BTC`. The source
+   * still keys the quote by the symbol it asked for (`BTC-USD`).
+   */
   readonly symbol: string;
   readonly price: number;
   /** The last session's close (for a coin, the provider's day start); change is measured from it. */
@@ -37,6 +40,8 @@ export interface Quote {
   readonly decimals?: number;
   /** A logo URL on one of the plugin's declared hosts, http(s) only (`docs/logos.md`). */
   readonly logo?: string;
+  /** Set for a coin: it plays on the CRYPTO channel, as the Crypto card (ADR 0033). */
+  readonly crypto?: boolean;
 }
 
 /** A stocks provider: Yahoo, Finnhub… */
@@ -48,10 +53,21 @@ export interface QuoteProvider {
   quote(http: Http, symbol: string, now: number): Promise<Quote | null>;
 }
 
-/** A stocks module's config: the watchlist, in the order it plays. */
+/**
+ * A stocks module's config: the stocks, ETFs and indexes, and the coins, each in the order it
+ * plays (docs/spec.md, Stocks and crypto).
+ */
 export interface StocksConfig {
   readonly symbols: readonly string[];
+  readonly coins?: readonly string[];
 }
+
+/**
+ * The channel a quote plays on, as its item's `group` (ADR 0032): `plugin.json` labels them. It
+ * follows the quote's asset class, not the list it's in, so a coin in `symbols` is still a coin.
+ */
+export const STOCKS_GROUP = "STOCKS";
+export const CRYPTO_GROUP = "CRYPTO";
 
 /**
  * The most symbols read. The first refresh reads them all, and at 1 request a second per host the
@@ -79,12 +95,14 @@ export function isSymbol(symbol: unknown): symbol is string {
   return typeof symbol === "string" && SYMBOL.test(symbol);
 }
 
-/** The watchlist from `config`: upper-cased, valid, each once, at most {@link MAX_SYMBOLS}. */
+/**
+ * The watchlist from `config`, `symbols` then `coins`: upper-cased, valid, each once, at most
+ * {@link MAX_SYMBOLS} in all.
+ */
 export function watchlist(config: unknown): string[] {
-  const symbols = (config as Partial<StocksConfig> | undefined)?.symbols;
-  if (!Array.isArray(symbols)) return [];
+  const { symbols, coins } = (config ?? {}) as Partial<Record<keyof StocksConfig, unknown>>;
   const list: string[] = [];
-  for (const raw of symbols) {
+  for (const raw of [symbols, coins].flatMap((l) => (Array.isArray(l) ? l : []))) {
     const symbol = typeof raw === "string" ? raw.trim().toUpperCase() : raw;
     if (isSymbol(symbol) && !list.includes(symbol)) list.push(symbol);
   }
@@ -107,17 +125,27 @@ export function spread(n: number, intervalMs: number): { perCall: number; everyM
 /** `value` to `decimals` places, without float noise or a negative zero. */
 const round = (value: number, decimals: number) => Number(value.toFixed(decimals)) + 0;
 
-/** The item for `quote`, `rank`th in the watchlist. */
+/**
+ * The item for `quote`, `rank`th on its channel, with the id of `key`, the symbol asked for (the
+ * quote's own by default).
+ */
 export function quoteItem(
   quote: Quote,
-  { source, rank, now }: { source: string; rank: number; now: number },
+  {
+    source,
+    rank,
+    now,
+    key = quote.symbol,
+  }: { source: string; rank: number; now: number; key?: string },
 ): TickerItem {
   const decimals = Math.min(8, Math.max(0, Math.trunc(quote.decimals ?? 2)));
   const change = quote.price - quote.previousClose;
+  const crypto = quote.crypto === true;
   return {
-    id: `quote:${quote.symbol}`,
+    id: `quote:${key}`,
     source,
     updatedAt: now,
+    group: crypto ? CRYPTO_GROUP : STOCKS_GROUP,
     ...(quote.url === undefined ? {} : { url: quote.url }),
     kind: "quote",
     symbol: quote.symbol,
@@ -129,6 +157,7 @@ export function quoteItem(
     ...(quote.marketCap === undefined ? {} : { marketCap: quote.marketCap }),
     ...(quote.logo === undefined ? {} : { logo: quote.logo }),
     rank,
+    ...(crypto ? { crypto } : {}),
   };
 }
 
@@ -150,8 +179,8 @@ interface Rotation {
 /**
  * A stocks source from `provider`: one request per symbol, spread across a pass ({@link PASS_MS}).
  * The first refresh (and a symbol just added) reads at once, so the whole watchlist shows; after
- * that each refresh reads the next few symbols in turn and returns every symbol's latest quote, in
- * watchlist order. A symbol's pass is the faster of the US market's session now and the state its
+ * that each refresh reads the next few symbols in turn and returns every symbol's latest quote:
+ * the stocks, then the coins, each in watchlist order and ranked on its own channel. A symbol's pass is the faster of the US market's session now and the state its
  * last quote had (for 10 min after it was read): a coin is always `open`, so it stays live while
  * the stocks beside it slow down, and a stock last read before the close is read again soon.
  * Symbols at each pace rotate on their own, and every wait ends when the US session next changes. A symbol that fails, or stops being
@@ -228,7 +257,7 @@ export function defineQuoteSource({
           ctx.log.warn(`${symbol}: no quote`);
           if (!known.get(symbol)) known.set(symbol, null);
         } else {
-          known.set(symbol, { quote: { ...outcome.value, symbol }, at: now });
+          known.set(symbol, { quote: outcome.value, at: now });
         }
       });
       // A rotation read from now is next due a pass's share later, or when the session changes.
@@ -250,10 +279,18 @@ export function defineQuoteSource({
         throw first.reason ?? new HttpError("network", "no quote could be read");
       }
 
-      const items = symbols.flatMap((symbol, i) => {
-        const last = known.get(symbol);
-        return last ? [quoteItem(last.quote, { source: id, rank: i + 1, now: last.at })] : [];
+      // Each channel's quotes together (ADR 0032), stocks first, ranked in watchlist order.
+      const quotes = symbols.flatMap((key) => {
+        const last = known.get(key);
+        return last ? [{ key, ...last }] : [];
       });
+      const items = [false, true].flatMap((coins) =>
+        quotes
+          .filter(({ quote }) => (quote.crypto === true) === coins)
+          .map(({ key, quote, at }, i) =>
+            quoteItem(quote, { source: id, rank: i + 1, now: at, key }),
+          ),
+      );
       return { items, nextRefreshMs: Math.max(MIN_GAP_MS, wait) };
     },
   });
