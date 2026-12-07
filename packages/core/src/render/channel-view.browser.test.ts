@@ -173,6 +173,36 @@ async function endChannel(box: HTMLElement): Promise<Animation> {
   return slideOf(box) as Animation;
 }
 
+/**
+ * Stubs the OS's reduced-motion setting at `on`. `set` changes it the way the OS does: the media
+ * query's `change` listeners run.
+ */
+function reducedMotion(on: boolean) {
+  let matches = on;
+  const listeners = new Set<(event: MediaQueryListEvent) => void>();
+  const query = "(prefers-reduced-motion: reduce)";
+  const list = {
+    get matches() {
+      return matches;
+    },
+    media: query,
+    addEventListener: (_: string, fn: (event: MediaQueryListEvent) => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: (event: MediaQueryListEvent) => void) =>
+      listeners.delete(fn),
+  } as unknown as MediaQueryList;
+  const real = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((q) =>
+    q.includes("reduced-motion") ? list : real(q),
+  );
+  return {
+    set(value: boolean) {
+      matches = value;
+      for (const fn of listeners) fn({ matches: value, media: query } as MediaQueryListEvent);
+    },
+    listeners: () => listeners.size,
+  };
+}
+
 /** The item under LED column `col`, row `row` of the board. */
 function itemAtLed(box: HTMLElement, col: number, row: number): TickerItem | null {
   const rect = box.getBoundingClientRect();
@@ -363,13 +393,32 @@ describe("ChannelView: the live dot pulses (#239)", () => {
   });
 
   it("shows a still dot with reduced motion", () => {
-    const real = window.matchMedia.bind(window);
-    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
-      query.includes("reduced-motion") ? ({ matches: true } as MediaQueryList) : real(query),
-    );
+    reducedMotion(true);
     const box = board("pulse-still", 32, [GAMES]);
     expect(overlays(box)).toEqual([]);
     expect(pulsesOf(box)).toEqual([]);
+  });
+
+  it("stills the dots when reduced motion turns on mid-channel, and pulses them when it's off (#255)", () => {
+    const motion = reducedMotion(false);
+    const box = board("pulse-switch", 32, [GAMES]);
+    view?.setPaused(false);
+    const tiles = [...box.querySelectorAll("canvas")].filter((c) => !c.style.position);
+    const [scroll] = animations(box);
+    expect(pulsesOf(box)).toHaveLength(2);
+    motion.set(true);
+    expect(overlays(box)).toEqual([]);
+    expect(pulsesOf(box)).toEqual([]);
+    motion.set(false);
+    expect(overlays(box)).toHaveLength(2);
+    expect(pulsesOf(box).map((p) => p.playState)).toEqual(["running", "running"]);
+    // Not laid out again: the same tiles and the same scroll.
+    expect([...box.querySelectorAll("canvas")].filter((c) => !c.style.position)).toEqual(tiles);
+    expect(animations(box)[0]).toBe(scroll);
+    // A disposed view stops listening.
+    view?.dispose();
+    view = undefined;
+    expect(motion.listeners()).toBe(0);
   });
 
   it("stops a channel's pulses when it leaves the board", async () => {
@@ -478,10 +527,7 @@ describe("ChannelView: a moved price flashes", () => {
   });
 
   it("doesn't flash with reduced motion", () => {
-    const real = window.matchMedia.bind(window);
-    vi.spyOn(window, "matchMedia").mockImplementation((query) =>
-      query.includes("reduced-motion") ? ({ matches: true } as MediaQueryList) : real(query),
-    );
+    reducedMotion(true);
     const box = playing("flash-still");
     view?.setChannels([moved({ ...MSFT_DOWN, price: 425.07 })], SAMPLE_NOW);
     expect(flashesOf(box)).toEqual([]);

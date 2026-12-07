@@ -546,6 +546,16 @@ const labelText = (game: Game) =>
     .trim()
     .toUpperCase();
 
+/**
+ * The colors of a live game's situation lines: the down and distance (`2ND & 5`) yellow and the
+ * yard line (`AT KC 34`) muted, both red in the red zone (#258).
+ */
+export function situationColors(game: Pick<Game, "redZone">): { detail: Rgb; subDetail: Rgb } {
+  return game.redZone === true
+    ? { detail: RED, subDetail: RED }
+    : { detail: YELLOW, subDetail: DIM };
+}
+
 /** How a game's bases and out lights are drawn on each board (#240). */
 const DIAMOND = {
   32: {
@@ -560,17 +570,18 @@ const DIAMOND = {
     gap: 3,
     outY: 2,
   },
+  // The same 5x5 bases on the one-line card (#256): the 3x3 ones' empty rings didn't read.
   16: {
-    bases: BASES.small,
+    bases: BASES.large,
     at: [
-      [4, 3],
-      [2, 0],
+      [8, 3],
+      [4, 0],
       [0, 3],
     ],
-    width: 7,
+    width: 13,
     out: 2,
     gap: 3,
-    outY: 2,
+    outY: 3,
   },
 } as const;
 /** Out lights: three, so the third out between half-innings shows too. */
@@ -674,7 +685,7 @@ function card(width: number, paints: readonly Paint[], pulses: readonly Pulse[] 
  *   row 23);
  * - live: scores in Big, the ball after the team with possession; the red live dot (pulsing on
  *   screen) with period and clock (Body, row 1), then the bases and outs if the item has them, and
- *   the situation (Title yellow, row 11);
+ *   the situation (Title yellow, row 11; red in the red zone, #258);
  * - final: the loser's score muted, an arrow after the winner's; `FINAL`, `F/OT` or the final's
  *   note, `F/SO` (Title);
  * - not played as scheduled, in any state: the label (`PPD`, Title muted, row 11) alone.
@@ -777,13 +788,14 @@ function matchupCard(item: Game, ctx: CardContext): Card {
       p += measureType(status, ladder.title);
     } else {
       const status = statusText(item);
-      // The situation's second line (`AT KC 34`, row 24) comes with #43.
+      // The situation's second line (`AT KC 34`, row 24, `colors.subDetail`) is #257.
       const detail = cap(item.detail ?? "", MAX_DETAIL).toUpperCase();
+      const colors = situationColors(item);
       const at = p;
       paints.push(
         (fb, x, y) => fb.fillRect(x + at, y + 3, 3, 3, RED),
         text(p + 5, 1, status, ladder.body, WHITE),
-        text(p, 11, detail, ladder.title, YELLOW),
+        text(p, 11, detail, ladder.title, colors.detail),
       );
       let top = 5 + measureType(status, ladder.body);
       // Baseball: the bases and outs next to the inning.
@@ -803,7 +815,8 @@ function matchupCard(item: Game, ctx: CardContext): Card {
 /**
  * The one-line matchup for the 16-row board (`inlineGame()` in the mockup), in a 16-row frame:
  * away logo, `27 - 24` in Title with a muted dash, home logo, then the status: the red live dot
- * with period and clock (Body yellow), or `FINAL` / `F/OT` (Body muted). Before the game: away
+ * with period and clock (Body yellow) and, for baseball, the 5x5 bases and out lights, or
+ * `FINAL` / `F/OT` (Body muted). Before the game: away
  * logo, `@`, home logo, start time (Title) and the line (Body yellow); a game not played as
  * scheduled shows its label (Title muted) in place of the time and line.
  */
@@ -849,7 +862,8 @@ function inlineGameCard(item: Game, ctx: CardContext): Card {
       p += 5;
       const status = statusText(item);
       put(status, ladder.body, YELLOW, 4, 0);
-      const bases = diamondAndOuts(item, 16, p + (status ? 4 : 0), 5);
+      // The diamond's top with the status text's (row 4), as on the 32-row card.
+      const bases = diamondAndOuts(item, 16, p + (status ? 4 : 0), 4);
       if (bases) {
         paints.push(bases.paint);
         p += (status ? 4 : 0) + bases.width;

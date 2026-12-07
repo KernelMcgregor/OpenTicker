@@ -254,7 +254,7 @@ const SLATES = {
     { away: "UGA", home: "FLA", ar: "#3 11-0", hr: "5-6", time: "3:30P", day: "SAT", tv: "CBS", spread: "UGA -14.5", total: "51.5", win: "UGA 88%",
       live: { as: 24, hs: 7, period: "Q3", clock: "9:58", detail: "1ST & 10", sub: "AT FLA 41", poss: "away" }, final: { as: 31, hs: 7 }, follow: "UGA", banner: ["GEORGIA", "WINS"] },
     { away: "OSU", home: "MICH", ar: "#2 11-0", hr: "#14 8-3", time: "12:00P", day: "SAT", tv: "FOX", spread: "OSU -10", total: "44", win: "OSU 81%",
-      live: { as: 10, hs: 10, period: "Q4", clock: "6:20", detail: "4TH & 1", sub: "AT MICH 3", poss: "away" }, final: { as: 13, hs: 17 } },
+      live: { as: 10, hs: 10, period: "Q4", clock: "6:20", detail: "4TH & 1", sub: "AT MICH 3", poss: "away", redZone: true }, final: { as: 13, hs: 17 } },
   ],
   nba: [
     { away: "NYK", home: "MIA", ar: "14-8", hr: "12-10", time: "8:00P", day: "TODAY", tv: "ESPN", spread: "NYK -1.5", total: "208.5", win: "NYK 58%",
@@ -700,8 +700,9 @@ function matchup(fb, x, g) {
     else {
       fillRect(fb, p, 3, 3, 3, RED);
       w = 5 + text(fb, p + 5, 1, [S.period, S.clock].filter(Boolean).join(" "), "5x7", WHITE);
-      w = Math.max(w, text(fb, p, 11, S.detail, "6x10", YELLOW, TITLE));
-      if (S.sub) w = Math.max(w, text(fb, p, 24, S.sub, "4x6", DIM));
+      // Red zone: both situation lines red (#258).
+      w = Math.max(w, text(fb, p, 11, S.detail, "6x10", S.redZone ? RED : YELLOW, TITLE));
+      if (S.sub) w = Math.max(w, text(fb, p, 24, S.sub, "4x6", S.redZone ? RED : DIM));
     }
     p += w;
   }

@@ -90,6 +90,8 @@ export class ChannelView {
   now: () => Date = () => new Date();
   /** Where cards get their logos (the ticker's `LogoStore`); placeholders without it. */
   logo: LogoLookup | undefined;
+  /** The OS's reduced-motion setting, watched while the board is up (#255). */
+  private readonly motion: MediaQueryList;
 
   constructor(
     private readonly container: HTMLElement,
@@ -113,6 +115,8 @@ export class ChannelView {
     this.viewport.append(this.stage);
     container.append(this.viewport);
     this.g = this.fit();
+    this.motion = matchMedia(REDUCED_MOTION);
+    this.motion.addEventListener("change", this.motionChanged);
   }
 
   /** The channels to play, in order. The one on screen is updated in place if it changed. */
@@ -204,6 +208,7 @@ export class ChannelView {
 
   /** Stops everything and removes the board, so a replaced view frees its canvases. */
   dispose(): void {
+    this.motion.removeEventListener("change", this.motionChanged);
     this.slide?.cancel();
     this.current?.scroll?.cancel();
     for (const slot of [this.current, this.incoming]) if (slot) this.drop(slot);
@@ -580,6 +585,19 @@ export class ChannelView {
     return canvas;
   }
 
+  /**
+   * Reduced motion turned on or off while the board plays (#255): the live dots on screen go
+   * still or pulse again, and a flash goes, without laying anything out again. The slide and the
+   * page fades read the setting when they start, so they follow from the next change.
+   */
+  private readonly motionChanged = (): void => {
+    for (const slot of [this.current, this.incoming]) {
+      if (!slot) continue;
+      if (reduceMotion()) this.stopFlashes(slot);
+      this.paintPulses(slot, slot.grid ? { ...this.style, unlit: 0 } : this.style);
+    }
+  };
+
   /** Pulses `slot`'s dots that aren't pulsing yet: from when its channel starts to play. */
   private startPulses(slot: Slot): void {
     const { keyframes, options } = livePulse();
@@ -619,7 +637,9 @@ function tapeTiles(slot: Slot): HTMLCanvasElement[] {
   return [...slot.tape.querySelectorAll<HTMLCanvasElement>(":scope > canvas[data-start]")];
 }
 
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
 /** The OS asks for reduced motion: changes are cuts (design.md, Motion). */
 function reduceMotion(): boolean {
-  return matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return matchMedia(REDUCED_MOTION).matches;
 }
