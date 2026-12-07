@@ -370,6 +370,32 @@ describe("pacing by US market hours (#51)", () => {
     expect(await read("2026-12-08T20:00:30-05:00")).toBe(PASS_MS.closed);
   });
 
+  it("slows a stock last seen open that then keeps failing, once that quote is 10 min old", async () => {
+    const answers: Record<string, Quote | null | HttpError> = {
+      AAPL: { ...quote("AAPL"), marketState: "open" },
+      MSFT: quote("MSFT"),
+    };
+    const { p, asked } = provider(answers);
+    const source = defineQuoteSource({ id: "s", provider: p });
+    const config = { symbols: ["AAPL", "MSFT"] };
+    let t = at("2026-12-08T15:59:00-05:00");
+    await source.fetch(fakeContext({ now: t }), config);
+    answers.AAPL = new HttpError("status", "HTTP 503", 503);
+    asked.length = 0;
+    // Through the night: read until the waits settle, then count an hour's reads of AAPL.
+    const night = at("2026-12-08T21:00:00-05:00");
+    // A failed refresh waits at least twice the last interval: the core's backoff.
+    let wait = MIN_GAP_MS;
+    while (t < night + 60 * 60_000) {
+      if (t >= night) asked.push(`@${t}`);
+      const result = await source.fetch(fakeContext({ now: t }), config).catch(() => null);
+      wait = result ? (result.nextRefreshMs as number) : 2 * wait;
+      t += wait;
+    }
+    const hour = asked.slice(asked.findIndex((a) => a.startsWith("@")));
+    expect(hour.filter((a) => a === "AAPL").length).toBeLessThanOrEqual(2);
+  });
+
   it("starts the pre-market pace at 4:00, not up to 30 min after", async () => {
     const from = at("2026-12-08T03:00:00-05:00");
     const { reads } = await run(["AAPL"], {}, from, at("2026-12-08T04:05:00-05:00"));

@@ -129,6 +129,12 @@ export function quoteItem(
   };
 }
 
+/**
+ * How long a quote's own market state sets its pace. After that (a stock last seen open that keeps
+ * failing) the US calendar alone does, so it can't be read at the open pace all night.
+ */
+const STATE_TRUSTED_MS = 10 * 60_000;
+
 /** What a source remembers of a symbol: its last quote and when it was read, or `null` if unknown. */
 type Known = { readonly quote: Quote; readonly at: number } | null;
 
@@ -143,9 +149,9 @@ interface Rotation {
  * The first refresh (and a symbol just added) reads at once, so the whole watchlist shows; after
  * that each refresh reads the next few symbols in turn and returns every symbol's latest quote, in
  * watchlist order. A symbol's pass is the faster of the US market's session now and the state its
- * last quote had: a coin is always `open`, so it stays live while the stocks beside it slow down,
- * and a stock last read before the close is read again soon. Symbols at each pace rotate on their
- * own, and every wait ends when the US session next changes. A symbol that fails, or stops being
+ * last quote had (for 10 min after it was read): a coin is always `open`, so it stays live while
+ * the stocks beside it slow down, and a stock last read before the close is read again soon.
+ * Symbols at each pace rotate on their own, and every wait ends when the US session next changes. A symbol that fails, or stops being
  * found, keeps its last quote; a 429, or a refresh where every read fails, fails the refresh so
  * the core backs off.
  */
@@ -167,7 +173,8 @@ export function defineQuoteSource({
     const ends = nextSessionChange(now);
     const byPass = new Map<number, string[]>();
     for (const symbol of symbols) {
-      const state = known.get(symbol)?.quote.marketState ?? "closed";
+      const last = known.get(symbol);
+      const state = last && now - last.at <= STATE_TRUSTED_MS ? last.quote.marketState : "closed";
       const passMs = Math.min(session, PASS_MS[state]);
       byPass.set(passMs, [...(byPass.get(passMs) ?? []), symbol]);
     }
