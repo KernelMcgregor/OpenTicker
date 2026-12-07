@@ -34,12 +34,19 @@ export function myTeams(value: unknown): ReadonlySet<string> {
 const follows = (followed: ReadonlySet<string>, abbreviation: string, league: string) =>
   followed.has(key(abbreviation)) || followed.has(key(abbreviation, league));
 
+/** Whether `item` is a game with a team `followed` in `league` (an ESPN league id). */
+export function isFollowed(item: TickerItem, followed: ReadonlySet<string>, league: string) {
+  return (
+    item.kind === "game" &&
+    (follows(followed, item.home.abbreviation, league) ||
+      follows(followed, item.away.abbreviation, league))
+  );
+}
+
 /** Lower ranks play first: a followed team's game, then a live one, then the rest. */
 function rank(item: TickerItem, followed: ReadonlySet<string>, league: string): number {
   if (item.kind !== "game") return 3; // only games come from ESPN; anything else goes last
-  const mine =
-    follows(followed, item.home.abbreviation, league) ||
-    follows(followed, item.away.abbreviation, league);
+  const mine = isFollowed(item, followed, league);
   // A postponed or canceled game (ADR 0030) is never live, whatever state ESPN left it in.
   const live = item.state === "in" && item.statusLabel === undefined;
   return (mine ? 0 : 2) + (live ? 0 : 1);

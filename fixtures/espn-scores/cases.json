@@ -78,5 +78,17 @@
   {
     "name": "nhl-scoreboard-live",
     "url": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard"
+  },
+  {
+    "name": "nhl-20261205",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=20261205"
+  },
+  {
+    "name": "nhl-20261207",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=20261207"
+  },
+  {
+    "name": "nhl-20261208",
+    "url": "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates=20261208"
   }
 ]

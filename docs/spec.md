@@ -123,7 +123,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
 
 1. **Sports scores**
    1. Leagues: NFL, NBA, MLB, NHL, college football and basketball, MLS, Premier League and other soccer leagues, more through config.
-   2. Filters: all games, my teams only, or my teams first. Each league is its own channel, in config order; in each, games with a followed team (`myTeams`: a bare abbreviation such as `"mia"` follows it in every league, `"nfl:mia"` only in that league) come first, then live games, then the rest by start time (ADR 0032).
+   2. Filters: all games, my teams only (`myTeamsOnly`), or my teams first. Each league is its own channel, in config order; in each, games with a followed team (`myTeams`: a bare abbreviation such as `"mia"` follows it in every league, `"nfl:mia"` only in that league) come first, then live games, then the rest by start time (ADR 0032).
    3. States:
       1. Upcoming: matchup, start time in local time, TV network, line if available.
       2. Live, by sport:
@@ -134,7 +134,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
          5. Soccer: score, minute, red cards.
       3. Final: score with winner highlighted, "F" or "F/OT"; "F/SO" after a shootout and "F/10" after extra innings, from the source's own note.
       4. Not played as scheduled (postponed, canceled, suspended, forfeit, abandoned): the game stays in its state and is shown with a short label ("PPD", "CANC", "SUSP", "FFT", "ABD") in muted text where the start time or score goes, with no score (ADR 0030).
-   4. Time window: last night's results, today's games, and the next N days.
+   4. Time window: last night's results, today's games, and the next N days (`window: { pastDays, futureDays }`, up to 2 and 3; by default last night and today). Days are ESPN's (US Eastern); past days' finals show from the morning until the league's first game of the day starts.
 2. **Betting lines**
    1. Sportsbook line per game from ESPN (spread, total, moneyline), plus prediction-market win probabilities from Kalshi or Polymarket (**later**: after the MVP), shown as a percentage or as American odds.
    2. Shown on upcoming game items, or as a separate "lines" ticker.

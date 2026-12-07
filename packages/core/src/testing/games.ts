@@ -67,13 +67,11 @@ export const NFL_LIVE = game("kc-buf", "nfl", score(KC, 17), score(BUF, 20), {
   period: "Q3",
   clock: "4:12",
   detail: "2nd & 5",
+  subDetail: "at KC 34",
   possession: "home",
 });
 
-/**
- * The same drive in the red zone (#258): the down and distance and the yard line in red. The yard
- * line shows once #257 draws `subDetail`.
- */
+/** The same drive in the red zone (#258): the down and distance and the yard line in red. */
 export const NFL_RED_ZONE = game("kc-buf", "nfl", score(KC, 17), score(BUF, 20), {
   state: "in",
   period: "Q3",
@@ -111,6 +109,7 @@ export const NBA_LIVE = game("nyk-mia", "nba", score(NYK, 88), score(MIA, 81), {
   period: "Q4",
   clock: "5:47",
   detail: "NYK 10-2 run",
+  subDetail: "MIA bonus",
 });
 
 /** NYR at BOS in the second (`matchup-live-hockey.png`). */
@@ -119,6 +118,7 @@ export const NHL_LIVE = game("nyr-bos", "nhl", score(NYR, 2), score(BOS, 1), {
   period: "P2",
   clock: "8:41",
   detail: "Power play",
+  subDetail: "NYR 5-on-4",
 });
 
 /** #3 UGA at FLA, over (`matchup-college-final.png`). */

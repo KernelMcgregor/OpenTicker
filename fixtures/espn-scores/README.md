@@ -24,6 +24,9 @@ A `-scoreboard-live` case is the same board, recorded while a game is in progres
 | `ncaab-20261205-2026-12-06.json` | NCAAB | post 11 | One `Final/OT`, 12 ranked teams | 200 | 2026-12-06 |
 | `nhl-scoreboard-2026-12-06.json` | NHL | pre 6 | Odds on all 6 | 200 | 2026-12-06 |
 | `nhl-20261201-2026-12-06.json` | NHL | post 9 | One `Final/OT`, two `Final/SO` (shootout) | 200 | 2026-12-06 |
+| `nhl-20261205-2026-12-07.json` | NHL | post 12 | The day before the Dec 6 boards: last night's finals (#248), a past day in the window (#264) | 200 | 2026-12-07 |
+| `nhl-20261207-2026-12-07.json` | NHL | post 1, pre 3 | The day after the Dec 6 boards, recorded that afternoon: a future day in the window (#264) | 200 | 2026-12-07 |
+| `nhl-20261208-2026-12-07.json` | NHL | pre 10 | Two days after the Dec 6 boards | 200 | 2026-12-07 |
 | `nhl-scoreboard-live-2026-12-06.json` | NHL | in 1, pre 5 | A live game (SJ @ PIT, 2nd period, 3:22 left) with a `situation`; odds on all 5 pre games | 200 | 2026-12-06 |
 | `mlb-scoreboard-2026-12-06.json` | MLB | pre 16 | Off-season: the board jumps to the first spring-training day (2027-02-19, season type 1) | 200 | 2026-12-06 |
 | `mlb-20261028-2026-12-06.json` | MLB | post 1 | The last World Series game | 200 | 2026-12-06 |
