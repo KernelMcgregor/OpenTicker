@@ -100,9 +100,9 @@ Feed URLs from Feeder's checked lists ([news feeds](https://feeder.co/knowledge-
 | Sportsbook lines (ESPN) | Any | With scores | Same response, no extra requests |
 | Prediction-market odds | Pre-game | 60 s | Kalshi `/markets` per series |
 | Prediction-market odds | Game live | 10–15 s, or push | Polymarket WebSocket when it is the chosen provider |
-| Stocks | Market open | 15–30 s | One chart request per symbol, spread evenly across the interval (a symbol not yet read, as on the first refresh, is read at once) |
-| Stocks | Pre-market / after-hours | 2 min |  |
-| Stocks | Market closed | 30 min | Holds the closing price |
+| Stocks | Market open | 15–30 s | One chart request per symbol, spread evenly across the interval (a symbol not yet read, as on the first refresh, is read at once): each symbol every 30 s, a refresh every 15 s. Crypto never closes: a coin stays at this pace at any hour |
+| Stocks | Pre-market / after-hours | 2 min | US sessions in New York time: pre-market 4:00–9:30, open 9:30–16:00, after-hours 16:00–20:00; on an early-close day open until 13:00 and after-hours until 17:00 |
+| Stocks | Market closed | 30 min | Holds the closing price. Nights, weekends and NYSE holidays, from a dated list in the stocks SDK (no network calendar); the pace speeds up again at 4:00 |
 | Weather | Any | 15 min | Forecast models update about hourly |
 | Headlines, Hacker News | Any | 10 min | `ETag` / `If-Modified-Since` to skip unchanged feeds |
 | Clocks | Any | 1 h (the renderer ticks every minute, or every second when seconds are on) | Local, no network: the plugin only re-emits the configured zones |

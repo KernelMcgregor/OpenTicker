@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { HttpError, type TickerItem } from "./index";
 import {
   defineQuoteSource,
-  INTERVAL_MS,
   isSymbol,
   MAX_SYMBOLS,
   MIN_GAP_MS,
+  PASS_MS,
   type Quote,
   type QuoteProvider,
   quoteItem,
@@ -14,7 +14,9 @@ import {
 } from "./stocks";
 import { fakeContext } from "./testing";
 
+/** Sunday 6 December 2026, 18:00 in New York: the market's closed. */
 const NOW = Date.UTC(2026, 11, 6, 23, 0);
+const INTERVAL_MS = PASS_MS.closed;
 
 const quote = (symbol: string, price = 110, previousClose = 100): Quote => ({
   symbol,
@@ -79,6 +81,9 @@ describe("spread", () => {
       expect(Math.floor(INTERVAL_MS / everyMs) * perCall, `${n}`).toBeLessThan(n + perCall);
     }
     // One request per call when the interval has room: four symbols over 2 min, one every 30 s.
+    // Open, a pass is 30 s: two refreshes 15 s apart, each reading half the watchlist.
+    expect(spread(20, PASS_MS.open)).toEqual({ perCall: 10, everyMs: 15_000 });
+    expect(spread(1, PASS_MS.open)).toEqual({ perCall: 1, everyMs: 30_000 });
     expect(spread(4, 120_000)).toEqual({ perCall: 1, everyMs: 30_000 });
     expect(spread(9, 120_000)).toEqual({ perCall: 2, everyMs: 24_000 });
     expect(spread(20, 120_000)).toEqual({ perCall: 3, everyMs: 17_142 });
@@ -262,5 +267,149 @@ describe("defineQuoteSource", () => {
       symbols: ["A"],
     });
     expect([one.asked, two.asked]).toEqual([["A"], ["A"]]);
+  });
+});
+
+describe("pacing by US market hours (#51)", () => {
+  /** A time written with its New York offset. */
+  const at = (iso: string) => Date.parse(iso);
+  /** A coin: its provider says it's trading at any hour. */
+  const coin = (symbol: string): Quote => ({ ...quote(symbol), marketState: "open" });
+
+  /** The wait after a first refresh of `symbols` at `now`. */
+  async function firstWait(symbols: string[], now: number, answers: Record<string, Quote> = {}) {
+    const { p } = provider(Object.fromEntries(symbols.map((s) => [s, answers[s] ?? quote(s)])));
+    const source = defineQuoteSource({ id: "s", provider: p });
+    return (await source.fetch(fakeContext({ now }), { symbols })).nextRefreshMs;
+  }
+
+  /** Runs a source from `from` to `to`, each refresh when the last one asked; the reads and waits. */
+  async function run(symbols: string[], answers: Record<string, Quote>, from: number, to: number) {
+    const reads: { symbol: string; at: number }[] = [];
+    const p: QuoteProvider = {
+      async quote(_http, symbol, now) {
+        reads.push({ symbol, at: now });
+        return answers[symbol] ?? quote(symbol);
+      },
+    };
+    const source = defineQuoteSource({ id: "s", provider: p });
+    const waits: number[] = [];
+    for (let t = from; t < to; ) {
+      const { nextRefreshMs } = await source.fetch(fakeContext({ now: t }), { symbols });
+      waits.push(nextRefreshMs as number);
+      t += nextRefreshMs as number;
+    }
+    return { reads, waits };
+  }
+
+  it("passes over the watchlist in 30 s open, 2 min pre-market and after-hours, 30 min closed", () => {
+    expect(PASS_MS).toEqual({ open: 30_000, pre: 120_000, after: 120_000, closed: 30 * 60_000 });
+  });
+
+  it("paces a stock by the session it's read in", async () => {
+    const waits: [string, number][] = [
+      ["2026-12-08T10:00:00-05:00", 30_000], // open: one symbol, read every 30 s
+      ["2026-12-08T08:00:00-05:00", 120_000], // pre-market
+      ["2026-12-08T17:00:00-05:00", 120_000], // after-hours
+      ["2026-12-08T22:00:00-05:00", 30 * 60_000], // closed for the night
+      ["2026-12-12T12:00:00-05:00", 30 * 60_000], // Saturday
+      ["2026-12-25T10:00:00-05:00", 30 * 60_000], // Christmas
+    ];
+    for (const [time, wait] of waits) expect(await firstWait(["AAPL"], at(time)), time).toBe(wait);
+    // Two symbols open: a refresh every 15 s, one symbol each.
+    expect(await firstWait(["AAPL", "NVDA"], at("2026-12-08T10:00:00-05:00"))).toBe(15_000);
+  });
+
+  it("cuts a slow wait short when the next session starts, but never below 15 s", async () => {
+    expect(await firstWait(["AAPL"], at("2026-12-08T03:50:00-05:00"))).toBe(10 * 60_000);
+    expect(await firstWait(["AAPL"], at("2026-12-08T09:29:00-05:00"))).toBe(60_000);
+    expect(await firstWait(["AAPL"], at("2026-12-08T09:29:50-05:00"))).toBe(MIN_GAP_MS);
+    expect(await firstWait(["AAPL"], at("2026-11-27T12:58:00-05:00"))).toBe(30_000);
+  });
+
+  it("reads a coin at the open pace while the stocks beside it are closed", async () => {
+    const answers = { "BTC-USD": coin("BTC-USD") };
+    expect(await firstWait(["AAPL", "BTC-USD"], NOW, answers)).toBe(30_000);
+    const { reads, waits } = await run(["AAPL", "BTC-USD"], answers, NOW, NOW + 60 * 60_000);
+    const times = (symbol: string) => reads.filter((r) => r.symbol === symbol).map((r) => r.at);
+    // Every 30 s for an hour; AAPL once at first, then once every 30 min.
+    expect(times("BTC-USD")).toHaveLength(120);
+    expect(times("AAPL")).toEqual([NOW, NOW + 30 * 60_000]);
+    expect(Math.min(...waits)).toBeGreaterThanOrEqual(MIN_GAP_MS);
+  });
+
+  it("reads every symbol at least every 30 s while the market's open", async () => {
+    const symbols = Array.from({ length: 20 }, (_, i) => `S${i}`);
+    const open = at("2026-12-08T09:30:00-05:00");
+    const { reads, waits } = await run(symbols, {}, open, open + 60 * 60_000);
+    for (const symbol of symbols) {
+      const times = reads.filter((r) => r.symbol === symbol).map((r) => r.at);
+      const gaps = times.slice(1).map((t, i) => t - (times[i] as number));
+      expect(Math.max(...gaps), symbol).toBeLessThanOrEqual(30_000);
+    }
+    expect(new Set(waits)).toEqual(new Set([15_000]));
+  });
+
+  it("never asks again sooner than 15 s, or later than 30 min, through Thanksgiving week", async () => {
+    // A full day, the holiday, the early close and the weekend.
+    const symbols = ["SPY", "AAPL", "NVDA", "^GSPC", "MSFT"];
+    const from = at("2026-11-25T00:00:00-05:00");
+    const { reads, waits } = await run(symbols, {}, from, at("2026-11-30T00:00:00-05:00"));
+    expect(Math.min(...waits)).toBeGreaterThanOrEqual(MIN_GAP_MS);
+    expect(Math.max(...waits)).toBeLessThanOrEqual(30 * 60_000);
+    // Thanksgiving: a pass every 30 min, all day.
+    const thursday = reads.filter(
+      (r) => r.at >= at("2026-11-26T00:00:00-05:00") && r.at < at("2026-11-27T00:00:00-05:00"),
+    );
+    expect(thursday).toHaveLength(48 * symbols.length);
+  });
+
+  it("reads a stock last seen open again soon after the close, then slows down", async () => {
+    // Read at 15:59:50 while open; the close at 16:00 is after-hours by the calendar.
+    const answers: Record<string, Quote | null | HttpError> = {
+      AAPL: { ...quote("AAPL"), marketState: "open" },
+    };
+    const { p } = provider(answers);
+    const source = defineQuoteSource({ id: "s", provider: p });
+    const config = { symbols: ["AAPL"] };
+    const read = async (time: string) =>
+      (await source.fetch(fakeContext({ now: at(time) }), config)).nextRefreshMs;
+    expect(await read("2026-12-08T15:59:50-05:00")).toBe(MIN_GAP_MS);
+    answers.AAPL = { ...quote("AAPL"), marketState: "after" };
+    expect(await read("2026-12-08T16:00:05-05:00")).toBe(PASS_MS.after);
+    answers.AAPL = quote("AAPL");
+    expect(await read("2026-12-08T20:00:30-05:00")).toBe(PASS_MS.closed);
+  });
+
+  it("slows a stock last seen open that then keeps failing, once that quote is 10 min old", async () => {
+    const answers: Record<string, Quote | null | HttpError> = {
+      AAPL: { ...quote("AAPL"), marketState: "open" },
+      MSFT: quote("MSFT"),
+    };
+    const { p, asked } = provider(answers);
+    const source = defineQuoteSource({ id: "s", provider: p });
+    const config = { symbols: ["AAPL", "MSFT"] };
+    let t = at("2026-12-08T15:59:00-05:00");
+    await source.fetch(fakeContext({ now: t }), config);
+    answers.AAPL = new HttpError("status", "HTTP 503", 503);
+    asked.length = 0;
+    // Through the night: read until the waits settle, then count an hour's reads of AAPL.
+    const night = at("2026-12-08T21:00:00-05:00");
+    // A failed refresh waits at least twice the last interval: the core's backoff.
+    let wait = MIN_GAP_MS;
+    while (t < night + 60 * 60_000) {
+      if (t >= night) asked.push(`@${t}`);
+      const result = await source.fetch(fakeContext({ now: t }), config).catch(() => null);
+      wait = result ? (result.nextRefreshMs as number) : 2 * wait;
+      t += wait;
+    }
+    const hour = asked.slice(asked.findIndex((a) => a.startsWith("@")));
+    expect(hour.filter((a) => a === "AAPL").length).toBeLessThanOrEqual(2);
+  });
+
+  it("starts the pre-market pace at 4:00, not up to 30 min after", async () => {
+    const from = at("2026-12-08T03:00:00-05:00");
+    const { reads } = await run(["AAPL"], {}, from, at("2026-12-08T04:05:00-05:00"));
+    expect(reads.map((r) => r.at)).toContain(at("2026-12-08T04:00:00-05:00"));
   });
 });

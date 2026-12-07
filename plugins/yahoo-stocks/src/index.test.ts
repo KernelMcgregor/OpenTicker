@@ -1,5 +1,5 @@
 import { HttpError } from "@openticker/plugin-sdk";
-import { INTERVAL_MS, MIN_GAP_MS, type StocksConfig, spread } from "@openticker/plugin-sdk/stocks";
+import { MIN_GAP_MS, PASS_MS, type StocksConfig } from "@openticker/plugin-sdk/stocks";
 import { fakeContext } from "@openticker/plugin-sdk/testing";
 import { describe, expect, it } from "vitest";
 import aapl from "../../../fixtures/yahoo-stocks/aapl-closed-2026-12-06.json" with { type: "json" };
@@ -79,7 +79,8 @@ describe("yahoo-stocks plugin", () => {
       "https://cdn.jsdelivr.net/gh/nvstly/icons/crypto_icons/BTC.png",
     ]);
     for (const url of logos) expect(manifest.hosts).toContain(host(url ?? ""));
-    expect(nextRefreshMs).toBe(spread(4, INTERVAL_MS).everyMs);
+    // Sunday evening in New York: the stocks are closed, but Bitcoin is read at the open pace.
+    expect(nextRefreshMs).toBe(PASS_MS.open);
   });
 
   it("drops a symbol Yahoo doesn't know (its 404), with a warning", async () => {
