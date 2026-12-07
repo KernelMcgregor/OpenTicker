@@ -13,12 +13,12 @@ Module: stocks (default). Built in: Phase 7.
 - `marketState`: `pre`, `open` or `after` when the time falls in `currentTradingPeriod`'s pre, regular or post window, else `closed`; a coin (`instrumentType` `CRYPTOCURRENCY`) is always `open`. Yahoo's periods know the exchange's holidays, so the item's state is Yahoo's; the SDK's US calendar only paces the reads.
 - **Coins:** Yahoo's day for a coin starts at 00:00 UTC, and `chartPreviousClose` is that day's open, so a coin's change is **since midnight UTC**, not over 24 hours (#271).
 - `marketCap`: never filled. The v8 meta has no market cap (#270).
-- `logo`: not yet (#216); it's added in `quoteItem()` in the SDK.
+- `logo`: a full URL by `instrumentType` (`docs/logos.md`, #216). `EQUITY` and `ETF`: `cdn.jsdelivr.net/npm/us-stock-logos/dist/png/<SYMBOL>.png`, the symbol's case kept, a share class with a dash (`BRK.B` → `BRK-B`). `CRYPTOCURRENCY`: `cdn.jsdelivr.net/gh/nvstly/icons/crypto_icons/<COIN>.png` (`BTC-USD` → `BTC`). Indexes, futures and anything else: none (our pixel art or the lettermark). A symbol in neither set (SPY, QQQ, DIA today) gets a URL that fails, and the core draws the lettermark tile.
 
 An unknown symbol (Yahoo's 404, `chart.error` "Not Found") is dropped with a warning and not asked for again until its turn comes round; a 200 with no usable meta counts as a failed read.
 
 **Refresh:** one chart request per symbol, spread across the interval (`spread()` in the SDK): each refresh reads the next few symbols in turn, at least 15 s apart (`minRefreshMs`), and returns every symbol's latest quote, so each symbol is read once per pass. A pass is 30 s while the US market is open (a refresh every 15 s), 2 min pre-market and after-hours, 30 min closed, from the SDK's US exchange calendar; a symbol whose last quote was trading (a coin, always `open`) keeps its own faster pass, so coins stay live overnight and at weekends. A symbol that fails keeps its last quote; a 429, or a refresh whose reads all fail, fails the refresh so the core backs off. The core keeps Yahoo to 1 request a second and sends the User-Agent.
 
-**Hosts:** `query1.finance.yahoo.com` only.
+**Hosts:** `query1.finance.yahoo.com` for quotes, and `cdn.jsdelivr.net` for the logos the core fetches (#212); the plugin itself asks only Yahoo.
 
 **Must not:** call hosts not in `plugin.json`, call the v7 quote endpoint or scrape a page, refresh below its `minRefreshMs`, return HTML or non-http(s) URLs, or log a key. Fixtures: `fixtures/yahoo-stocks/`.

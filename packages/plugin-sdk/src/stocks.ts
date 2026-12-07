@@ -35,6 +35,8 @@ export interface Quote {
   readonly url?: string;
   /** The decimal places the provider quotes the price in; the change is rounded to them. */
   readonly decimals?: number;
+  /** A logo URL on one of the plugin's declared hosts, http(s) only (`docs/logos.md`). */
+  readonly logo?: string;
 }
 
 /** A stocks provider: Yahoo, Finnhub… */
@@ -105,7 +107,7 @@ export function spread(n: number, intervalMs: number): { perCall: number; everyM
 /** `value` to `decimals` places, without float noise or a negative zero. */
 const round = (value: number, decimals: number) => Number(value.toFixed(decimals)) + 0;
 
-/** The item for `quote`, `rank`th in the watchlist. Logos (#216) are added here. */
+/** The item for `quote`, `rank`th in the watchlist. */
 export function quoteItem(
   quote: Quote,
   { source, rank, now }: { source: string; rank: number; now: number },
@@ -125,6 +127,7 @@ export function quoteItem(
     marketState: quote.marketState,
     ...(quote.name === undefined ? {} : { name: quote.name }),
     ...(quote.marketCap === undefined ? {} : { marketCap: quote.marketCap }),
+    ...(quote.logo === undefined ? {} : { logo: quote.logo }),
     rank,
   };
 }

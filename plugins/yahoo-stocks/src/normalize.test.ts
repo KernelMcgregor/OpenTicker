@@ -57,7 +57,7 @@ import unknown from "../../../fixtures/yahoo-stocks/unknown-symbol-2026-12-06.js
   type: "json",
 };
 import xrp from "../../../fixtures/yahoo-stocks/xrp-usd-2026-12-06.json" with { type: "json" };
-import { isNotFound, MAX_NAME, normalize } from "./normalize";
+import { isNotFound, logo, MAX_NAME, normalize } from "./normalize";
 
 /** When they were recorded: Sunday 2026-12-06, 23:26 UTC. US markets closed since Friday. */
 const NOW = Date.UTC(2026, 11, 6, 23, 26);
@@ -82,6 +82,9 @@ const RECORDED = {
   "XRP-USD": xrp,
   "DOGE-USD": doge,
 };
+
+const STOCK_LOGOS = "https://cdn.jsdelivr.net/npm/us-stock-logos/dist/png";
+const COIN_LOGOS = "https://cdn.jsdelivr.net/gh/nvstly/icons/crypto_icons";
 
 /** When the open-market ones were recorded: Monday 2026-12-07, 17:35 UTC (12:35 ET), mid-session. */
 const NOW_OPEN = Date.UTC(2026, 11, 7, 17, 36);
@@ -137,6 +140,7 @@ describe("normalize", () => {
       name: "Apple Inc.",
       url: "https://finance.yahoo.com/quote/AAPL",
       decimals: 2,
+      logo: `${STOCK_LOGOS}/AAPL.png`,
     });
   });
 
@@ -192,6 +196,7 @@ describe("normalize", () => {
       name: "Bitcoin",
       url: "https://finance.yahoo.com/quote/BTC-USD",
       decimals: 2,
+      logo: `${COIN_LOGOS}/BTC.png`,
     });
     expect(normalize(btc, { symbol: "BTC-USD", now: 0 })?.marketState).toBe("open");
     expect(normalize(xrp, { symbol: "XRP-USD", now: NOW })).toMatchObject({
@@ -239,6 +244,7 @@ describe("normalize", () => {
       previousClose: 346.85,
       marketState: "closed",
       url: "https://finance.yahoo.com/quote/AAPL",
+      logo: `${STOCK_LOGOS}/AAPL.png`,
     });
   });
 
@@ -278,5 +284,74 @@ describe("normalize", () => {
         "decimals",
       );
     }
+  });
+});
+
+describe("logo", () => {
+  it("gives every recorded stock, ETF and coin a logo URL, and no index one", () => {
+    const logos = Object.fromEntries(
+      Object.entries(RECORDED).map(([symbol, raw]) => [
+        symbol,
+        normalize(raw, { symbol, now: NOW })?.logo,
+      ]),
+    );
+    expect(logos).toEqual({
+      AAPL: `${STOCK_LOGOS}/AAPL.png`,
+      NVDA: `${STOCK_LOGOS}/NVDA.png`,
+      MSFT: `${STOCK_LOGOS}/MSFT.png`,
+      AMZN: `${STOCK_LOGOS}/AMZN.png`,
+      GOOGL: `${STOCK_LOGOS}/GOOGL.png`,
+      TSLA: `${STOCK_LOGOS}/TSLA.png`,
+      // In neither set today: the fetch fails and the core draws the lettermark tile.
+      SPY: `${STOCK_LOGOS}/SPY.png`,
+      QQQ: `${STOCK_LOGOS}/QQQ.png`,
+      DIA: `${STOCK_LOGOS}/DIA.png`,
+      // Indexes get our own pixel art, or the tile (docs/logos.md).
+      "^GSPC": undefined,
+      "^DJI": undefined,
+      "^IXIC": undefined,
+      "BTC-USD": `${COIN_LOGOS}/BTC.png`,
+      "ETH-USD": `${COIN_LOGOS}/ETH.png`,
+      "SOL-USD": `${COIN_LOGOS}/SOL.png`,
+      "XRP-USD": `${COIN_LOGOS}/XRP.png`,
+      "DOGE-USD": `${COIN_LOGOS}/DOGE.png`,
+    });
+  });
+
+  it("spells a share class with a dash, as the set does, and keeps the symbol's case", () => {
+    expect(logo("BRK-B", "EQUITY")).toBe(`${STOCK_LOGOS}/BRK-B.png`);
+    expect(logo("BRK.B", "EQUITY")).toBe(`${STOCK_LOGOS}/BRK-B.png`);
+    expect(logo("BF.A", "EQUITY")).toBe(`${STOCK_LOGOS}/BF-A.png`);
+    expect(logo("aapl", "EQUITY")).toBe(`${STOCK_LOGOS}/aapl.png`);
+  });
+
+  it("maps a coin pair to its base coin", () => {
+    expect(logo("BTC-USD", "CRYPTOCURRENCY")).toBe(`${COIN_LOGOS}/BTC.png`);
+    expect(logo("ETH-EUR", "CRYPTOCURRENCY")).toBe(`${COIN_LOGOS}/ETH.png`);
+    expect(logo("BTC", "CRYPTOCURRENCY")).toBe(`${COIN_LOGOS}/BTC.png`);
+  });
+
+  it("has none for indexes, futures, currencies, funds or an unknown type", () => {
+    expect(logo("^GSPC", "INDEX")).toBeUndefined();
+    expect(logo("ES=F", "FUTURE")).toBeUndefined();
+    expect(logo("EURUSD=X", "CURRENCY")).toBeUndefined();
+    expect(logo("VFIAX", "MUTUALFUND")).toBeUndefined();
+    for (const type of [undefined, null, 7, "", "equity"]) {
+      expect(logo("AAPL", type), String(type)).toBeUndefined();
+    }
+    // A symbol that can't go in a URL path, whatever Yahoo calls it.
+    expect(logo("^GSPC", "EQUITY")).toBeUndefined();
+    expect(logo("ES=F", "EQUITY")).toBeUndefined();
+    expect(logo("A/B", "EQUITY")).toBeUndefined();
+    expect(logo("-USD", "CRYPTOCURRENCY")).toBeUndefined();
+    // The type decides, not the symbol's shape: an equity named like a pair is looked up whole.
+    expect(logo("BTC-USD", "EQUITY")).toBe(`${STOCK_LOGOS}/BTC-USD.png`);
+  });
+
+  it("drops the logo when the meta has no instrument type", () => {
+    const raw = edited(aapl, (m) => {
+      delete m.instrumentType;
+    });
+    expect(normalize(raw, { symbol: "AAPL", now: NOW })).not.toHaveProperty("logo");
   });
 });

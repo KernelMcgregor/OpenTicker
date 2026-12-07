@@ -12,11 +12,13 @@ import { chartUrl } from "./yahoo";
 
 const NOW = Date.UTC(2026, 11, 6, 23, 26);
 const DEFAULT = manifest.configSchema.default as StocksConfig;
+const host = (url: string) => /^https:\/\/([^/?#]+)\//.exec(url)?.[1];
 
 describe("yahoo-stocks plugin", () => {
-  it("matches its plugin.json: Yahoo's chart host only, never faster than 15 s", () => {
+  it("matches its plugin.json: Yahoo's chart host and the logo CDN, never faster than 15 s", () => {
     expect(stocks.id).toBe(manifest.id);
-    expect(manifest.hosts).toEqual(["query1.finance.yahoo.com"]);
+    // jsDelivr only for logos, which the core fetches (#212); the plugin itself asks only Yahoo.
+    expect(manifest.hosts).toEqual(["query1.finance.yahoo.com", "cdn.jsdelivr.net"]);
     expect(manifest.needsKey).toBe(false);
     expect(manifest.minRefreshMs).toBe(MIN_GAP_MS);
     expect(manifest.refreshMs).toBeGreaterThanOrEqual(manifest.minRefreshMs);
@@ -45,7 +47,7 @@ describe("yahoo-stocks plugin", () => {
     expect(ctx.requests.map((r) => r.url)).toEqual(DEFAULT.symbols.map(chartUrl));
     for (const request of ctx.requests) {
       expect(request.as).toBe("json");
-      expect(manifest.hosts).toContain(/^https:\/\/([^/?#]+)/.exec(request.url)?.[1]);
+      expect(host(request.url)).toBe("query1.finance.yahoo.com");
       expect(request.url).not.toContain("/v7/");
     }
     expect(items).toEqual([
@@ -68,6 +70,15 @@ describe("yahoo-stocks plugin", () => {
       expect.objectContaining({ symbol: "BTC-USD", name: "Bitcoin", marketState: "open" }),
     ]);
     expect(items[3]).toMatchObject({ change: 3261.02, changePct: 7.58 });
+    // Every logo is an https URL on a host plugin.json declares, so the core will fetch it.
+    const logos = items.map((item) => (item.kind === "quote" ? item.logo : undefined));
+    expect(logos).toEqual([
+      "https://cdn.jsdelivr.net/npm/us-stock-logos/dist/png/SPY.png",
+      "https://cdn.jsdelivr.net/npm/us-stock-logos/dist/png/AAPL.png",
+      "https://cdn.jsdelivr.net/npm/us-stock-logos/dist/png/NVDA.png",
+      "https://cdn.jsdelivr.net/gh/nvstly/icons/crypto_icons/BTC.png",
+    ]);
+    for (const url of logos) expect(manifest.hosts).toContain(host(url ?? ""));
     // Sunday evening in New York: the stocks are closed, but Bitcoin is read at the open pace.
     expect(nextRefreshMs).toBe(PASS_MS.open);
   });
