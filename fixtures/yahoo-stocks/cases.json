@@ -70,5 +70,53 @@
   {
     "name": "unknown-symbol",
     "url": "https://query1.finance.yahoo.com/v8/finance/chart/ZZZZZQX?range=1d&interval=1d"
+  },
+  {
+    "name": "aapl-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=1d&interval=1d"
+  },
+  {
+    "name": "nvda-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?range=1d&interval=1d"
+  },
+  {
+    "name": "msft-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/MSFT?range=1d&interval=1d"
+  },
+  {
+    "name": "amzn-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/AMZN?range=1d&interval=1d"
+  },
+  {
+    "name": "googl-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/GOOGL?range=1d&interval=1d"
+  },
+  {
+    "name": "tsla-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/TSLA?range=1d&interval=1d"
+  },
+  {
+    "name": "spy-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/SPY?range=1d&interval=1d"
+  },
+  {
+    "name": "qqq-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/QQQ?range=1d&interval=1d"
+  },
+  {
+    "name": "dia-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/DIA?range=1d&interval=1d"
+  },
+  {
+    "name": "gspc-index-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=1d&interval=1d"
+  },
+  {
+    "name": "dji-index-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EDJI?range=1d&interval=1d"
+  },
+  {
+    "name": "ixic-index-open",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EIXIC?range=1d&interval=1d"
   }
 ]
