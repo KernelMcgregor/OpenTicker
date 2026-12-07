@@ -1,0 +1,31 @@
+{
+  "$schema": "../../packages/core/src/generated/plugin-manifest.schema.json",
+  "id": "yahoo-stocks",
+  "name": "Stocks and crypto (Yahoo Finance)",
+  "module": "stocks",
+  "provider": "yahoo",
+  "hosts": ["query1.finance.yahoo.com"],
+  "needsKey": false,
+  "refreshMs": 30000,
+  "minRefreshMs": 15000,
+  "channel": { "label": "STOCKS", "short": "MKT", "color": "#28E65A" },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "symbols": {
+        "type": "array",
+        "maxItems": 20,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9^][A-Za-z0-9^.=-]{0,19}$"
+        }
+      }
+    },
+    "required": ["symbols"],
+    "default": {
+      "symbols": ["SPY", "AAPL", "NVDA", "BTC-USD"]
+    }
+  }
+}
