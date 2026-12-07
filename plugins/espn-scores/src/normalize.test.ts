@@ -360,13 +360,38 @@ describe("normalize", () => {
     expect(g).toMatchObject({
       state: "in",
       period: "TOP 5",
-      detail: "2-1",
-      subDetail: "1 out",
+      detail: "2-1 count",
       outs: 1,
       bases: [true, false, true],
     });
+    // The card draws the outs as lights (#263), so there's no outs line.
+    expect(g.subDetail).toBeUndefined();
     expect(g.clock).toBeUndefined();
     expect(g.overtime).toBeUndefined();
+  });
+
+  it("draws like the live baseball card: its situation is MLB_LIVE's (#263)", () => {
+    // `MLB_LIVE` in packages/core/src/testing/games.ts matches `matchup-live-baseball.png` LED for
+    // LED (game-card.test.ts); these are its situation fields, from the same inning edited in.
+    const g = game(
+      liveFrom(
+        mlbSeries,
+        "401908046",
+        { period: 7, shortDetail: "Top 7th" },
+        { balls: 2, strikes: 1, outs: 1, onFirst: true, onSecond: false, onThird: true },
+      ),
+      MLB,
+      "401908046",
+    );
+    const { period, clock, detail, subDetail, outs, bases } = g;
+    expect({ period, clock, detail, subDetail, outs, bases }).toEqual({
+      period: "TOP 7",
+      clock: undefined,
+      detail: "2-1 count",
+      subDetail: undefined,
+      outs: 1,
+      bases: [true, false, true],
+    });
   });
 
   it("shows the middle and end of an inning without a count, and extra innings", () => {
@@ -395,8 +420,7 @@ describe("normalize", () => {
     );
     expect(extras).toMatchObject({
       period: "BOT 10",
-      detail: "0-0",
-      subDetail: "2 outs",
+      detail: "0-0 count",
       outs: 2,
       bases: [false, false, false],
       overtime: true,

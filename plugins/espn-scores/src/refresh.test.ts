@@ -71,8 +71,12 @@ describe("nextRefreshMs", () => {
     expect(nextRefreshMs(nhl, at("2026-12-06T21:10Z"), NEW_YORK)).toBe(GAME_DAY_MS);
   });
 
-  it("is 2 min on a game day whose games are all final", () => {
-    expect(nextRefreshMs(eplFinals, at("2026-12-06T18:00Z"), NEW_YORK)).toBe(GAME_DAY_MS);
+  it("is 30 min once every game today is final (#249, ADR 0034)", () => {
+    expect(nextRefreshMs(eplFinals, at("2026-12-06T18:00Z"), NEW_YORK)).toBe(IDLE_MS);
+    // A final beside a game still to start today keeps the game-day pace.
+    expect(nextRefreshMs([...eplFinals, ...nhl], at("2026-12-06T18:00Z"), NEW_YORK)).toBe(
+      GAME_DAY_MS,
+    );
   });
 
   it("is 30 min with no games today", () => {
@@ -82,9 +86,11 @@ describe("nextRefreshMs", () => {
   });
 
   it("counts today in the local time zone", () => {
-    // Last night's finals in New York are this morning's in UTC.
-    expect(nextRefreshMs(ncaaf, at("2026-12-06T18:00Z"), NEW_YORK)).toBe(IDLE_MS);
-    expect(nextRefreshMs(ncaaf, at("2026-12-06T18:00Z"), "UTC")).toBe(GAME_DAY_MS);
+    // The last puck drop, 01:00Z, is this evening in New York and tomorrow in UTC.
+    const last = nhl.filter((g) => g.kind === "game" && g.startTime.startsWith("2026-12-07T01"));
+    expect(last).not.toHaveLength(0);
+    expect(nextRefreshMs(last, at("2026-12-06T18:00Z"), NEW_YORK)).toBe(GAME_DAY_MS);
+    expect(nextRefreshMs(last, at("2026-12-06T18:00Z"), "UTC")).toBe(IDLE_MS);
   });
 
   it("wakes from idle in time for a game just after midnight", () => {

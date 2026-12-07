@@ -16,7 +16,7 @@ Every default source is free and needs no API key or account. Each module has a 
 
 | Module | Default (free, no key) | Alternates | Notes |
 | --- | --- | --- | --- |
-| Scores, schedules, live situation | [ESPN site API](https://gist.github.com/nntrn/ee26cb2a0716de0947a0a4e9a157bc1c) `/{sport}/{league}/scoreboard` | [NHL Web API](https://github.com/Zmalski/NHL-API-Reference) (`api-web.nhle.com/v1/scoreboard/now`), MLB Stats API (`statsapi.mlb.com`), NBA live data (`cdn.nba.com`), [Polymarket sports WebSocket](https://docs.polymarket.com/getting-started/api.md) | ESPN covers every league in one format, including football down and distance. All of these are undocumented and unsupported. |
+| Scores, schedules, live situation | [ESPN site API](https://gist.github.com/nntrn/ee26cb2a0716de0947a0a4e9a157bc1c) `/{sport}/{league}/scoreboard` | [NHL Web API](https://github.com/Zmalski/NHL-API-Reference) (`api-web.nhle.com/v1/scoreboard/now`), MLB Stats API (`statsapi.mlb.com`), NBA live data (`cdn.nba.com`), [Polymarket sports WebSocket](https://docs.polymarket.com/getting-started/api.md) | ESPN covers every league in one format, including football down and distance. All of these are undocumented and unsupported. Followed teams (`myTeams`) are ESPN abbreviations, which repeat across leagues (`MIA` is the Dolphins, Heat and Marlins), so an entry can name its league id: `nfl:mia` matches in the NFL only, a bare `mia` in every league. |
 | Sportsbook lines | ESPN scoreboard `odds` field: one book per game (for example DraftKings) with spread, total and moneylines | None free | Multi-book odds APIs are paid or tightly capped, so they are left out. ESPN posts one book's line, usually close to start time. |
 | Prediction-market odds (after the MVP) | [Kalshi public market data](https://docs.kalshi.com/getting_started/quick_start_market_data) | [Polymarket Gamma + CLOB](https://docs.polymarket.com/market-data/overview.md) | Prices of 0–100¢ are implied win probabilities. Details below. |
 | Stocks, indexes, crypto (MVP) | Yahoo Finance chart endpoint `query1.finance.yahoo.com/v8/finance/chart/{symbol}` | Finnhub (free key, 60 calls / min), Alpha Vantage (free key) | Unofficial. The old `/v7/finance/quote` endpoint now needs a cookie + crumb; the v8 chart endpoint does not ([details](https://dev.to/avabuildsdata/how-to-get-historical-stock-data-from-yahoo-finance-without-paying-for-an-api-key-5ein)). Stooq now requires a key. Price, previous close (`chartPreviousClose` with `?range=1d&interval=1d`) and name come from `chart.result[0].meta`; it has no market cap (#270). A coin's previous close is its 00:00 UTC open, so its change is since midnight UTC, not 24 hours (#271). Providers share one interface, `@openticker/plugin-sdk/stocks`. |
@@ -95,8 +95,8 @@ Feed URLs from Feeder's checked lists ([news feeds](https://feeder.co/knowledge-
 | Data | State | Interval | How |
 | --- | --- | --- | --- |
 | Scores | A game in a followed league is live | 10–15 s | Poll the scoreboard per league |
-| Scores | Game day, nothing live | 2 min | Speeds up 10 min before the first start |
-| Scores | No games today | 30 min | Plus one fetch of yesterday's finals each morning |
+| Scores | Game day, nothing live, a game still to start today | 2 min | Speeds up 10 min before the first start |
+| Scores | No games today, or every game today final | 30 min | Plus one fetch of yesterday's finals each morning (ADR 0034) |
 | Sportsbook lines (ESPN) | Any | With scores | Same response, no extra requests |
 | Prediction-market odds | Pre-game | 60 s | Kalshi `/markets` per series |
 | Prediction-market odds | Game live | 10–15 s, or push | Polymarket WebSocket when it is the chosen provider |

@@ -123,7 +123,7 @@ The app has one ticker window, one settings window and a tray / menu-bar icon. E
 
 1. **Sports scores**
    1. Leagues: NFL, NBA, MLB, NHL, college football and basketball, MLS, Premier League and other soccer leagues, more through config.
-   2. Filters: all games, my teams only, or my teams first. Each league is its own channel, in config order; in each, games with a followed team (`myTeams`) come first, then live games, then the rest by start time (ADR 0032).
+   2. Filters: all games, my teams only, or my teams first. Each league is its own channel, in config order; in each, games with a followed team (`myTeams`: a bare abbreviation such as `"mia"` follows it in every league, `"nfl:mia"` only in that league) come first, then live games, then the rest by start time (ADR 0032).
    3. States:
       1. Upcoming: matchup, start time in local time, TV network, line if available.
       2. Live, by sport:
