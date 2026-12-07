@@ -2,7 +2,7 @@
 
 Saved real responses for `plugins/yahoo-stocks`, one file per case, named `<case>-<yyyy-mm-dd>.<ext>`. Record with `pnpm fixtures:record yahoo-stocks`; never edit a response by hand except to remove personal data. Keep old shapes when a source changes (`fix-source-adapter` skill).
 
-Every file is one v8 chart response (`query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=1d`). The `-2026-12-06` files were recorded Sunday 2026-12-06 around 23:26 UTC, so every stock, ETF and index is closed (its last session Friday 2026-12-04) and every coin is live. The `-open-2026-12-07` files were recorded Monday 2026-12-07 around 17:35 UTC (12:35 ET), mid-session: `regularMarketTime` is inside `currentTradingPeriod.regular`, and `chartPreviousClose` is still Friday's close. Indexes list `pre` and `post` windows too. None has a market cap (#270) or an after-hours price. Pre-market and after-hours responses are still #269.
+Every file is one v8 chart response (`query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1d&interval=1d`). The `-2026-12-06` files were recorded Sunday 2026-12-06 around 23:26 UTC, so every stock, ETF and index is closed (its last session Friday 2026-12-04) and every coin is live. The `-open-2026-12-07` files were recorded Monday 2026-12-07 around 17:35 UTC (12:35 ET), mid-session: `regularMarketTime` is inside `currentTradingPeriod.regular`, and `chartPreviousClose` is still the prior session's official close (Friday's; for most symbols the same as Sunday's `regularMarketPrice`, but not GOOGL: 285.17 against 285.39, its last trade before the close). None has a market cap (#270) or an after-hours price. Pre-market and after-hours responses are still #269.
 
 | File | Case | Status | Recorded |
 | --- | --- | --- | --- |

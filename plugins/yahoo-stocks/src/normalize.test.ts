@@ -84,7 +84,7 @@ const RECORDED = {
 };
 
 /** When the open-market ones were recorded: Monday 2026-12-07, 17:35 UTC (12:35 ET), mid-session. */
-const NOW_OPEN = Date.UTC(2026, 11, 7, 17, 35);
+const NOW_OPEN = Date.UTC(2026, 11, 7, 17, 36);
 
 /** Every stock, ETF and index recorded during the regular session, by the symbol asked for. */
 const RECORDED_OPEN = {
@@ -174,7 +174,8 @@ describe("normalize", () => {
         marketState: "open",
       });
     }
-    // While open, chartPreviousClose is still the last session's close: Sunday's price.
+    // While open, chartPreviousClose is still Friday's close, as recorded Sunday. (Not for every
+    // symbol: GOOGL's official close differs from its last trade, so this checks AAPL only.)
     expect(normalize(aaplOpen, { symbol: "AAPL", now: NOW_OPEN })).toMatchObject({
       price: 346.42,
       previousClose: meta(aapl).regularMarketPrice,
