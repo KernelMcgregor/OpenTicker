@@ -85,6 +85,37 @@ function decimals(m: Json): number | undefined {
     : undefined;
 }
 
+// ---------- the logo ----------
+
+/** Stocks and ETFs: the open `us-stock-logos` set (docs/logos.md). */
+const STOCK_LOGOS = "https://cdn.jsdelivr.net/npm/us-stock-logos/dist/png";
+/** Coins: `nvstly/icons`' crypto icons (docs/logos.md). */
+const COIN_LOGOS = "https://cdn.jsdelivr.net/gh/nvstly/icons/crypto_icons";
+/** A file name both sets could have: letters, digits and dashes, nothing a path treats specially. */
+const LOGO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]{0,19}$/;
+
+/**
+ * The logo URL for `symbol`, by Yahoo's `instrumentType`, or `undefined` for none. A stock or ETF
+ * keeps its case, with a share class spelled with a dash as the set does (`BRK.B` → `BRK-B`); a coin
+ * pair is its base coin (`BTC-USD` → `BTC`). Indexes, futures and the rest get none: they have our
+ * own pixel art or the lettermark tile. A symbol neither set has gets a URL that fails, and the
+ * core draws the tile.
+ */
+export function logo(symbol: string, instrumentType: unknown): string | undefined {
+  let base: string;
+  let name: string;
+  if (instrumentType === "EQUITY" || instrumentType === "ETF") {
+    base = STOCK_LOGOS;
+    name = symbol.replaceAll(".", "-");
+  } else if (instrumentType === "CRYPTOCURRENCY") {
+    base = COIN_LOGOS;
+    name = symbol.split("-")[0] ?? "";
+  } else {
+    return undefined;
+  }
+  return LOGO_NAME.test(name) ? `${base}/${name}.png` : undefined;
+}
+
 /**
  * The quote in a chart response, or `null` if it has none: an unknown symbol, or no usable price
  * and previous close. The market cap is never filled: the chart meta has none (#270).
@@ -99,6 +130,7 @@ export function normalize(raw: unknown, { symbol, now }: Options): Quote | null 
   }
   const quoteName = name(m);
   const places = decimals(m);
+  const logoUrl = logo(symbol, m.instrumentType);
   return {
     symbol,
     price,
@@ -107,5 +139,6 @@ export function normalize(raw: unknown, { symbol, now }: Options): Quote | null 
     ...(quoteName === undefined ? {} : { name: quoteName }),
     url: `https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}`,
     ...(places === undefined ? {} : { decimals: places }),
+    ...(logoUrl === undefined ? {} : { logo: logoUrl }),
   };
 }
