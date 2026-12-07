@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
 import aapl from "../../../fixtures/yahoo-stocks/aapl-closed-2026-12-06.json" with { type: "json" };
+import aaplOpen from "../../../fixtures/yahoo-stocks/aapl-open-2026-12-07.json" with {
+  type: "json",
+};
 import amzn from "../../../fixtures/yahoo-stocks/amzn-closed-2026-12-06.json" with { type: "json" };
+import amznOpen from "../../../fixtures/yahoo-stocks/amzn-open-2026-12-07.json" with {
+  type: "json",
+};
 import btc from "../../../fixtures/yahoo-stocks/btc-usd-2026-12-06.json" with { type: "json" };
 import dia from "../../../fixtures/yahoo-stocks/dia-closed-2026-12-06.json" with { type: "json" };
+import diaOpen from "../../../fixtures/yahoo-stocks/dia-open-2026-12-07.json" with { type: "json" };
 import dji from "../../../fixtures/yahoo-stocks/dji-index-closed-2026-12-06.json" with {
+  type: "json",
+};
+import djiOpen from "../../../fixtures/yahoo-stocks/dji-index-open-2026-12-07.json" with {
   type: "json",
 };
 import doge from "../../../fixtures/yahoo-stocks/doge-usd-2026-12-06.json" with { type: "json" };
@@ -11,18 +21,38 @@ import eth from "../../../fixtures/yahoo-stocks/eth-usd-2026-12-06.json" with { 
 import googl from "../../../fixtures/yahoo-stocks/googl-closed-2026-12-06.json" with {
   type: "json",
 };
+import googlOpen from "../../../fixtures/yahoo-stocks/googl-open-2026-12-07.json" with {
+  type: "json",
+};
 import gspc from "../../../fixtures/yahoo-stocks/gspc-index-closed-2026-12-06.json" with {
+  type: "json",
+};
+import gspcOpen from "../../../fixtures/yahoo-stocks/gspc-index-open-2026-12-07.json" with {
   type: "json",
 };
 import ixic from "../../../fixtures/yahoo-stocks/ixic-index-closed-2026-12-06.json" with {
   type: "json",
 };
+import ixicOpen from "../../../fixtures/yahoo-stocks/ixic-index-open-2026-12-07.json" with {
+  type: "json",
+};
 import msft from "../../../fixtures/yahoo-stocks/msft-closed-2026-12-06.json" with { type: "json" };
+import msftOpen from "../../../fixtures/yahoo-stocks/msft-open-2026-12-07.json" with {
+  type: "json",
+};
 import nvda from "../../../fixtures/yahoo-stocks/nvda-closed-2026-12-06.json" with { type: "json" };
+import nvdaOpen from "../../../fixtures/yahoo-stocks/nvda-open-2026-12-07.json" with {
+  type: "json",
+};
 import qqq from "../../../fixtures/yahoo-stocks/qqq-closed-2026-12-06.json" with { type: "json" };
+import qqqOpen from "../../../fixtures/yahoo-stocks/qqq-open-2026-12-07.json" with { type: "json" };
 import sol from "../../../fixtures/yahoo-stocks/sol-usd-2026-12-06.json" with { type: "json" };
 import spy from "../../../fixtures/yahoo-stocks/spy-closed-2026-12-06.json" with { type: "json" };
+import spyOpen from "../../../fixtures/yahoo-stocks/spy-open-2026-12-07.json" with { type: "json" };
 import tsla from "../../../fixtures/yahoo-stocks/tsla-closed-2026-12-06.json" with { type: "json" };
+import tslaOpen from "../../../fixtures/yahoo-stocks/tsla-open-2026-12-07.json" with {
+  type: "json",
+};
 import unknown from "../../../fixtures/yahoo-stocks/unknown-symbol-2026-12-06.json" with {
   type: "json",
 };
@@ -51,6 +81,25 @@ const RECORDED = {
   "SOL-USD": sol,
   "XRP-USD": xrp,
   "DOGE-USD": doge,
+};
+
+/** When the open-market ones were recorded: Monday 2026-12-07, 17:35 UTC (12:35 ET), mid-session. */
+const NOW_OPEN = Date.UTC(2026, 11, 7, 17, 36);
+
+/** Every stock, ETF and index recorded during the regular session, by the symbol asked for. */
+const RECORDED_OPEN = {
+  AAPL: aaplOpen,
+  NVDA: nvdaOpen,
+  MSFT: msftOpen,
+  AMZN: amznOpen,
+  GOOGL: googlOpen,
+  TSLA: tslaOpen,
+  SPY: spyOpen,
+  QQQ: qqqOpen,
+  DIA: diaOpen,
+  "^GSPC": gspcOpen,
+  "^DJI": djiOpen,
+  "^IXIC": ixicOpen,
 };
 
 const meta = (raw: unknown) =>
@@ -114,6 +163,23 @@ describe("normalize", () => {
     expect(state(at("regular", "end") - 1000)).toBe("open");
     expect(state(at("post", "start"))).toBe("after");
     expect(state(at("post", "end"))).toBe("closed");
+  });
+
+  it("reads a stock, ETF or index during the session as open, against the prior close", () => {
+    for (const [symbol, raw] of Object.entries(RECORDED_OPEN)) {
+      expect(normalize(raw, { symbol, now: NOW_OPEN }), symbol).toMatchObject({
+        symbol,
+        price: meta(raw).regularMarketPrice,
+        previousClose: meta(raw).chartPreviousClose,
+        marketState: "open",
+      });
+    }
+    // While open, chartPreviousClose is still Friday's close, as recorded Sunday. (Not for every
+    // symbol: GOOGL's official close differs from its last trade, so this checks AAPL only.)
+    expect(normalize(aaplOpen, { symbol: "AAPL", now: NOW_OPEN })).toMatchObject({
+      price: 346.42,
+      previousClose: meta(aapl).regularMarketPrice,
+    });
   });
 
   it("reads a coin as always open, named without its currency, in its own decimals", () => {
