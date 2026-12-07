@@ -8,7 +8,10 @@ import { GAME_DAY_MS, nextRefreshMs } from "./refresh";
 
 export interface ScoresConfig {
   readonly leagues: readonly League[];
-  /** Followed teams' abbreviations (`"nyg"`): their games lead their league's channel. */
+  /**
+   * Followed teams' abbreviations, bare (`"nyg"`, in every league) or scoped to a league id
+   * (`"nfl:nyg"`): their games lead their league's channel.
+   */
   readonly myTeams?: readonly string[];
 }
 
@@ -48,7 +51,7 @@ export default defineSource<ScoresConfig>({
     const items = settled.flatMap((outcome, i) => {
       const league = leagues[i] as League;
       if (outcome.status === "fulfilled")
-        return channelOrder(normalize(outcome.value, { league, now }), followed);
+        return channelOrder(normalize(outcome.value, { league, now }), followed, league.id);
       ctx.log.warn(`${league.id}: ${isHttpError(outcome.reason) ? outcome.reason.kind : "failed"}`);
       return [];
     });

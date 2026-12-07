@@ -27,13 +27,21 @@ import {
   NFL_LIVE,
   NFL_POSTPONED,
   NFL_PRE,
+  NFL_RED_ZONE,
   NHL_LIVE,
   NHL_SHOOTOUT,
   SAMPLE_TIME_ZONE,
 } from "../testing/games";
 import { decodePng, mismatches } from "../testing/png";
 import { LADDER as ladder, SAMPLE_NOW } from "../testing/specimens";
-import { type CardContext, gameCard, layoutCard, teamSpreads, teamWinChances } from "./cards";
+import {
+  type CardContext,
+  gameCard,
+  layoutCard,
+  situationColors,
+  teamSpreads,
+  teamWinChances,
+} from "./cards";
 
 const ctx = (rows: 16 | 32, more: Partial<CardContext> = {}): CardContext => ({
   rows,
@@ -371,6 +379,40 @@ describe("baseball: bases and outs (#240)", () => {
     expect(read32({ ...MLB_LIVE, outs: -2 }).outs).toEqual([false, false, false]);
   });
 
+  it("draws the same 5x5 bases on the 16-row board, top with the status, lights beside (#256)", () => {
+    for (const [game, taken, outs] of [
+      [MLB_LIVE, 2, 1],
+      [MLB_LOADED, 3, 2],
+    ] as const) {
+      const { bases: _, outs: __, ...bare } = game;
+      const { fb } = drawn(game, 16);
+      const { fb: without } = drawn(bare, 16);
+      // What the diamond and outs add: everything lit that the card without them doesn't have,
+      // short of the frame's right edge (the card is wider).
+      const added: [number, number, string][] = [];
+      for (let y = 1; y < 15; y++)
+        for (let x = 0; x < without.cols - 1; x++)
+          if (String(fb.get(x, y)) !== String(without.get(x, y)))
+            added.push([x, y, String(fb.get(x, y))]);
+      for (let y = 1; y < 15; y++)
+        for (let x = without.cols - 1; x < fb.cols - 1; x++)
+          if (fb.isLit(x, y) && String(fb.get(x, y)) !== String(FRAME))
+            added.push([x, y, String(fb.get(x, y))]);
+      const of = (c: readonly number[]) => added.filter(([, , k]) => k === String(c));
+      const yellow = of(COLORS.secondary);
+      const muted = of(COLORS.muted);
+      expect(yellow).toHaveLength(taken * 13);
+      expect(muted).toHaveLength((3 - taken) * 8);
+      // The diamond's rows: its top with the status text's (row 4), 8 rows tall.
+      const ys = [...yellow, ...muted].map(([, y]) => y);
+      expect([Math.min(...ys), Math.max(...ys)]).toEqual([4, 11]);
+      // 2x2 out lights, one per out, centered on the diamond (rows 7 and 8).
+      const lit = of(COLORS.text);
+      expect(lit).toHaveLength(outs * 4);
+      expect([...new Set(lit.map(([, y]) => y))]).toEqual([7, 8]);
+    }
+  });
+
   it("uses the base sprites: filled 5x5 when taken, outlined when empty", () => {
     expect(BASES.large.taken.pixels).toHaveLength(13);
     expect(BASES.large.empty.pixels).toHaveLength(8);
@@ -406,11 +448,12 @@ describe("baseball: bases and outs (#240)", () => {
     expect(fb.get(ox, 7)).toEqual([...COLORS.text]);
     expect(fb.get(ox + 3, 7)).toEqual([...COLORS.text]);
     expect(fb.get(ox + 6, 7)).toEqual(FRAME);
-    const bx = ox - 3 - 7;
+    // The 5x5 bases (#256), each base's center, the diamond's top on row 4.
+    const bx = ox - 3 - 13;
     for (const [x, y] of [
-      [bx + 4 + 1, 5 + 3 + 1],
-      [bx + 2 + 1, 5 + 1],
-      [bx + 1, 5 + 3 + 1],
+      [bx + 8 + 2, 4 + 3 + 2],
+      [bx + 4 + 2, 4 + 2],
+      [bx + 2, 4 + 3 + 2],
     ] as const)
       expect(fb.get(x, y)).toEqual([...COLORS.secondary]);
   });
@@ -444,5 +487,37 @@ describe("the live dot pulses (#239)", () => {
     }
     for (const game of [NFL_PRE, NFL_FINAL])
       for (const rows of [16, 32] as const) expect(at(game, rows)).toBeUndefined();
+  });
+});
+
+describe("the red zone (#258)", () => {
+  /** The colors of the LEDs lit in the live column's situation (Title, rows 11 to 20). */
+  function situation(game: GameItem): Set<string> {
+    const { fb } = drawn(game, 32);
+    const colors = new Set<string>();
+    for (let y = 11; y < 21; y++)
+      for (let x = 40; x < fb.cols - 1; x++) if (fb.isLit(x, y)) colors.add(String(fb.get(x, y)));
+    return colors;
+  }
+
+  it("draws the down and distance red in the red zone, yellow out of it", () => {
+    expect(situation(NFL_LIVE)).toEqual(new Set([String(COLORS.secondary)]));
+    expect(situation(NFL_RED_ZONE)).toEqual(new Set([String(COLORS.down)]));
+    // Nothing else changes: the same card but for those LEDs.
+    const live = drawn({ ...NFL_RED_ZONE, redZone: false }, 32).fb;
+    const red = drawn(NFL_RED_ZONE, 32).fb;
+    expect(red.cols).toBe(live.cols);
+    for (let y = 0; y < 32; y++)
+      for (let x = 0; x < red.cols; x++)
+        if (y < 11 || y > 20) expect(red.get(x, y), `${x},${y}`).toEqual(live.get(x, y));
+  });
+
+  it("gives both situation lines red in the red zone: down and distance, and yard line", () => {
+    expect(situationColors(NFL_RED_ZONE)).toEqual({ detail: COLORS.down, subDetail: COLORS.down });
+    expect(situationColors(NFL_LIVE)).toEqual({
+      detail: COLORS.secondary,
+      subDetail: COLORS.muted,
+    });
+    expect(situationColors({ ...NFL_RED_ZONE, redZone: false })).toEqual(situationColors(NFL_LIVE));
   });
 });

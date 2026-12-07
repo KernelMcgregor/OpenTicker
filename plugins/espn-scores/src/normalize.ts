@@ -230,8 +230,9 @@ const whole = (value: unknown, min: number, max: number): number | undefined => 
 
 /**
  * The inning and half from ESPN's `Top 5th`, `Bot 10th`, `Mid 6th`, `End 6th` (`TOP 5`), and,
- * while a half is being played, the count (`2-1`), outs and runners. Between halves ESPN's
- * count and outs are the last batter's, so they're left out.
+ * while a half is being played, the count (`2-1 count`), outs and runners. The card draws the outs
+ * as lights, so there's no outs line (`subDetail`). Between halves ESPN's count and outs are the
+ * last batter's, so they're left out.
  */
 function baseball(status: Json, situation: Json): Partial<Game> {
   const match = /^(top|bot|bottom|mid|middle|end) (\d{1,2})(?:st|nd|rd|th)$/i.exec(
@@ -247,8 +248,7 @@ function baseball(status: Json, situation: Json): Partial<Game> {
   const runners = [situation.onFirst, situation.onSecond, situation.onThird];
   return defined({
     period,
-    detail: balls !== undefined && strikes !== undefined ? `${balls}-${strikes}` : undefined,
-    subDetail: outs === undefined ? undefined : `${outs} ${outs === 1 ? "out" : "outs"}`,
+    detail: balls !== undefined && strikes !== undefined ? `${balls}-${strikes} count` : undefined,
     outs,
     bases: runners.every((r) => typeof r === "boolean")
       ? (runners as [boolean, boolean, boolean])

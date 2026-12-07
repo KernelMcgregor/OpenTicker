@@ -14,6 +14,8 @@ import {
   MLB_LIVE,
   MLB_LOADED,
   NBA_FINAL,
+  NFL_LIVE,
+  NFL_RED_ZONE,
   NOTE_GAMES,
   SAMPLE_GAMES,
 } from "../src/testing/games";
@@ -354,6 +356,16 @@ export const SCENES: readonly Scene[] = [
       }),
     ),
   ),
+  // The red zone (#258): the same drive out of it and in it. 32 rows only: the one-line card has
+  // no situation.
+  {
+    name: "card-games-32-red-zone",
+    rows: 32,
+    width: 1248,
+    height: 96,
+    style: flat,
+    specimen: (fb) => gamesSpecimen(fb, 32, [NFL_LIVE, NFL_RED_ZONE]),
+  },
   // The quote cards (#52) on both boards, as docs/design-refs/cards/stock.png and crypto.png show
   // them: up, down, coins, and the edge cases (no rank or cap, unchanged, a two-digit rank and a
   // six-figure price).

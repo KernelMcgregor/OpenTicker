@@ -70,6 +70,20 @@ export const NFL_LIVE = game("kc-buf", "nfl", score(KC, 17), score(BUF, 20), {
   possession: "home",
 });
 
+/**
+ * The same drive in the red zone (#258): the down and distance and the yard line in red. The yard
+ * line shows once #257 draws `subDetail`.
+ */
+export const NFL_RED_ZONE = game("kc-buf", "nfl", score(KC, 17), score(BUF, 20), {
+  state: "in",
+  period: "Q3",
+  clock: "4:12",
+  detail: "2nd & 5",
+  subDetail: "at KC 14",
+  possession: "home",
+  redZone: true,
+});
+
 /** The same game over, KC winning in overtime (`matchup-final.png`). */
 export const NFL_FINAL = game("kc-buf", "nfl", score(KC, 27), score(BUF, 24), {
   state: "post",

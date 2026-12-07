@@ -27,13 +27,34 @@ describe("myTeams", () => {
     expect(myTeams("nyg").size).toBe(0);
     expect(myTeams(Array.from({ length: 80 }, (_, i) => `T${i}`)).size).toBe(MAX_MY_TEAMS);
   });
+
+  it("reads a team scoped to its league as `league:abbr` (#265)", () => {
+    expect([...myTeams(["NFL:mia", "college-football:mia", "eng.1:ars", "nyr"])]).toEqual([
+      "nfl:MIA",
+      "college-football:MIA",
+      "eng.1:ARS",
+      "NYR",
+    ]);
+    // A league that isn't an ESPN league id, or an empty part: dropped.
+    expect(
+      myTeams([
+        "nfl:",
+        ":mia",
+        "n f l:mia",
+        "nfl:mia:x",
+        "nfl-:mia",
+        "nfl:TOOLONGX",
+        `${"a".repeat(41)}:mia`,
+      ]).size,
+    ).toBe(0);
+  });
 });
 
 describe("channelOrder (#236)", () => {
   const games = normalize(nfl, { league, now: NOW });
 
   it("plays live games first, then the rest by start time, ESPN's order breaking ties", () => {
-    expect(channelOrder(games, new Set()).map(show)).toEqual([
+    expect(channelOrder(games, new Set(), "nfl").map(show)).toEqual([
       "DET@ATL in",
       "JAX@CHI in",
       "CIN@CLE in",
@@ -53,7 +74,7 @@ describe("channelOrder (#236)", () => {
   });
 
   it("puts a followed team's games first, home or away, live before upcoming", () => {
-    const order = channelOrder(games, myTeams(["buf", "sf", "kc"])).map(show);
+    const order = channelOrder(games, myTeams(["buf", "sf", "kc"]), "nfl").map(show);
     expect(order.slice(0, 4)).toEqual(["SF@NYG in", "KC@LAR post", "BUF@NE pre", "DET@ATL in"]);
     expect(order).toHaveLength(games.length);
   });
@@ -62,7 +83,10 @@ describe("channelOrder (#236)", () => {
     const [first, second] = games;
     if (first?.kind !== "game" || second?.kind !== "game") throw new Error("no games");
     const ppd = { ...first, statusLabel: "PPD" };
-    expect(channelOrder([ppd, second], new Set()).map((g) => g.id)).toEqual([second.id, first.id]);
+    expect(channelOrder([ppd, second], new Set(), "nfl").map((g) => g.id)).toEqual([
+      second.id,
+      first.id,
+    ]);
   });
 });
 
@@ -84,5 +108,27 @@ describe("espn-scores plugin: channels", () => {
     const nflGames = items.filter((i) => i.group === "NFL");
     expect(show(nhlGames[0] as never)).toBe("BUF@SEA pre");
     expect(show(nflGames[0] as never)).toBe("BUF@NE pre");
+  });
+
+  it("follows a scoped team in its league only, and a bare one in every league (#265)", async () => {
+    const ctx = fakeContext({ responses: { [NFL]: nfl, [NHL]: nhl }, now: NOW });
+    const first = async (myTeams: string[]) => {
+      const { items } = await scores.fetch(ctx, {
+        leagues: [
+          { sport: "hockey", id: "nhl" },
+          { sport: "football", id: "nfl" },
+        ],
+        myTeams,
+      });
+      const lead = (group: string) => show(items.find((i) => i.group === group) as never);
+      return { nhl: lead("NHL"), nfl: lead("NFL") };
+    };
+    const unfollowed = await first([]);
+    // The Bills, not the Sabres.
+    expect(await first(["nfl:buf"])).toEqual({ nhl: unfollowed.nhl, nfl: "BUF@NE pre" });
+    // The Sabres, not the Bills.
+    expect(await first(["NHL:BUF"])).toEqual({ nhl: "BUF@SEA pre", nfl: unfollowed.nfl });
+    // Bare: both.
+    expect(await first(["buf"])).toEqual({ nhl: "BUF@SEA pre", nfl: "BUF@NE pre" });
   });
 });

@@ -28,8 +28,12 @@ export default defineConfig({
             viewport: { width: 1280, height: 720 },
             expect: {
               toMatchScreenshot: {
-                // Up to 1% of pixels may differ: anti-aliasing noise between macOS versions on CI.
-                comparatorOptions: { allowedMismatchedPixelRatio: 0.01 },
+                // At most 32 pixels may differ (#260). LEDs are whole blocks of pixels, so a real
+                // change is never that small: a missing `9-3` in Small is 171 pixels, and
+                // `golden.browser.test.ts` checks that such a scene fails. pixelmatch already
+                // skips anti-aliased pixels (`includeAA: false`), the noise between macOS versions.
+                // (A 1% ratio let a whole missing line pass.)
+                comparatorOptions: { allowedMismatchedPixels: 32 },
               },
             },
           },
