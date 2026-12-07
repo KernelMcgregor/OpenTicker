@@ -4,7 +4,10 @@
 import type { MarketState, Quote } from "@openticker/plugin-sdk/stocks";
 
 export interface Options {
-  /** The symbol asked for; the quote shows it (a coin, its base), whatever the response calls itself. */
+  /**
+   * The symbol asked for; the quote shows it (a coin, its base coin), whatever the response calls
+   * itself.
+   */
   readonly symbol: string;
   readonly now: number;
 }

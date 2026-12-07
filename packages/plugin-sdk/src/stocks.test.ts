@@ -217,6 +217,26 @@ describe("defineQuoteSource", () => {
     ]);
   });
 
+  it("warns once when the watchlist is cut at 20, and shows a bad display symbol as asked", async () => {
+    const odd: Quote = { ...quote("<b>BTC</b>"), crypto: true };
+    const { p } = provider({ "BTC-USD": odd });
+    const source = defineQuoteSource({ id: "s", provider: p });
+    const config = { symbols: [], coins: ["BTC-USD"] };
+    const { items } = await source.fetch(fakeContext({ now: NOW }), config);
+    expect(items).toMatchObject([{ id: "quote:BTC-USD", symbol: "BTC-USD" }]);
+
+    const stocks = Array.from({ length: 18 }, (_, i) => `S${i}`);
+    const answers = Object.fromEntries(stocks.map((s) => [s, quote(s)]));
+    const cut = defineQuoteSource({ id: "s", provider: provider(answers).p });
+    const big = { symbols: stocks, coins: ["A-USD", "B-USD", "C-USD"] };
+    const first = fakeContext({ now: NOW });
+    await cut.fetch(first, big).catch(() => undefined);
+    expect(first.warnings).toContain("watchlist has 21 symbols and coins; only the first 20 play");
+    const again = fakeContext({ now: NOW + MIN_GAP_MS });
+    await cut.fetch(again, big).catch(() => undefined);
+    expect(again.warnings.filter((w) => w.startsWith("watchlist"))).toEqual([]);
+  });
+
   it("has no CRYPTO items without coins, and no STOCKS items without stocks", async () => {
     const coin: Quote = { ...quote("BTC"), marketState: "open", crypto: true };
     const { p } = provider({ AAPL: quote("AAPL"), "BTC-USD": coin });

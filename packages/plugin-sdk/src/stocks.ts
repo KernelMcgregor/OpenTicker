@@ -109,6 +109,12 @@ export function watchlist(config: unknown): string[] {
   return list.slice(0, MAX_SYMBOLS);
 }
 
+/** How many entries `config`'s two lists hold, before {@link watchlist} cleans and cuts them. */
+const listedCount = (config: unknown): number => {
+  const { symbols, coins } = (config ?? {}) as Partial<Record<keyof StocksConfig, unknown>>;
+  return [symbols, coins].reduce<number>((n, l) => n + (Array.isArray(l) ? l.length : 0), 0);
+};
+
 /**
  * How to read `n` symbols once per `intervalMs`: `perCall` of them a refresh, a refresh every
  * `everyMs`, never closer than {@link MIN_GAP_MS}. The core spaces the requests inside a refresh
@@ -148,7 +154,8 @@ export function quoteItem(
     group: crypto ? CRYPTO_GROUP : STOCKS_GROUP,
     ...(quote.url === undefined ? {} : { url: quote.url }),
     kind: "quote",
-    symbol: quote.symbol,
+    // The provider's display symbol, if it's a plain one; else the symbol asked for.
+    symbol: isSymbol(quote.symbol) ? quote.symbol : key,
     price: quote.price,
     change: round(change, decimals),
     changePct: quote.previousClose > 0 ? round((change / quote.previousClose) * 100, 2) : 0,
@@ -180,12 +187,13 @@ interface Rotation {
  * A stocks source from `provider`: one request per symbol, spread across a pass ({@link PASS_MS}).
  * The first refresh (and a symbol just added) reads at once, so the whole watchlist shows; after
  * that each refresh reads the next few symbols in turn and returns every symbol's latest quote:
- * the stocks, then the coins, each in watchlist order and ranked on its own channel. A symbol's pass is the faster of the US market's session now and the state its
- * last quote had (for 10 min after it was read): a coin is always `open`, so it stays live while
- * the stocks beside it slow down, and a stock last read before the close is read again soon.
- * Symbols at each pace rotate on their own, and every wait ends when the US session next changes. A symbol that fails, or stops being
- * found, keeps its last quote; a 429, or a refresh where every read fails, fails the refresh so
- * the core backs off.
+ * the stocks, then the coins, each in watchlist order and ranked on its own channel. A symbol's
+ * pass is the faster of the US market's session now and the state its last quote had (for 10 min
+ * after it was read): a coin is always `open`, so it stays live while the stocks beside it slow
+ * down, and a stock last read before the close is read again soon. Symbols at each pace rotate on
+ * their own, and every wait ends when the US session next changes. A symbol that fails, or stops
+ * being found, keeps its last quote; a 429, or a refresh where every read fails, fails the
+ * refresh so the core backs off. A watchlist cut at {@link MAX_SYMBOLS} is warned about once.
  */
 export function defineQuoteSource({
   id,
@@ -197,6 +205,8 @@ export function defineQuoteSource({
   // Each source's own memory, in the worker, across refreshes: every symbol asked for, and what
   // came back for those that answered.
   const asked = new Set<string>();
+  /** The watchlist length last warned about as cut, so the warning comes once per change. */
+  let cutWarned = 0;
   const known = new Map<string, Known>();
   const paces = new Map<number, Rotation>();
   /** The symbols at each pace at `now`, in watchlist order, with their rotation. */
@@ -220,6 +230,13 @@ export function defineQuoteSource({
     id,
     async fetch(ctx, config) {
       const symbols = watchlist(config);
+      const listed = listedCount(config);
+      if (listed > MAX_SYMBOLS && listed !== cutWarned) {
+        ctx.log.warn(
+          `watchlist has ${listed} symbols and coins; only the first ${MAX_SYMBOLS} play`,
+        );
+      }
+      cutWarned = listed > MAX_SYMBOLS ? listed : 0;
       for (const symbol of asked) {
         if (!symbols.includes(symbol)) {
           asked.delete(symbol);
