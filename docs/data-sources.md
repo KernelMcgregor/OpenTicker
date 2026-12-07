@@ -94,9 +94,10 @@ Feed URLs from Feeder's checked lists ([news feeds](https://feeder.co/knowledge-
 
 | Data | State | Interval | How |
 | --- | --- | --- | --- |
-| Scores | A game in a followed league is live | 10–15 s | Poll the scoreboard per league |
+| Scores | A game in a followed league is live | 10–15 s | Poll the scoreboard per league. A game still to start counts as live from 10 min before its start and through a start delayed by up to an hour, so the first score shows quickly |
 | Scores | Game day, nothing live, a game still to start today | 2 min | Speeds up 10 min before the first start |
-| Scores | No games today, or every game today final | 30 min | Plus one fetch of yesterday's finals each morning (ADR 0034) |
+| Scores | No games today, or every game today final | 30 min | Yesterday's finals come from the window's once-a-day fetch below (ADR 0034, ADR 0035) |
+| Scores | The other days in the window (`window.pastDays` / `futureDays`; yesterday by default) | Once a day | One `?dates=yyyymmdd` request per league and day (ESPN rejects a range), read after today's boards in a normal refresh, in ESPN's (US Eastern) days, past days from 05:00 Eastern and finals only. At most 15 requests a refresh in all, the rest within 2 min; a failed day is asked again after 30 min. Kept in memory for the day; never sets the pace (ADR 0035) |
 | Sportsbook lines (ESPN) | Any | With scores | Same response, no extra requests |
 | Prediction-market odds | Pre-game | 60 s | Kalshi `/markets` per series |
 | Prediction-market odds | Game live | 10–15 s, or push | Polymarket WebSocket when it is the chosen provider |

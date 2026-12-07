@@ -685,7 +685,8 @@ function card(width: number, paints: readonly Paint[], pulses: readonly Pulse[] 
  *   row 23);
  * - live: scores in Big, the ball after the team with possession; the red live dot (pulsing on
  *   screen) with period and clock (Body, row 1), then the bases and outs if the item has them, and
- *   the situation (Title yellow, row 11; red in the red zone, #258);
+ *   the situation (Title yellow, row 11) and its second line (`AT KC 34`, Small muted, row 24),
+ *   both red in the red zone (#258);
  * - final: the loser's score muted, an arrow after the winner's; `FINAL`, `F/OT` or the final's
  *   note, `F/SO` (Title);
  * - not played as scheduled, in any state: the label (`PPD`, Title muted, row 11) alone.
@@ -788,14 +789,16 @@ function matchupCard(item: Game, ctx: CardContext): Card {
       p += measureType(status, ladder.title);
     } else {
       const status = statusText(item);
-      // The situation's second line (`AT KC 34`, row 24, `colors.subDetail`) is #257.
       const detail = cap(item.detail ?? "", MAX_DETAIL).toUpperCase();
+      // The situation's second line: `AT KC 34`, `MIA BONUS`, `NYR 5-ON-4`.
+      const subDetail = cap(item.subDetail ?? "", MAX_DETAIL).toUpperCase();
       const colors = situationColors(item);
       const at = p;
       paints.push(
         (fb, x, y) => fb.fillRect(x + at, y + 3, 3, 3, RED),
         text(p + 5, 1, status, ladder.body, WHITE),
         text(p, 11, detail, ladder.title, colors.detail),
+        text(p, 24, subDetail, ladder.small, colors.subDetail),
       );
       let top = 5 + measureType(status, ladder.body);
       // Baseball: the bases and outs next to the inning.
@@ -805,7 +808,7 @@ function matchupCard(item: Game, ctx: CardContext): Card {
         top += (status ? 4 : 0) + bases.width;
       }
       pulses.push({ x: at, y: 3, width: 3, height: 3 });
-      p += Math.max(top, measureType(detail, ladder.title));
+      p += Math.max(top, measureType(detail, ladder.title), measureType(subDetail, ladder.small));
     }
   }
   const width = p + 4;

@@ -56,6 +56,15 @@
           "pattern": "^([A-Za-z0-9]+([.-][A-Za-z0-9]+)*:)?[A-Za-z0-9]{1,6}$",
           "maxLength": 47
         }
+      },
+      "myTeamsOnly": { "type": "boolean" },
+      "window": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pastDays": { "type": "integer", "minimum": 0, "maximum": 2 },
+          "futureDays": { "type": "integer", "minimum": 0, "maximum": 3 }
+        }
       }
     },
     "required": ["leagues"],
