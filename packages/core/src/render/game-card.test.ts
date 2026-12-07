@@ -90,16 +90,14 @@ describe("teamWinChances", () => {
 });
 
 // The design pixel references (docs/design-refs/cards/, one pixel per LED), drawn from hand-built
-// items at their own width. Skipped: the logo boxes (placeholder discs stand in for the mockup's),
-// and what the item model doesn't carry until #43: the situation's second line on live cards
-// (row 24).
+// items at their own width. Skipped: the logo boxes (placeholder discs stand in for the mockup's).
 describe("matches the matchup pictures, LED for LED", () => {
   const logos32: [number, number, number, number] = [3, 1, 14, 30];
   const cases: [string, string, GameItem, number, 16 | 32, [number, number, number, number][]][] = [
     ["pre-game", preGameRef, NFL_PRE, 133, 32, [logos32]],
-    ["live football", footballRef, NFL_LIVE, 95, 32, [logos32, [42, 24, 52, 7]]],
-    ["live basketball", basketballRef, NBA_LIVE, 130, 32, [logos32, [42, 24, 87, 7]]],
-    ["live hockey", hockeyRef, NHL_LIVE, 110, 32, [logos32, [36, 24, 73, 7]]],
+    ["live football", footballRef, NFL_LIVE, 95, 32, [logos32]],
+    ["live basketball", basketballRef, NBA_LIVE, 130, 32, [logos32]],
+    ["live hockey", hockeyRef, NHL_LIVE, 110, 32, [logos32]],
     ["final, overtime", finalRef, NFL_FINAL, 74, 32, [logos32]],
     ["college final", collegeFinalRef, NCAAF_FINAL, 81, 32, [logos32]],
     [
@@ -491,17 +489,19 @@ describe("the live dot pulses (#239)", () => {
 });
 
 describe("the red zone (#258)", () => {
-  /** The colors of the LEDs lit in the live column's situation (Title, rows 11 to 20). */
+  /** The colors of the LEDs lit in the live column's two situation lines (rows 11 to 30). */
   function situation(game: GameItem): Set<string> {
     const { fb } = drawn(game, 32);
     const colors = new Set<string>();
-    for (let y = 11; y < 21; y++)
+    for (let y = 11; y < 31; y++)
       for (let x = 40; x < fb.cols - 1; x++) if (fb.isLit(x, y)) colors.add(String(fb.get(x, y)));
     return colors;
   }
 
-  it("draws the down and distance red in the red zone, yellow out of it", () => {
-    expect(situation(NFL_LIVE)).toEqual(new Set([String(COLORS.secondary)]));
+  it("draws both situation lines red in the red zone, yellow and muted out of it", () => {
+    expect(situation({ ...NFL_RED_ZONE, redZone: false })).toEqual(
+      new Set([String(COLORS.secondary), String(COLORS.muted)]),
+    );
     expect(situation(NFL_RED_ZONE)).toEqual(new Set([String(COLORS.down)]));
     // Nothing else changes: the same card but for those LEDs.
     const live = drawn({ ...NFL_RED_ZONE, redZone: false }, 32).fb;
@@ -509,7 +509,7 @@ describe("the red zone (#258)", () => {
     expect(red.cols).toBe(live.cols);
     for (let y = 0; y < 32; y++)
       for (let x = 0; x < red.cols; x++)
-        if (y < 11 || y > 20) expect(red.get(x, y), `${x},${y}`).toEqual(live.get(x, y));
+        if (y < 11 || y > 30) expect(red.get(x, y), `${x},${y}`).toEqual(live.get(x, y));
   });
 
   it("gives both situation lines red in the red zone: down and distance, and yard line", () => {
