@@ -67,6 +67,19 @@ describe("isSymbol and watchlist", () => {
     expect(watchlist(undefined)).toEqual([]);
     expect(watchlist({ symbols: "AAPL" })).toEqual([]);
   });
+
+  it("adds the coins after the symbols, each once, with at most 20 in all", () => {
+    expect(watchlist({ symbols: ["AAPL"], coins: ["btc-usd", "AAPL", "x/y", "ETH-USD"] })).toEqual([
+      "AAPL",
+      "BTC-USD",
+      "ETH-USD",
+    ]);
+    expect(watchlist({ symbols: [], coins: ["BTC-USD"] })).toEqual(["BTC-USD"]);
+    expect(watchlist({ coins: "BTC-USD", symbols: ["AAPL"] })).toEqual(["AAPL"]);
+    const many = Array.from({ length: 15 }, (_, i) => `S${i}`);
+    const coins = Array.from({ length: 10 }, (_, i) => `C${i}-USD`);
+    expect(watchlist({ symbols: many, coins })).toEqual([...many, ...coins.slice(0, 5)]);
+  });
 });
 
 describe("spread", () => {
@@ -101,6 +114,7 @@ describe("quoteItem", () => {
       id: "quote:AAPL",
       source: "s",
       updatedAt: NOW,
+      group: "STOCKS",
       kind: "quote",
       symbol: "AAPL",
       price: 345.87,
@@ -110,6 +124,25 @@ describe("quoteItem", () => {
       name: "Apple Inc.",
       rank: 1,
     });
+  });
+
+  it("puts a coin on the CRYPTO channel, marked, with the id of the symbol asked for", () => {
+    const item = quoteItem(
+      { ...quote("BTC", 97_412, 95_000), marketState: "open", crypto: true },
+      { source: "s", rank: 1, now: NOW, key: "BTC-USD" },
+    );
+    expect(item).toMatchObject({
+      id: "quote:BTC-USD",
+      symbol: "BTC",
+      group: "CRYPTO",
+      crypto: true,
+    });
+    const stock = quoteItem(
+      { ...quote("AAPL"), crypto: false },
+      { source: "s", rank: 1, now: NOW },
+    );
+    expect(stock).toMatchObject({ id: "quote:AAPL", group: "STOCKS" });
+    expect(stock).not.toHaveProperty("crypto");
   });
 
   it("rounds the change to the quote's decimals, and has no percent from a zero close", () => {
@@ -154,6 +187,69 @@ describe("defineQuoteSource", () => {
     expect(symbolsOf(items)).toEqual(["SPY", "AAPL", "NVDA"]);
     expect(items.map((i) => (i.kind === "quote" ? i.rank : 0))).toEqual([1, 2, 3]);
     expect(nextRefreshMs).toBe(spread(3, INTERVAL_MS).everyMs);
+  });
+
+  it("returns the stocks then the coins, each ranked on its own channel, keyed as asked (#268)", async () => {
+    const coin = (symbol: string): Quote => ({
+      ...quote(symbol),
+      marketState: "open",
+      crypto: true,
+    });
+    const { p, asked } = provider({
+      AAPL: quote("AAPL"),
+      "BTC-USD": coin("BTC"),
+      NVDA: quote("NVDA"),
+      "ETH-USD": coin("ETH"),
+    });
+    const source = defineQuoteSource({ id: "s", provider: p });
+    const { items } = await source.fetch(fakeContext({ now: NOW }), {
+      // A coin among the stocks still plays on CRYPTO: by asset class, not by list.
+      symbols: ["AAPL", "BTC-USD", "NVDA"],
+      coins: ["ETH-USD"],
+    });
+    expect(asked).toEqual(["AAPL", "BTC-USD", "NVDA", "ETH-USD"]);
+    const quotes = items.flatMap((item) => (item.kind === "quote" ? [item] : []));
+    expect(quotes.map((q) => [q.group, q.id, q.symbol, q.rank])).toEqual([
+      ["STOCKS", "quote:AAPL", "AAPL", 1],
+      ["STOCKS", "quote:NVDA", "NVDA", 2],
+      ["CRYPTO", "quote:BTC-USD", "BTC", 1],
+      ["CRYPTO", "quote:ETH-USD", "ETH", 2],
+    ]);
+  });
+
+  it("warns once when the watchlist is cut at 20, and shows a bad display symbol as asked", async () => {
+    const odd: Quote = { ...quote("<b>BTC</b>"), crypto: true };
+    const { p } = provider({ "BTC-USD": odd });
+    const source = defineQuoteSource({ id: "s", provider: p });
+    const config = { symbols: [], coins: ["BTC-USD"] };
+    const { items } = await source.fetch(fakeContext({ now: NOW }), config);
+    expect(items).toMatchObject([{ id: "quote:BTC-USD", symbol: "BTC-USD" }]);
+
+    const stocks = Array.from({ length: 18 }, (_, i) => `S${i}`);
+    const answers = Object.fromEntries(stocks.map((s) => [s, quote(s)]));
+    const cut = defineQuoteSource({ id: "s", provider: provider(answers).p });
+    const big = { symbols: stocks, coins: ["A-USD", "B-USD", "C-USD"] };
+    const first = fakeContext({ now: NOW });
+    await cut.fetch(first, big).catch(() => undefined);
+    expect(first.warnings).toContain("watchlist has 21 symbols and coins; only the first 20 play");
+    const again = fakeContext({ now: NOW + MIN_GAP_MS });
+    await cut.fetch(again, big).catch(() => undefined);
+    expect(again.warnings.filter((w) => w.startsWith("watchlist"))).toEqual([]);
+  });
+
+  it("has no CRYPTO items without coins, and no STOCKS items without stocks", async () => {
+    const coin: Quote = { ...quote("BTC"), marketState: "open", crypto: true };
+    const { p } = provider({ AAPL: quote("AAPL"), "BTC-USD": coin });
+    const stocks = await defineQuoteSource({ id: "s", provider: p }).fetch(
+      fakeContext({ now: NOW }),
+      { symbols: ["AAPL"], coins: [] },
+    );
+    expect(stocks.items.map((i) => i.group)).toEqual(["STOCKS"]);
+    const coins = await defineQuoteSource({ id: "s", provider: p }).fetch(
+      fakeContext({ now: NOW }),
+      { symbols: [], coins: ["BTC-USD"] },
+    );
+    expect(coins.items.map((i) => i.group)).toEqual(["CRYPTO"]);
   });
 
   it("then reads one batch a refresh in turn, and still returns the whole watchlist", async () => {

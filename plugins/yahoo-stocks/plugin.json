@@ -8,7 +8,15 @@
   "needsKey": false,
   "refreshMs": 30000,
   "minRefreshMs": 15000,
-  "channel": { "label": "STOCKS", "short": "MKT", "color": "#28E65A" },
+  "channel": {
+    "label": "STOCKS",
+    "short": "MKT",
+    "color": "#28E65A",
+    "groups": [
+      { "group": "STOCKS", "label": "STOCKS", "short": "MKT", "color": "#28E65A" },
+      { "group": "CRYPTO", "label": "CRYPTO", "short": "CRY", "color": "#F7931A" }
+    ]
+  },
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -21,11 +29,21 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9^][A-Za-z0-9^.=-]{0,19}$"
         }
+      },
+      "coins": {
+        "type": "array",
+        "maxItems": 20,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9.=-]{0,19}$"
+        }
       }
     },
     "required": ["symbols"],
     "default": {
-      "symbols": ["SPY", "AAPL", "NVDA", "BTC-USD"]
+      "symbols": ["SPY", "AAPL", "NVDA", "MSFT", "AMZN", "GOOGL", "TSLA"],
+      "coins": ["BTC-USD", "ETH-USD", "SOL-USD", "XRP-USD", "DOGE-USD"]
     }
   }
 }
